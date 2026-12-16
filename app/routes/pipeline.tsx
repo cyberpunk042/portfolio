@@ -6,7 +6,8 @@ import { pipelineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
-import { pipelinePath } from "../routes.manifest";
+import { breadcrumbTrail } from "../lib/breadcrumbs";
+import { pagePath, pipelinePath } from "../routes.manifest";
 import highlightStyles from "@wooorm/starry-night/style/both?url";
 import type { Route } from "./+types/pipeline";
 
@@ -21,10 +22,22 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw new Response(null, { status: 404, statusText: "Not Found" });
   }
+  const view = await pipelineView(params.discipline, params.tier, locale);
   return {
     locale,
     seo,
-    ...(await pipelineView(params.discipline, params.tier, locale)),
+    ...view,
+    breadcrumbs: breadcrumbTrail(
+      locale,
+      [
+        { label: UI[locale].nav.pipelines, to: pagePath("pipelines", locale) },
+        {
+          label: view.discipline.title,
+          to: pipelinePath(locale, view.discipline.id),
+        },
+      ],
+      view.tier.label,
+    ),
   };
 }
 
@@ -68,11 +81,6 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
 
   return (
     <article className="page pipeline-page">
-      <p className="breadcrumb">
-        <Link to={pipelinePath(locale, discipline.id)}>
-          ← {discipline.title}
-        </Link>
-      </p>
       <header className="page__header">
         <p className="eyebrow">
           <span className={`badge badge--tier-${tier.id}`}>{tier.label}</span>

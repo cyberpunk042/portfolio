@@ -5,6 +5,7 @@ import { disciplineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
+import { breadcrumbTrail } from "../lib/breadcrumbs";
 import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/pipeline-discipline";
 
@@ -15,7 +16,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw new Response(null, { status: 404, statusText: "Not Found" });
   }
-  return { locale, seo, ...(await disciplineView(params.discipline, locale)) };
+  const view = await disciplineView(params.discipline, locale);
+  return {
+    locale,
+    seo,
+    ...view,
+    breadcrumbs: breadcrumbTrail(
+      locale,
+      [{ label: UI[locale].nav.pipelines, to: pagePath("pipelines", locale) }],
+      view.title,
+    ),
+  };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -37,9 +48,6 @@ export default function PipelineDiscipline({
   const ui = UI[locale].catalog;
   return (
     <section className="page">
-      <p className="breadcrumb">
-        <Link to={pagePath("pipelines", locale)}>← {ui.allPipelines}</Link>
-      </p>
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
 

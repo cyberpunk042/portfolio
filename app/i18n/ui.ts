@@ -22,6 +22,7 @@ export interface UiStrings {
   htmlLang: string;
   skipToContent: string;
   primaryNav: string;
+  breadcrumb: string;
   nav: Record<Exclude<PageKey, "home">, string>;
   homeLabel: string;
   switchLocale: { label: string; short: string; ariaLabel: string };
@@ -40,7 +41,6 @@ export interface UiStrings {
     openSource: string;
     professional: string;
     readMore: string;
-    back: string;
     status: string;
     links: string;
     stack: string;
@@ -74,7 +74,6 @@ export interface UiStrings {
     compare: string;
     compareIntro: string;
     control: string;
-    allPipelines: string;
     onThisPage: string;
     overview: string;
     graph: string;
@@ -119,6 +118,7 @@ export const UI: Record<Locale, UiStrings> = {
     htmlLang: "en-CA",
     skipToContent: "Skip to content",
     primaryNav: "Primary",
+    breadcrumb: "Breadcrumb",
     nav: {
       pipelines: "Pipelines",
       projects: "Projects",
@@ -160,7 +160,6 @@ export const UI: Record<Locale, UiStrings> = {
       openSource: "Open source",
       professional: "Professional work",
       readMore: "Read the write-up",
-      back: "All projects",
       status: "Status",
       links: "Links",
       stack: "Stack",
@@ -206,7 +205,6 @@ export const UI: Record<Locale, UiStrings> = {
       compareIntro:
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
-      allPipelines: "All pipelines",
       onThisPage: "On this page",
       overview: "Overview",
       graph: "Pipeline graph",
@@ -255,6 +253,7 @@ export const UI: Record<Locale, UiStrings> = {
     htmlLang: "fr-CA",
     skipToContent: "Aller au contenu",
     primaryNav: "Principale",
+    breadcrumb: "Fil d’Ariane",
     nav: {
       pipelines: "Pipelines",
       projects: "Projets",
@@ -296,7 +295,6 @@ export const UI: Record<Locale, UiStrings> = {
       openSource: "Code source ouvert",
       professional: "Mandats professionnels",
       readMore: "Lire le résumé",
-      back: "Tous les projets",
       status: "État",
       links: "Liens",
       stack: "Technologies",
@@ -342,7 +340,6 @@ export const UI: Record<Locale, UiStrings> = {
       compareIntro:
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",
-      allPipelines: "Tous les pipelines",
       onThisPage: "Sur cette page",
       overview: "Aperçu",
       graph: "Graphe du pipeline",

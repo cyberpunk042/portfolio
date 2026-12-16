@@ -276,6 +276,9 @@ a:hover {
 .page {
   padding-top: var(--space-7);
 }
+.breadcrumbs + main .page {
+  padding-top: var(--space-5);
+}
 .page__header {
   margin-bottom: var(--space-5);
 }
@@ -311,8 +314,48 @@ a:hover {
   text-transform: none;
 }
 
-.breadcrumb {
-  font-size: 0.95rem;
+/* Breadcrumb trail (layout, before <main>). Separators are drawn with borders,
+   not characters, so assistive technology does not announce them. */
+.breadcrumbs {
+  padding-top: var(--space-5);
+  font-size: 0.9rem;
+}
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.breadcrumbs li {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.breadcrumbs li + li::before {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 0.75em 0 0.6em;
+  border-top: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
+  transform: rotate(45deg);
+}
+.breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--text-muted);
+}
+.breadcrumbs a:hover {
+  color: var(--accent);
+}
+.breadcrumbs [aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .grid {
