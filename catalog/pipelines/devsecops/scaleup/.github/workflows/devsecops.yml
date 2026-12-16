@@ -67,8 +67,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/zizmor"
           "$RUNNER_TEMP/zizmor/bin/pip" install --disable-pip-version-check --quiet "zizmor==${ZIZMOR_VERSION}"
           # --offline: deterministic; no GitHub API calls from CI.
-          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --format sarif . > zizmor.sarif
-          rc=$?
+          rc=0  # -e is on: capture the exit code instead of aborting here
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --format sarif . > zizmor.sarif || rc=$?
           # The SARIF run is the report (all severities, Security tab); it is
           # not the gate. The second run is: MEDIUM or worse fails the job.
           [[ -s zizmor.sarif ]] || { echo "::error::zizmor produced no report (exit ${rc})"; exit 1; }

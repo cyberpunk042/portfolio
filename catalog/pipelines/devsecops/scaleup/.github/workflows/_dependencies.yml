@@ -69,9 +69,9 @@ jobs:
       - name: Scan
         run: |
           set -uo pipefail
+          rc=0  # -e is on: capture the exit code instead of aborting here
           osv-scanner scan source --recursive --allow-no-lockfiles \
-            --format sarif --output-file osv.sarif .
-          rc=$?
+            --format sarif --output-file osv.sarif . || rc=$?
           case "$rc" in
             0) echo "No known vulnerabilities." ;;
             1) echo "::warning::Known vulnerabilities in the inventory (report-only; Security tab → sca-osv)" ;;

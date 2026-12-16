@@ -53,14 +53,11 @@ export function languageOf(filePath: string): string | undefined {
   return ext in SCOPES ? ext : undefined;
 }
 
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
-
 /** Highlighted HTML for `code` (already escaped); plain escaped text when unknown. */
 export async function highlight(code: string, language: string | undefined): Promise<string> {
   const scope = language ? SCOPES[language.toLowerCase()] : undefined;
-  if (!scope) return escapeHtml(code);
+  // Unknown language: a single hast text node, escaped by the same serializer.
+  if (!scope) return toHtml({ type: "text", value: code });
   const sn = await starryNight();
   return toHtml(sn.highlight(code, scope));
 }

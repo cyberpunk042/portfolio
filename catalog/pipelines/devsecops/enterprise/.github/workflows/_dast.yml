@@ -209,8 +209,8 @@ jobs:
             docker_args+=(-e "ZAP_AUTH_HEADER_VALUE=${AUTH_VALUE}"
                           -e "ZAP_AUTH_HEADER_SITE=127.0.0.1")
           fi
-          docker "${docker_args[@]}" "$ZAP_IMAGE" zap.sh -cmd -autorun "/zap/wrk/plan/${plan_file}"
-          rc=$?
+          rc=0  # -e is on: capture the exit code instead of aborting here
+          docker "${docker_args[@]}" "$ZAP_IMAGE" zap.sh -cmd -autorun "/zap/wrk/plan/${plan_file}" || rc=$?
           # Automation Framework exit status: 0 = pass, 2 = warnings only, 1 = errors.
           case "$rc" in
             0) echo "DAST passed." ;;

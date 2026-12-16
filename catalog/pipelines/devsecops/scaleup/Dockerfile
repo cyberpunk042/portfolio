@@ -19,4 +19,6 @@ COPY --from=build --chown=nonroot:nonroot /app/dist ./dist
 COPY --from=build --chown=nonroot:nonroot /app/package.json ./
 # Cloud Run injects PORT (default 8080); the service must listen on it.
 EXPOSE 8080
+# Explicit, so a base-image change cannot silently fall back to root.
+USER nonroot:nonroot
 CMD ["dist/server.js"]
