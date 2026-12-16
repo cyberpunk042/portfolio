@@ -1,0 +1,127 @@
+# =============================================================================
+# Nightly security sweep (default branch)
+#   - Full-history secrets scan (catches history never covered by PR ranges)
+#   - Full SCA inventory against today's advisory data
+#   - Re-scan of the currently deployed image (:main) for newly disclosed CVEs
+#   - DAST janitor: delete orphaned ephemeral namespaces
+# =============================================================================
+name: security-nightly
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-nightly
+  cancel-in-progress: false
+
+jobs:
+  secrets-full-history:
+    name: Secrets (full history)
+    uses: ./.github/workflows/_secrets.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      full-history: true
+
+  sca-inventory:
+    name: SCA (full inventory)
+    uses: ./.github/workflows/_sca.yml
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+
+  image-rescan:
+    name: Re-scan deployed image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve :main to digest and verify signature
+        id: ref
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          digest="$(skopeo inspect --authfile "${HOME}/.docker/config.json" --format '{{.Digest}}' "docker://${repo}:main")"
+          ref="${repo}@${digest}"
+          cosign verify "$ref" \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/_container-publish\.yml@refs/heads/main$" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "Re-scanning ${ref}"
+
+      - name: Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: v0.77.0
+          scan-type: image
+          image-ref: ${{ steps.ref.outputs.ref }}
+          scanners: vuln,secret
+          format: sarif
+          output: trivy-nightly.sarif
+          exit-code: "0"
+          trivyignores: .trivyignore.yaml
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('trivy-nightly.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-nightly.sarif
+          category: container-nightly
+
+  dast-janitor:
+    name: DAST namespace janitor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dast
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.DAST_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: dast-janitor-${{ github.run_id }}
+
+      - name: Delete namespaces older than 6h
+        env:
+          CLUSTER: ${{ vars.DAST_EKS_CLUSTER }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          export KUBECONFIG="${RUNNER_TEMP}/kubeconfig"
+          aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" --kubeconfig "$KUBECONFIG"
+          cutoff=$(date -u -d '6 hours ago' +%s)
+          kubectl get namespaces -l app.kubernetes.io/managed-by=devsecops-dast -o json \
+            | jq -r --argjson c "$cutoff" \
+                '.items[] | select((.metadata.creationTimestamp | fromdateiso8601) < $c) | .metadata.name' \
+            | while read -r ns; do
+                echo "Deleting orphaned namespace ${ns}"
+                kubectl delete namespace "$ns" --wait=false
+              done

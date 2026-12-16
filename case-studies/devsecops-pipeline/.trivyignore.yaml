@@ -1,0 +1,12 @@
+# Trivy exceptions. Every entry needs a justification and an expiry; expired
+# entries stop suppressing automatically and the gate fails again.
+vulnerabilities: []
+#  - id: CVE-2026-00000
+#    paths:
+#      - "usr/lib/libexample.so"
+#    statement: "Not reachable: feature disabled at build time. SEC-123"
+#    expired_at: 2027-01-31
+secrets: []
+#  - id: generic-api-key
+#    paths: ["app/fixtures/fake.env"]
+#    statement: "Test fixture, non-functional value. SEC-124"

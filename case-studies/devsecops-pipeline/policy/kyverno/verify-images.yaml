@@ -1,0 +1,55 @@
+# Admission enforcement: only images published by the DevSecOps pipeline run.
+# Requires Kyverno with ImageValidatingPolicy at policies.kyverno.io/v1
+# (stable in current Kyverno releases; Kyverno 1.17+ supports Cosign v3 bundles).
+#
+# Replace ORG/REPO and the registry glob. For multiple repos, add identities or
+# use subjectRegExp anchored to your org.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: require-devsecops-pipeline
+  annotations:
+    policies.kyverno.io/description: >-
+      Pods may only run images signed by the _container-publish.yml workflow on
+      main, carrying a CycloneDX SBOM attestation and a vulnerability-scan
+      attestation from the same identity.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "ghcr.io/org/repo*"
+  attestors:
+    - name: pipeline
+      cosign:
+        keyless:
+          identities:
+            - subjectRegExp: '^https://github\.com/org/repo/\.github/workflows/_container-publish\.yml@refs/heads/main$'
+              issuer: "https://token.actions.githubusercontent.com"
+        ctlog:
+          url: "https://rekor.sigstore.dev"
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://cyclonedx.org/bom
+    - name: vulnscan
+      intoto:
+        type: https://cosign.sigstore.dev/attestation/vuln/v1
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(e, e > 0)
+      message: "image is not signed by the DevSecOps publish workflow on main"
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.pipeline])).all(e, e > 0)
+      message: "image has no signed CycloneDX SBOM attestation"
+    - expression: >-
+        images.containers.map(image, verifyAttestationSignatures(image, attestations.vulnscan, [attestors.pipeline])).all(e, e > 0)
+      message: "image has no signed vulnerability-scan attestation"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true

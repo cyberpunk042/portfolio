@@ -1,0 +1,7 @@
+# Gitleaks configuration (v8.25+ allowlist syntax). Upstream rules only; no
+# path allowlists. Suppress individual false positives by fingerprint in
+# .gitleaksignore, with a comment explaining why it is not a live credential.
+title = "portfolio gitleaks config"
+
+[extend]
+useDefault = true

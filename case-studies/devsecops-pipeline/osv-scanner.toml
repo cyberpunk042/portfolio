@@ -1,0 +1,5 @@
+# OSV-Scanner exceptions (full-inventory scan). ignoreUntil gives native expiry.
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "Dev-only dependency, not shipped. SEC-125"

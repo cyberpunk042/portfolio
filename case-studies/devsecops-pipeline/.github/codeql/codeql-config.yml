@@ -1,0 +1,14 @@
+# CodeQL configuration shared by every language in the matrix.
+name: corp-codeql
+queries:
+  # security-extended = default security queries + lower-precision/higher-recall ones.
+  - uses: security-extended
+paths-ignore:
+  - "**/node_modules/**"
+  - "**/vendor/**"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/*.min.js"
+  - "**/test/**"
+  - "**/tests/**"
+  - "**/__tests__/**"

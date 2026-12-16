@@ -1,0 +1,12 @@
+# CodeQL configuration shared by every language in the matrix.
+name: portfolio-codeql
+queries:
+  # security-extended = default security queries + lower-precision/higher-recall ones.
+  - uses: security-extended
+paths-ignore:
+  - "**/node_modules/**"
+  - "build/**"
+  - ".react-router/**"
+  # Reference implementation kept verbatim for reading; it is not executed here
+  # (its workflows live outside .github/workflows and never run).
+  - "case-studies/**"
