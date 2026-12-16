@@ -4,7 +4,7 @@ import { Tags } from "../components/Tags";
 import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
-import { pagePath } from "../routes.manifest";
+import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/project";
 
 export function loader({ request, params }: Route.LoaderArgs) {
@@ -68,6 +68,19 @@ export default function ProjectPage({ loaderData }: Route.ComponentProps) {
               <dt>{ui.projects.links}</dt>
               <dd>
                 <ul className="inline-list">
+                  {project.pipeline ? (
+                    <li>
+                      <Link
+                        to={pipelinePath(
+                          locale,
+                          project.pipeline.discipline,
+                          project.pipeline.tier,
+                        )}
+                      >
+                        {ui.projects.inCatalogue}
+                      </Link>
+                    </li>
+                  ) : null}
                   {project.links.map((l) => (
                     <li key={l.href}>
                       <a href={l.href} rel="noreferrer">

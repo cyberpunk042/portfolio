@@ -2,7 +2,7 @@ import { IDENTITY } from "./identity";
 import type { SiteContent } from "./types";
 
 const REPO_URL = IDENTITY.repo;
-const PIPELINE_SRC = `${REPO_URL}/tree/main/case-studies/devsecops-pipeline`;
+const PIPELINE_SRC = `${REPO_URL}/tree/main/catalog/pipelines/devsecops/enterprise`;
 
 export const fr: SiteContent = {
   locale: "fr",
@@ -539,6 +539,7 @@ export const fr: SiteContent = {
             href: PIPELINE_SRC,
           },
         ],
+        pipeline: { discipline: "devsecops", tier: "enterprise" },
         body: [
           {
             type: "paragraph",

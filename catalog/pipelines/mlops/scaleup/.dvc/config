@@ -1,0 +1,6 @@
+# Committed DVC settings. The remote URL is not here: CI and developers add it
+# as a local (uncommitted) setting from the DVC_REMOTE_URL repository variable:
+#   dvc remote add --local --default storage "gs://<bucket>/dvc"
+[core]
+    analytics = false
+    autostage = true

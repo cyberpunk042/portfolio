@@ -1,0 +1,7 @@
+# Pipeline outputs and working files: reproduced by CI, stored in the registry.
+/artifacts/
+/release/
+/current.csv
+/drift.json
+/drift.html
+/.venv/

@@ -1,0 +1,3 @@
+# Pipeline outputs: reproduced by `dvc repro`, stored in the model registry.
+/artifacts/
+/.venv/

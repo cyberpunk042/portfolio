@@ -8,10 +8,12 @@
  * Keep this module free of React and of content imports: it is loaded by the
  * build config in Node.
  */
+import { DISCIPLINES, TIERS } from "./catalog/ids.ts";
 import { LOCALES, DEFAULT_LOCALE, type Locale } from "./content/types.ts";
 
 export const PAGES = [
   "home",
+  "pipelines",
   "projects",
   "experience",
   "skills",
@@ -21,6 +23,7 @@ export type PageKey = (typeof PAGES)[number];
 
 const PAGE_SEGMENT: Record<PageKey, string> = {
   home: "",
+  pipelines: "pipelines",
   projects: "projects",
   experience: "experience",
   skills: "skills",
@@ -55,6 +58,15 @@ export function projectPath(slug: string, locale: Locale): string {
   return `${localePrefix(locale)}/projects/${slug}`;
 }
 
+/** "/pipelines/devsecops" or, with a tier, "/pipelines/devsecops/startup". */
+export function pipelinePath(
+  locale: Locale,
+  discipline: string,
+  tier?: string,
+): string {
+  return `${localePrefix(locale)}/pipelines/${discipline}${tier ? `/${tier}` : ""}`;
+}
+
 /** Locale encoded in an app-relative pathname (basename already stripped). */
 export function localeFromPathname(pathname: string): Locale {
   const first = pathname.split("/").filter(Boolean)[0];
@@ -68,6 +80,9 @@ export function localeFromPathname(pathname: string): Locale {
  * "/projects/x" + fr → "/fr/projects/x"; "/fr/skills" + en → "/skills".
  */
 export function switchLocalePath(pathname: string, target: Locale): string {
+  // Prerendering requests "/x/" (directory index) while the client sees "/x";
+  // normalise so the server-rendered link matches the hydrated one.
+  pathname = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const current = localeFromPathname(pathname);
   const rest =
     current === DEFAULT_LOCALE
@@ -80,4 +95,8 @@ export function switchLocalePath(pathname: string, target: Locale): string {
 export const prerenderPaths: string[] = LOCALES.flatMap((locale) => [
   ...PAGES.map((page) => pagePath(page, locale)),
   ...PROJECT_SLUGS.map((slug) => projectPath(slug, locale)),
+  ...DISCIPLINES.flatMap((d) => [
+    pipelinePath(locale, d),
+    ...TIERS.map((t) => pipelinePath(locale, d, t)),
+  ]),
 ]);

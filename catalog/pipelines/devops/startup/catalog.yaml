@@ -1,0 +1,22 @@
+id: devops-startup
+discipline: devops
+tier: startup
+title:
+  en: One workflow from pull request to production
+  fr: Un seul workflow, de la pull request à la production
+summary:
+  en: Lint, type-check and test every change; on main, build one image, deploy it to Cloud Run with no traffic, smoke-test it on a private URL, then shift traffic to that exact revision. Keyless auth through OIDC.
+  fr: Lint, vérification de types et tests à chaque changement ; sur main, une seule image construite, déployée sur Cloud Run sans trafic, testée sur une URL privée, puis le trafic bascule vers cette révision précise. Authentification sans clé par OIDC.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ci-cd.yml
+stack: [GitHub Actions, Node.js, Docker Buildx, Artifact Registry, Cloud Run, Workload Identity Federation, Dependabot]
+controls:
+  - pr-checks
+  - dependency-cache
+  - container-image
+  - oidc-cloud-auth
+  - continuous-deployment
+  - smoke-test
+  - auto-rollback

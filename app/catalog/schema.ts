@@ -1,0 +1,86 @@
+/**
+ * Catalogue contract. Every YAML file under catalog/ is parsed against these
+ * schemas at build time; a malformed entry fails the build with the file path
+ * and the exact field, never a half-rendered page.
+ */
+import { z } from "zod";
+import { DISCIPLINES, TIERS } from "./ids";
+
+export { DISCIPLINES, TIERS };
+export type { Discipline, Tier } from "./ids";
+
+const localized = z.object({ en: z.string().min(1), fr: z.string().min(1) }).strict();
+export type Localized = z.infer<typeof localized>;
+
+export const tiersFileSchema = z
+  .object({
+    tiers: z
+      .array(
+        z
+          .object({ id: z.enum(TIERS), label: localized, team: localized, summary: localized })
+          .strict(),
+      )
+      .length(TIERS.length),
+  })
+  .strict();
+
+export const disciplineFileSchema = z
+  .object({
+    id: z.enum(DISCIPLINES),
+    title: localized,
+    summary: localized,
+    controls: z
+      .array(
+        z
+          .object({ id: z.string().regex(/^[a-z0-9-]+$/), label: localized })
+          .strict(),
+      )
+      .min(1),
+  })
+  .strict();
+
+export const STATUSES = ["statically-validated", "executed"] as const;
+
+export const pipelineFileSchema = z
+  .object({
+    id: z.string().regex(/^[a-z]+-[a-z]+$/),
+    discipline: z.enum(DISCIPLINES),
+    tier: z.enum(TIERS),
+    title: localized,
+    summary: localized,
+    platform: z.literal("github-actions"),
+    status: z.enum(STATUSES),
+    /** Workflows drawn as graphs, in display order (relative paths). */
+    entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
+    stack: z.array(z.string().min(1)).min(1),
+    controls: z.array(z.string()).min(1),
+  })
+  .strict();
+
+export type TiersFile = z.infer<typeof tiersFileSchema>;
+export type DisciplineFile = z.infer<typeof disciplineFileSchema>;
+export type PipelineFile = z.infer<typeof pipelineFileSchema>;
+
+/** Minimal shape of a GitHub Actions workflow that the graph needs. */
+export const workflowSchema = z
+  .object({
+    name: z.string().optional(),
+    on: z.unknown(),
+    jobs: z.record(
+      z.string(),
+      z
+        .object({
+          name: z.string().optional(),
+          needs: z.union([z.string(), z.array(z.string())]).optional(),
+          if: z.union([z.string(), z.boolean()]).optional(),
+          uses: z.string().optional(),
+          "runs-on": z.unknown().optional(),
+          environment: z.union([z.string(), z.object({ name: z.string() }).loose()]).optional(),
+          strategy: z.unknown().optional(),
+          steps: z.array(z.unknown()).optional(),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+export type Workflow = z.infer<typeof workflowSchema>;

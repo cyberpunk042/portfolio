@@ -1,0 +1,37 @@
+# The churn model, served by KServe in Serverless mode (Knative), which is
+# what makes `canaryTrafficPercent` split traffic between the new revision and
+# the last rolled-out one. The predictor is our own image: FastAPI + skops,
+# model baked in, pinned by digest by CI.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: churn
+  annotations:
+    serving.kserve.io/deploymentMode: Serverless
+spec:
+  predictor:
+    minReplicas: 2
+    maxReplicas: 10
+    serviceAccountName: churn-predictor
+    securityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: kserve-container
+        image: model-image # replaced by kustomize with repository@sha256:digest
+        ports:
+          - containerPort: 8080
+            protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /healthz
+        resources:
+          requests: { cpu: 500m, memory: 512Mi }
+          limits: { memory: 1Gi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsUser: 10001
+          capabilities:
+            drop: [ALL]

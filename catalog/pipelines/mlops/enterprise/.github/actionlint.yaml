@@ -1,0 +1,5 @@
+# Custom labels of this organisation's self-hosted runners, so actionlint can
+# check `runs-on` (runner groups: ml-training with GPU nodes, ml-deploy in-cluster).
+self-hosted-runner:
+  labels:
+    - gpu

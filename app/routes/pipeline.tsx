@@ -1,0 +1,229 @@
+import { Link } from "react-router";
+import { PipelineGraph } from "../components/PipelineGraph";
+import { Tags } from "../components/Tags";
+import { isDiscipline, isTier } from "../catalog/ids";
+import { pipelineView } from "../catalog/view.server";
+import { pageContext } from "../content/index.server";
+import { count, UI } from "../i18n/ui";
+import { pageMeta } from "../lib/seo";
+import { pipelinePath } from "../routes.manifest";
+import highlightStyles from "@wooorm/starry-night/style/both?url";
+import type { Route } from "./+types/pipeline";
+
+export const links: Route.LinksFunction = () => [
+  { rel: "stylesheet", href: highlightStyles },
+];
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const { locale, seo } = pageContext(request);
+  if (!isDiscipline(params.discipline) || !isTier(params.tier)) {
+    // React Router contract: a thrown Response becomes an ErrorResponse (404).
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw new Response(null, { status: 404, statusText: "Not Found" });
+  }
+  return {
+    locale,
+    seo,
+    ...(await pipelineView(params.discipline, params.tier, locale)),
+  };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  // Undefined at runtime when the loader threw (see project.tsx).
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  if (!loaderData) return [];
+  return pageMeta({
+    title: `${loaderData.title} · ${loaderData.discipline.title} · ${loaderData.tier.label}`,
+    description: loaderData.summary,
+    seo: loaderData.seo,
+    locale: loaderData.locale,
+  });
+}
+
+function fileAnchor(path: string): string {
+  return `file-${path
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase()}`;
+}
+
+export default function PipelinePage({ loaderData }: Route.ComponentProps) {
+  const {
+    locale,
+    discipline,
+    tier,
+    previousTier,
+    nextTier,
+    title,
+    summary,
+    status,
+    stack,
+    controls,
+    graphs,
+    readme,
+    files,
+    sourceUrl,
+  } = loaderData;
+  const ui = UI[locale].catalog;
+
+  return (
+    <article className="page pipeline-page">
+      <p className="breadcrumb">
+        <Link to={pipelinePath(locale, discipline.id)}>
+          ← {discipline.title}
+        </Link>
+      </p>
+      <header className="page__header">
+        <p className="eyebrow">
+          <span className={`badge badge--tier-${tier.id}`}>{tier.label}</span>
+          <span>
+            {discipline.title} · {tier.team}
+          </span>
+        </p>
+        <h1>{title}</h1>
+        <p className="lead">{summary}</p>
+      </header>
+
+      <nav className="toc" aria-label={ui.onThisPage}>
+        <ul>
+          <li>
+            <a href="#overview">{ui.overview}</a>
+          </li>
+          <li>
+            <a href="#graph">{ui.graph}</a>
+          </li>
+          <li>
+            <a href="#readme">{ui.readme}</a>
+          </li>
+          <li>
+            <a href="#files">
+              {ui.files} ({files.length})
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <section
+        id="overview"
+        className="section"
+        aria-labelledby="overview-title"
+      >
+        <h2 id="overview-title">{ui.overview}</h2>
+        <dl className="facts">
+          <div>
+            <dt>{ui.tier}</dt>
+            <dd>
+              {tier.label} — {tier.summary}
+            </dd>
+          </div>
+          <div>
+            <dt>{UI[locale].projects.status}</dt>
+            <dd>{ui.status[status]}</dd>
+          </div>
+          <div>
+            <dt>{ui.stack}</dt>
+            <dd>
+              <Tags items={stack} />
+            </dd>
+          </div>
+          <div>
+            <dt>{UI[locale].projects.links}</dt>
+            <dd>
+              <a href={sourceUrl} rel="noreferrer">
+                {ui.source} ↗
+              </a>
+            </dd>
+          </div>
+        </dl>
+        <h3>{ui.controls}</h3>
+        <ul className="checklist">
+          {controls.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <p className="tier-nav">
+          {previousTier ? (
+            <Link to={pipelinePath(locale, discipline.id, previousTier.id)}>
+              ← {ui.previous}: {previousTier.label}
+            </Link>
+          ) : (
+            <span />
+          )}
+          {nextTier ? (
+            <Link to={pipelinePath(locale, discipline.id, nextTier.id)}>
+              {ui.next}: {nextTier.label} →
+            </Link>
+          ) : null}
+        </p>
+      </section>
+
+      <section id="graph" className="section" aria-labelledby="graph-title">
+        <h2 id="graph-title">{ui.graph}</h2>
+        <p className="muted prose">{ui.graphIntro}</p>
+        {graphs.map((g) => (
+          <PipelineGraph key={g.path} graph={g} ui={ui} />
+        ))}
+      </section>
+
+      <section id="readme" className="section" aria-labelledby="readme-title">
+        <h2 id="readme-title">{ui.readme}</h2>
+        {ui.readmeLanguageNote ? (
+          <p className="callout callout--info" lang={locale}>
+            {ui.readmeLanguageNote}
+          </p>
+        ) : null}
+        {readme.headings.length > 0 ? (
+          <nav className="toc toc--readme" aria-label={ui.onThisPage}>
+            <ol>
+              {readme.headings.map((h) => (
+                <li key={h.id}>
+                  <a href={`#${h.id}`}>{h.text}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+        {/* Produced at build time from the repository README by
+            app/catalog/markdown.server.ts with raw HTML disabled. */}
+        <div
+          className="markdown prose"
+          lang="en"
+          dangerouslySetInnerHTML={{ __html: readme.html }}
+        />
+      </section>
+
+      <section id="files" className="section" aria-labelledby="files-title">
+        <h2 id="files-title">{ui.files}</h2>
+        <p className="muted">{ui.filesIntro}</p>
+        <ul className="file-index">
+          {files.map((f) => (
+            <li key={f.path}>
+              <a href={`#${fileAnchor(f.path)}`}>
+                <code>{f.path}</code>
+              </a>{" "}
+              <span className="muted">{count(f.lines, ui.lines)}</span>
+            </li>
+          ))}
+        </ul>
+        {files.map((f, i) => (
+          <details
+            key={f.path}
+            id={fileAnchor(f.path)}
+            className="file"
+            open={i === 0}
+          >
+            <summary>
+              <code>{f.path}</code>
+              <span className="muted">
+                {f.language ?? "text"} · {count(f.lines, ui.lines)}
+              </span>
+            </summary>
+            <pre className="code" lang="en">
+              <code dangerouslySetInnerHTML={{ __html: f.html }} />
+            </pre>
+          </details>
+        ))}
+      </section>
+    </article>
+  );
+}

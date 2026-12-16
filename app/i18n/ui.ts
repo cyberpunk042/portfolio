@@ -7,6 +7,17 @@
 import type { Locale, YearMonth } from "../content/types";
 import type { PageKey } from "../routes.manifest";
 
+/** Singular/plural pair; every count rendered in the catalogue is ≥ 1. */
+export interface Plural {
+  one: string;
+  other: string;
+}
+
+/** "1 job", "7 jobs". */
+export function count(n: number, forms: Plural): string {
+  return `${String(n)} ${n === 1 ? forms.one : forms.other}`;
+}
+
 export interface UiStrings {
   htmlLang: string;
   skipToContent: string;
@@ -33,6 +44,7 @@ export interface UiStrings {
     status: string;
     links: string;
     stack: string;
+    inCatalogue: string;
   };
   experience: {
     projects: string;
@@ -51,6 +63,45 @@ export interface UiStrings {
   footer: { source: string; builtWith: string };
   notFound: { title: string; text: string; home: string };
   error: { title: string; text: string };
+  catalog: {
+    title: string;
+    intro: string;
+    matrixCaption: string;
+    discipline: string;
+    tier: string;
+    team: string;
+    open: string;
+    compare: string;
+    compareIntro: string;
+    control: string;
+    allPipelines: string;
+    onThisPage: string;
+    overview: string;
+    graph: string;
+    graphIntro: string;
+    readme: string;
+    readmeLanguageNote: string;
+    files: string;
+    filesIntro: string;
+    source: string;
+    status: Record<"statically-validated" | "executed", string>;
+    stack: string;
+    controls: string;
+    triggers: string;
+    jobs: Plural;
+    reusable: string;
+    calls: string;
+    environment: string;
+    conditional: string;
+    matrix: string;
+    steps: Plural;
+    lines: Plural;
+    needs: string;
+    included: string;
+    notIncluded: string;
+    previous: string;
+    next: string;
+  };
   pipeline: {
     title: string;
     stage: string;
@@ -69,6 +120,7 @@ export const UI: Record<Locale, UiStrings> = {
     skipToContent: "Skip to content",
     primaryNav: "Primary",
     nav: {
+      pipelines: "Pipelines",
       projects: "Projects",
       experience: "Experience",
       skills: "Skills",
@@ -112,6 +164,7 @@ export const UI: Record<Locale, UiStrings> = {
       status: "Status",
       links: "Links",
       stack: "Stack",
+      inCatalogue: "Interactive view in the pipeline catalogue",
     },
     experience: {
       projects: "Projects",
@@ -140,6 +193,52 @@ export const UI: Record<Locale, UiStrings> = {
       title: "Something went wrong",
       text: "An unexpected error occurred while rendering this page.",
     },
+    catalog: {
+      title: "Pipeline catalogue",
+      intro:
+        "Reference CI/CD pipelines for DevOps, DevSecOps and MLOps, each written for three company sizes. Every pipeline is real GitHub Actions code from this repository: the graph, files and explanation below are generated from it at build time, so they cannot drift.",
+      matrixCaption: "Pipelines by discipline and company size",
+      discipline: "Discipline",
+      tier: "Company size",
+      team: "Team",
+      open: "Open the pipeline",
+      compare: "Controls by company size",
+      compareIntro:
+        "What each tier adds, and why. A control appears only at the size where it pays for itself.",
+      control: "Control",
+      allPipelines: "All pipelines",
+      onThisPage: "On this page",
+      overview: "Overview",
+      graph: "Pipeline graph",
+      graphIntro:
+        "Jobs and their dependencies, computed from the workflow files. Columns run left to right in execution order.",
+      readme: "Explanation",
+      readmeLanguageNote: "",
+      files: "Files",
+      filesIntro: "Every file of this pipeline, exactly as committed.",
+      source: "View on GitHub",
+      status: {
+        "statically-validated":
+          "Statically validated (actionlint, shellcheck, zizmor, pinned SHAs); not executed end to end",
+        executed: "Executed end to end",
+      },
+      stack: "Stack",
+      controls: "Controls",
+      triggers: "Triggers",
+      jobs: { one: "job", other: "jobs" },
+      reusable: "reusable workflow",
+      calls: "calls",
+      environment: "environment",
+      conditional: "conditional",
+      matrix: "matrix",
+      steps: { one: "step", other: "steps" },
+      lines: { one: "line", other: "lines" },
+      needs: "needs",
+      included: "Included",
+      notIncluded: "Not included",
+      previous: "Smaller tier",
+      next: "Larger tier",
+    },
     pipeline: {
       title: "Pipeline topology",
       stage: "Stage",
@@ -157,6 +256,7 @@ export const UI: Record<Locale, UiStrings> = {
     skipToContent: "Aller au contenu",
     primaryNav: "Principale",
     nav: {
+      pipelines: "Pipelines",
       projects: "Projets",
       experience: "Expérience",
       skills: "Compétences",
@@ -200,6 +300,7 @@ export const UI: Record<Locale, UiStrings> = {
       status: "État",
       links: "Liens",
       stack: "Technologies",
+      inCatalogue: "Vue interactive dans le catalogue de pipelines",
     },
     experience: {
       projects: "Projets",
@@ -227,6 +328,54 @@ export const UI: Record<Locale, UiStrings> = {
     error: {
       title: "Une erreur est survenue",
       text: "Une erreur inattendue s'est produite lors de l'affichage de cette page.",
+    },
+    catalog: {
+      title: "Catalogue de pipelines",
+      intro:
+        "Des pipelines CI/CD de référence pour le DevOps, le DevSecOps et le MLOps, chacun écrit pour trois tailles d'entreprise. Chaque pipeline est du vrai code GitHub Actions de ce dépôt : le graphe, les fichiers et l'explication ci-dessous en sont générés au build, ils ne peuvent donc pas diverger.",
+      matrixCaption: "Pipelines par discipline et par taille d'entreprise",
+      discipline: "Discipline",
+      tier: "Taille d'entreprise",
+      team: "Équipe",
+      open: "Ouvrir le pipeline",
+      compare: "Contrôles selon la taille d'entreprise",
+      compareIntro:
+        "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
+      control: "Contrôle",
+      allPipelines: "Tous les pipelines",
+      onThisPage: "Sur cette page",
+      overview: "Aperçu",
+      graph: "Graphe du pipeline",
+      graphIntro:
+        "Les tâches et leurs dépendances, calculées à partir des fichiers de workflow. Les colonnes se lisent de gauche à droite dans l'ordre d'exécution.",
+      readme: "Explication",
+      readmeLanguageNote:
+        "L'explication détaillée ci-dessous est rédigée en anglais, comme le code qu'elle accompagne.",
+      files: "Fichiers",
+      filesIntro:
+        "Chaque fichier de ce pipeline, exactement tel que versionné.",
+      source: "Voir sur GitHub",
+      status: {
+        "statically-validated":
+          "Validé statiquement (actionlint, shellcheck, zizmor, SHA épinglés); non exécuté de bout en bout",
+        executed: "Exécuté de bout en bout",
+      },
+      stack: "Technologies",
+      controls: "Contrôles",
+      triggers: "Déclencheurs",
+      jobs: { one: "tâche", other: "tâches" },
+      reusable: "workflow réutilisable",
+      calls: "appelle",
+      environment: "environnement",
+      conditional: "conditionnelle",
+      matrix: "matrice",
+      steps: { one: "étape", other: "étapes" },
+      lines: { one: "ligne", other: "lignes" },
+      needs: "dépend de",
+      included: "Inclus",
+      notIncluded: "Non inclus",
+      previous: "Palier inférieur",
+      next: "Palier supérieur",
     },
     pipeline: {
       title: "Topologie du pipeline",

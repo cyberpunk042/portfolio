@@ -1,0 +1,6 @@
+# Only what the image needs: lock, sources, and the model downloaded from the registry.
+*
+!pyproject.toml
+!uv.lock
+!src/
+!artifacts/model.skops

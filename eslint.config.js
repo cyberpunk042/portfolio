@@ -9,7 +9,7 @@ export default tseslint.config(
       "build/",
       ".react-router/",
       "node_modules/",
-      "case-studies/",
+      "catalog/",
       "coverage/",
     ],
   },

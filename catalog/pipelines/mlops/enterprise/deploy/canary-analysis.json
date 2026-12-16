@@ -1,0 +1,13 @@
+{
+  "description": "Canary promotion criteria for the KServe predictor (serverless mode, Knative queue-proxy metrics). Queries are PromQL templates: $namespace, $revision and $window are substituted. Knative documents these metric names (revision_app_request_count, revision_app_request_latencies in ms); some distributions export them without the revision_ prefix, so check yours once with the Prometheus UI.",
+  "window": "30m",
+  "min_canary_requests": 200,
+  "max_error_rate": 0.01,
+  "max_error_rate_increase": 0.005,
+  "max_p95_latency_ratio": 1.25,
+  "queries": {
+    "requests": "sum(increase(revision_app_request_count{namespace_name=\"$namespace\",revision_name=\"$revision\"}[$window]))",
+    "errors": "sum(increase(revision_app_request_count{namespace_name=\"$namespace\",revision_name=\"$revision\",response_code_class=\"5xx\"}[$window]))",
+    "p95_ms": "histogram_quantile(0.95, sum by (le) (rate(revision_app_request_latencies_bucket{namespace_name=\"$namespace\",revision_name=\"$revision\"}[$window])))"
+  }
+}

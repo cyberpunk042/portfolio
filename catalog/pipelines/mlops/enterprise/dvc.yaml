@@ -1,0 +1,52 @@
+# Training pipeline as a DVC DAG: validate → train → evaluate.
+#   dvc repro             runs only the stages whose inputs changed
+#   dvc dag               prints the graph
+# dvc.lock (written by `dvc repro`) records the exact hash of every input and
+# output; CI logs it to the MLflow run, so each registered model points back
+# to the data and code that produced it.
+stages:
+  validate:
+    cmd: python -m churn.data data/train.csv data/schema.json artifacts/data_report.json
+    deps:
+      - data/train.csv
+      - data/schema.json
+      - src/churn/data.py
+    outs:
+      # Written only when the contract holds; `train` depends on it.
+      - artifacts/data_report.json:
+          cache: false
+
+  train:
+    cmd: python -m churn.train --data data/train.csv --params params.yaml --out artifacts
+    deps:
+      - artifacts/data_report.json
+      - data/train.csv
+      - src/churn/__init__.py
+      - src/churn/data.py
+      - src/churn/model_io.py
+      - src/churn/train.py
+    params:
+      - seed
+      - holdout_fraction
+      - model
+    outs:
+      # Not cached by DVC: the model registry (MLflow) is the model store.
+      - artifacts/model.skops:
+          cache: false
+      - artifacts/holdout.csv:
+          cache: false
+      - artifacts/training.json:
+          cache: false
+
+  evaluate:
+    cmd: python -m churn.evaluate --artifacts artifacts --out artifacts/metrics.json
+    deps:
+      - artifacts/model.skops
+      - artifacts/holdout.csv
+      - artifacts/training.json
+      - src/churn/evaluate.py
+    params:
+      - decision_threshold
+    metrics:
+      - artifacts/metrics.json:
+          cache: false

@@ -1,0 +1,86 @@
+# =============================================================================
+# Reusable: software composition analysis
+#
+#   dependency-review   PRs only: blocks dependencies that ADD a known
+#                       vulnerability (>= fail-on-severity) or a denied licence
+#   osv-scanner         full inventory, every run, report-only (Security tab)
+#
+# Dependency Review on PRIVATE repositories requires GitHub Code Security.
+# =============================================================================
+name: _dependencies
+
+on:
+  workflow_call:
+    inputs:
+      fail-on-severity:
+        type: string
+        default: high
+      osv-version:
+        type: string
+        default: "2.7.1"
+      osv-sha256:
+        type: string
+        default: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+
+permissions: {}
+
+jobs:
+  dependency-review:
+    name: Dependency Review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # summary comment when the check fails
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: ${{ inputs.fail-on-severity }}
+          deny-licenses: AGPL-1.0-only, AGPL-3.0-only, AGPL-3.0-or-later, SSPL-1.0
+          comment-summary-in-pr: on-failure
+          show-openssf-scorecard: true
+
+  osv-scanner:
+    name: OSV-Scanner (inventory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install osv-scanner (checksum-verified)
+        env:
+          VER: ${{ inputs.osv-version }}
+          SUM: ${{ inputs.osv-sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/bin/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${VER}/osv-scanner_linux_amd64"
+          echo "${SUM}  $RUNNER_TEMP/bin/osv-scanner" | sha256sum --check --strict -
+          chmod +x "$RUNNER_TEMP/bin/osv-scanner"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Scan
+        run: |
+          set -uo pipefail
+          rc=0  # -e is on: capture the exit code instead of aborting here
+          osv-scanner scan source --recursive --allow-no-lockfiles \
+            --format sarif --output-file osv.sarif . || rc=$?
+          case "$rc" in
+            0) echo "No known vulnerabilities." ;;
+            1) echo "::warning::Known vulnerabilities in the inventory (report-only; Security tab → sca-osv)" ;;
+            *) echo "::error::osv-scanner failed with exit code ${rc}"; exit "$rc" ;;
+          esac
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('osv.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: osv.sarif
+          category: sca-osv

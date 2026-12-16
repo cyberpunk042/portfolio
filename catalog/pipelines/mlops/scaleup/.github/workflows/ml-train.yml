@@ -1,0 +1,276 @@
+# =============================================================================
+# MLOps — Scale-up tier: train, register, deploy, promote
+#
+#   ci           ml-ci.yml (lint · tests)
+#   train        [weekly / on demand: dvc update → fresh data] → dvc repro →
+#                champion vs challenger on the same rows → gate →
+#                register in MLflow as @challenger
+#   build        model downloaded FROM THE REGISTRY (by version) → image
+#   staging      Cloud Run, no traffic → smoke → shift      (_deploy.yml)
+#   production   same image digest; needs a reviewer        (_deploy.yml)
+#   promote      registry: @champion → this version, old champion → @previous
+#
+# Triggers: a merge that touches the model, a weekly schedule (retrain on the
+# newest data export), or a manual run.
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: ml-train
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - scripts/**
+      - data/**
+      - params.yaml
+      - dvc.yaml
+      - metrics/thresholds.json
+      - pyproject.toml
+      - uv.lock
+      - Dockerfile
+      - .github/workflows/ml-train.yml
+      - .github/workflows/_deploy.yml
+  schedule:
+    - cron: "23 4 * * 1" # Mondays 04:23 UTC
+  workflow_dispatch:
+    inputs:
+      refresh_data:
+        description: Re-import the newest data export before training
+        type: boolean
+        default: true
+
+permissions: {}
+
+# One training run at a time; never cancel one half-way through registration.
+concurrency:
+  group: ml-train
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  DVC_NO_ANALYTICS: "1"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+  MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ml-ci.yml
+    permissions:
+      contents: read
+      id-token: write # upper bound for the called jobs; `quality` itself only reads
+
+  train:
+    name: Train, gate, register
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # OIDC → Workload Identity Federation (trainer SA)
+    outputs:
+      version: ${{ steps.register.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Release job: no dependency cache, so nothing a PR run wrote can reach
+      # the model or the image this job produces.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # Credentialed job: only runtime + pipeline packages, no dev tools.
+      - run: uv sync --locked --no-dev --group pipeline
+
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_TRAINER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+
+      - name: Configure the DVC remote
+        env:
+          DVC_REMOTE_URL: ${{ vars.DVC_REMOTE_URL }}
+        run: uv run --no-sync dvc remote add --local --default --force storage "$DVC_REMOTE_URL"
+
+      # Scheduled runs (and manual runs that ask for it) re-import the newest
+      # export. The new pointer is not committed: it is pushed to the DVC remote
+      # and logged with the model in MLflow, which is the lineage record.
+      - name: Refresh training data
+        if: github.event_name == 'schedule' || inputs.refresh_data
+        run: |
+          uv run --no-sync dvc update data/train.csv.dvc
+          uv run --no-sync dvc push data/train.csv.dvc
+          echo "data md5: $(yq -r '.outs[0].md5' data/train.csv.dvc)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch committed training data
+        if: github.event_name != 'schedule' && !inputs.refresh_data
+        run: uv run --no-sync dvc pull data/train.csv.dvc
+
+      - name: Reproduce the pipeline (validate → train → evaluate)
+        run: uv run --no-sync dvc repro
+
+      - name: Score the champion on the same held-out rows
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+        run: uv run --no-sync python scripts/registry.py champion-metrics --out artifacts/champion.json
+
+      - name: Gate (floors + no regression vs champion)
+        run: uv run --no-sync python scripts/check_metrics.py artifacts/metrics.json artifacts/champion.json metrics/thresholds.json
+
+      - name: Model card
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          uv run --no-sync python scripts/model_card.py --metrics artifacts/metrics.json \
+            --training artifacts/training.json --schema data/schema.json \
+            --version "${VERSION::12}" --out artifacts/MODEL_CARD.md
+          cat artifacts/MODEL_CARD.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Register as @challenger
+        id: register
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+        run: uv run --no-sync python scripts/registry.py register --alias challenger
+
+  build:
+    name: Build serving image
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # OIDC → Workload Identity Federation (registry read + image push)
+    outputs:
+      image: ${{ steps.image.outputs.ref }}
+    env:
+      VERSION: ${{ needs.train.outputs.version }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/churn
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Release job: no dependency cache, so nothing a PR run wrote can reach
+      # the model or the image this job produces.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # Credentialed job: only runtime + pipeline packages, no dev tools.
+      - run: uv sync --locked --no-dev --group pipeline
+
+      - id: mlflow-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_READER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+
+      # The image is built from the registered version, not from this job's
+      # workspace: what ships is exactly what the registry says it is.
+      - name: Download the registered model
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.mlflow-auth.outputs.id_token }}
+        run: uv run --no-sync python scripts/registry.py download --version "$VERSION" --out artifacts/model.skops
+
+      - id: gar-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          token_format: access_token
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gar-auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:model-v${{ env.VERSION }}
+          build-args: MODEL_VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            ml.model.name=churn
+            ml.model.version=${{ env.VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - id: image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "ref=${IMAGE}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+  staging:
+    name: Staging
+    needs: [train, build]
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: staging
+      image: ${{ needs.build.outputs.image }}
+      model-version: ${{ needs.train.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+
+  production:
+    name: Production
+    needs: [train, build, staging]
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: production # required reviewers: the human approval
+      image: ${{ needs.build.outputs.image }}
+      model-version: ${{ needs.train.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+
+  promote:
+    name: Promote to @champion
+    needs: [train, production]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # OIDC → Workload Identity Federation (trainer SA)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Release job: no dependency cache, so nothing a PR run wrote can reach
+      # the model or the image this job produces.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # Credentialed job: only runtime + pipeline packages, no dev tools.
+      - run: uv sync --locked --no-dev --group pipeline
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_TRAINER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+      - name: Move aliases
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+          VERSION: ${{ needs.train.outputs.version }}
+        run: |
+          uv run --no-sync python scripts/registry.py promote --version "$VERSION"
+          echo "### churn version ${VERSION} is now @champion" >> "$GITHUB_STEP_SUMMARY"

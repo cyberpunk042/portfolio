@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: churn-staging
+resources:
+  - ../../base
+patches:
+  - path: rollout.yaml
+# Written by CI only (scripts/gitops-model.sh). Never edit by hand.
+images:
+  - name: model-image
+    newName: europe-west1-docker.pkg.dev/ml-prod/models/churn
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

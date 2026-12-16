@@ -1,0 +1,245 @@
+# =============================================================================
+# Reusable: DAST — ephemeral Kubernetes namespace + OWASP ZAP Automation Framework
+#
+#   1. OIDC -> cloud role -> kubeconfig (EKS reference; GKE/AKS: see docs)
+#   2. Namespace dast-<run>-<attempt>: quota + default-deny NetworkPolicy
+#   3. helm install the signed image BY DIGEST
+#   4. kubectl port-forward -> ZAP (host network) runs .zap/af-plan.yaml
+#   5. Gate on the plan's exit status; reports uploaded as artifacts
+#   6. Teardown always (nightly janitor removes anything orphaned)
+#
+# Required GitHub Environment (inputs.environment) variables:
+#   AWS_REGION, DAST_AWS_ROLE_ARN, DAST_EKS_CLUSTER
+# =============================================================================
+name: _dast
+
+on:
+  workflow_call:
+    inputs:
+      image-ref:
+        description: <repo>@sha256:<digest>
+        type: string
+        required: true
+      environment:
+        type: string
+        default: dast
+      chart-path:
+        type: string
+        required: true
+      values-file:
+        type: string
+        required: true
+      service-name:
+        type: string
+        required: true
+      service-port:
+        type: number
+        default: 80
+      health-path:
+        type: string
+        default: /healthz
+      zap-plan:
+        type: string
+        default: .zap/af-plan.yaml
+      zap-image:
+        description: Pin to a digest (ghcr.io/zaproxy/zaproxy@sha256:...) — see docs
+        type: string
+        default: ghcr.io/zaproxy/zaproxy:stable
+      timeout-minutes:
+        type: number
+        default: 60
+    secrets:
+      dast-auth-header-value:
+        description: Optional value for ZAP_AUTH_HEADER_VALUE (e.g. "Bearer <token>")
+        required: false
+
+permissions: {}
+
+jobs:
+  dast:
+    name: ZAP against ephemeral namespace
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NS: dast-${{ github.run_id }}-${{ github.run_attempt }}
+      RELEASE: dast
+      LOCAL_PORT: "18080"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cloud credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.DAST_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: dast-${{ github.run_id }}
+
+      - name: Kubeconfig
+        env:
+          CLUSTER: ${{ vars.DAST_EKS_CLUSTER }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          kc="${RUNNER_TEMP}/kubeconfig"
+          aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" --kubeconfig "$kc"
+          chmod 600 "$kc"
+          echo "KUBECONFIG=${kc}" >> "$GITHUB_ENV"
+
+      - name: Create isolated namespace
+        env:
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          kubectl apply -f - <<EOF
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: ${NS}
+            labels:
+              app.kubernetes.io/managed-by: devsecops-dast
+              devsecops/run-id: "${GITHUB_RUN_ID}"
+              pod-security.kubernetes.io/enforce: restricted
+            annotations:
+              devsecops/repository: "${REPO_SLUG}"
+              devsecops/sha: "${GITHUB_SHA}"
+          ---
+          apiVersion: v1
+          kind: ResourceQuota
+          metadata:
+            name: dast-quota
+            namespace: ${NS}
+          spec:
+            hard:
+              requests.cpu: "4"
+              requests.memory: 8Gi
+              limits.cpu: "8"
+              limits.memory: 16Gi
+              pods: "20"
+              services.loadbalancers: "0"
+              services.nodeports: "0"
+          ---
+          # Default deny. Port-forward traffic enters through the kubelet and is
+          # not subject to NetworkPolicy, so ZAP still reaches the target while
+          # the app under attack cannot reach anything outside its namespace.
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: default-deny
+            namespace: ${NS}
+          spec:
+            podSelector: {}
+            policyTypes: [Ingress, Egress]
+            ingress:
+              - from:
+                  - podSelector: {}
+            egress:
+              - to:
+                  - podSelector: {}
+              - to:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: kube-system
+                    podSelector:
+                      matchLabels:
+                        k8s-app: kube-dns
+                ports:
+                  - { protocol: UDP, port: 53 }
+                  - { protocol: TCP, port: 53 }
+          EOF
+
+      - name: Deploy image by digest
+        env:
+          IMAGE_REF: ${{ inputs.image-ref }}
+          CHART: ${{ inputs.chart-path }}
+          VALUES: ${{ inputs.values-file }}
+        run: |
+          set -euo pipefail
+          repo="${IMAGE_REF%@*}"
+          digest="${IMAGE_REF#*@}"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::image-ref is not digest-pinned: ${IMAGE_REF}"; exit 1; }
+          helm upgrade --install "$RELEASE" "$CHART" \
+            --namespace "$NS" \
+            --values "$VALUES" \
+            --set-string image.repository="$repo" \
+            --set-string image.digest="$digest" \
+            --wait --timeout 10m
+
+      - name: Port-forward + readiness
+        env:
+          SVC: ${{ inputs.service-name }}
+          SVC_PORT: ${{ inputs.service-port }}
+          HEALTH: ${{ inputs.health-path }}
+        run: |
+          set -euo pipefail
+          nohup kubectl -n "$NS" port-forward "svc/${SVC}" "${LOCAL_PORT}:${SVC_PORT}" \
+            > "${RUNNER_TEMP}/port-forward.log" 2>&1 &
+          echo $! > "${RUNNER_TEMP}/port-forward.pid"
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:${LOCAL_PORT}${HEALTH}"; then
+              echo "Target ready on http://127.0.0.1:${LOCAL_PORT}"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Target did not become ready"; cat "${RUNNER_TEMP}/port-forward.log"
+          kubectl -n "$NS" get pods -o wide
+          exit 1
+
+      - name: ZAP Automation Framework scan
+        env:
+          ZAP_IMAGE: ${{ inputs.zap-image }}
+          PLAN: ${{ inputs.zap-plan }}
+          AUTH_VALUE: ${{ secrets.dast-auth-header-value }}
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/zap-out"
+          mkdir -p "$out" && chmod 777 "$out"
+          plan_dir="$(cd "$(dirname "$PLAN")" && pwd)"
+          plan_file="$(basename "$PLAN")"
+          docker_args=(run --rm --network host
+                       -v "${plan_dir}:/zap/wrk/plan:ro"
+                       -v "${out}:/zap/wrk/out:rw"
+                       -e "TARGET_URL=http://127.0.0.1:${LOCAL_PORT}")
+          if [[ -n "${AUTH_VALUE}" ]]; then
+            docker_args+=(-e "ZAP_AUTH_HEADER_VALUE=${AUTH_VALUE}"
+                          -e "ZAP_AUTH_HEADER_SITE=127.0.0.1")
+          fi
+          rc=0  # -e is on: capture the exit code instead of aborting here
+          docker "${docker_args[@]}" "$ZAP_IMAGE" zap.sh -cmd -autorun "/zap/wrk/plan/${plan_file}" || rc=$?
+          # Automation Framework exit status: 0 = pass, 2 = warnings only, 1 = errors.
+          case "$rc" in
+            0) echo "DAST passed." ;;
+            2) echo "::warning::DAST completed with warnings (alerts at warnLevel). See zap-report artifact." ;;
+            *) echo "::error::DAST failed (exit ${rc}). See zap-report artifact."; exit 1 ;;
+          esac
+
+      - name: Upload ZAP reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/zap-out/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n "$NS" get all -o wide || true
+          kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -50 || true
+
+      - name: Teardown
+        if: always()
+        run: |
+          if [[ -f "${RUNNER_TEMP}/port-forward.pid" ]]; then
+            kill "$(cat "${RUNNER_TEMP}/port-forward.pid")" 2>/dev/null || true
+          fi
+          if [[ -n "${KUBECONFIG:-}" ]]; then
+            helm uninstall "$RELEASE" --namespace "$NS" --ignore-not-found --wait=false || true
+            kubectl delete namespace "$NS" --ignore-not-found --wait=false || true
+          fi

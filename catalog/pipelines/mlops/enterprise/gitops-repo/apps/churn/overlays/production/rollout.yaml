@@ -1,0 +1,10 @@
+# Written by CI only (scripts/gitops-model.sh). Never edit by hand.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: churn
+  annotations:
+    ml.model/version: "0"
+spec:
+  predictor:
+    canaryTrafficPercent: 100

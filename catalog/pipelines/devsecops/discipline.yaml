@@ -1,0 +1,25 @@
+id: devsecops
+title: { en: DevSecOps, fr: DevSecOps }
+summary:
+  en: Security controls built into delivery, from a free baseline that blocks leaked secrets and vulnerable dependencies to signed, attested images verified at admission.
+  fr: Des contrôles de sécurité intégrés à la livraison, d'une base gratuite qui bloque les secrets divulgués et les dépendances vulnérables jusqu'aux images signées, attestées et vérifiées à l'admission.
+controls:
+  - { id: least-privilege, label: { en: "Least-privilege workflow tokens", fr: "Jetons de workflow au moindre privilège" } }
+  - { id: sha-pinning, label: { en: "Actions pinned by commit SHA", fr: "Actions épinglées par SHA de commit" } }
+  - { id: secrets-scanning, label: { en: "Secrets scanning", fr: "Détection de secrets" } }
+  - { id: verified-secrets, label: { en: "Live-credential verification", fr: "Vérification des identifiants actifs" } }
+  - { id: sast, label: { en: "SAST (CodeQL)", fr: "SAST (CodeQL)" } }
+  - { id: sast-second-engine, label: { en: "Second SAST engine (Semgrep)", fr: "Second moteur SAST (Semgrep)" } }
+  - { id: sca-pr, label: { en: "Dependency review on PRs", fr: "Revue des dépendances sur les PR" } }
+  - { id: sca-inventory, label: { en: "Full dependency inventory scan", fr: "Analyse de l'inventaire complet des dépendances" } }
+  - { id: iac-misconfig, label: { en: "Dockerfile / IaC misconfiguration scan", fr: "Analyse de mauvaise configuration Dockerfile / IaC" } }
+  - { id: workflow-audit, label: { en: "Workflow security audit (zizmor)", fr: "Audit de sécurité des workflows (zizmor)" } }
+  - { id: container-scanning, label: { en: "Container image scanning", fr: "Analyse des images de conteneur" } }
+  - { id: sbom, label: { en: "SBOM generation", fr: "Génération de SBOM" } }
+  - { id: image-signing, label: { en: "Keyless image signing (cosign)", fr: "Signature d'image sans clé (cosign)" } }
+  - { id: dast, label: { en: "DAST", fr: "DAST" } }
+  - { id: single-gate, label: { en: "Single aggregated required check", fr: "Vérification requise agrégée unique" } }
+  - { id: scan-what-you-ship, label: { en: "Scanned digest equals shipped digest", fr: "Empreinte analysée égale à l'empreinte livrée" } }
+  - { id: admission-policy, label: { en: "Signature verified at admission (Kyverno)", fr: "Signature vérifiée à l'admission (Kyverno)" } }
+  - { id: nightly-rescan, label: { en: "Nightly re-scan of shipped artifacts", fr: "Réanalyse nocturne des artefacts livrés" } }
+  - { id: expiring-exceptions, label: { en: "Time-boxed, reviewed exceptions", fr: "Exceptions limitées dans le temps et revues" } }

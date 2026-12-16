@@ -1,0 +1,8 @@
+apiVersion: v2
+name: app
+description: Stateless HTTP service deployed by the Scale-up DevOps pipeline.
+type: application
+version: 1.0.0
+# The image is set by digest at deploy time (--set image.digest=…);
+# appVersion is informational only.
+appVersion: "0.0.0"

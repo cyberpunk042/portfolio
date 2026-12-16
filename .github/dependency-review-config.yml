@@ -17,6 +17,20 @@ deny-licenses:
   - GPL-3.0-or-later
   - SSPL-1.0
   - BUSL-1.1
+# Reviewed per-package exceptions (license check only; vulnerability checks still apply).
+# These four come in transitively through DVC (Apache-2.0), which the MLOps catalogue
+# examples use as a CI tool in their `pipeline` dependency group. They are not
+# installed in any image (`uv sync --no-dev`) and nothing here is distributed:
+#   pygit2   GPL-2.0-only with a linking exception
+#   dulwich  Apache-2.0 OR GPL-2.0-or-later (dual)
+#   asyncssh EPL-2.0 OR GPL-2.0-or-later (dual)
+#   grandalf GPL-3.0-or-later (dvc's `dag` command)
+# Re-review if any of them becomes a runtime dependency of something shipped.
+allow-dependencies-licenses:
+  - pkg:pypi/pygit2
+  - pkg:pypi/dulwich
+  - pkg:pypi/asyncssh
+  - pkg:pypi/grandalf
 comment-summary-in-pr: on-failure
 show-openssf-scorecard: true
 warn-on-openssf-scorecard-level: 3

@@ -1,0 +1,38 @@
+# Run by `helm test` after every upgrade: the release is only considered
+# healthy when the Service answers on the health path from inside the cluster.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "app.fullname" . }}-smoke
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: curl
+      image: {{ .Values.smokeTest.image }}
+      args:
+        - --fail
+        - --silent
+        - --show-error
+        - --retry
+        - "5"
+        - --retry-connrefused
+        - --max-time
+        - "5"
+        - http://{{ include "app.fullname" . }}:{{ .Values.service.port }}{{ .Values.healthPath }}
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 32Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }

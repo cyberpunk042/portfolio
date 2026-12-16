@@ -1,0 +1,93 @@
+# =============================================================================
+# DevOps — Enterprise tier: monorepo CI (pull requests and merge queue)
+#
+#   changes    which services/<name>/ changed (scripts/affected-services.sh)
+#   service    reusable _service-ci.yml, one matrix leg per affected service
+#   ci-gate    single required check; green when nothing needed building
+#
+# merge_group: the merge queue re-runs CI on the exact commit that will land
+# (main + queued PRs), so two individually green PRs can't break main.
+#
+# Ruleset on main: require merge queue + ONLY the "ci-gate" check.
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect affected services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      services: ${{ steps.affected.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full commit graph, no file contents: `git diff --name-only`
+          # needs trees only, so this stays fast on large repositories.
+          fetch-depth: 0
+          filter: blob:none
+
+      - id: affected
+        env:
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          services="$(scripts/affected-services.sh "$BASE" "$HEAD")"
+          echo "Affected services: ${services}"
+          echo "services=${services}" >> "$GITHUB_OUTPUT"
+
+  service:
+    name: ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    uses: ./.github/workflows/_service-ci.yml
+    permissions:
+      contents: read
+    with:
+      service: ${{ matrix.service }}
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [changes, service]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Evaluate results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SERVICE: ${{ needs.service.result }}
+          SERVICES: ${{ needs.changes.outputs.services }}
+        run: |
+          set -euo pipefail
+          echo "changes=${CHANGES} service=${SERVICE} services=${SERVICES:-?}"
+          if [[ "$CHANGES" != "success" ]]; then
+            echo "::error title=ci-gate::change detection finished with '${CHANGES}'"; exit 1
+          fi
+          # "skipped" is only acceptable when there was genuinely nothing to build.
+          if [[ "$SERVICE" == "success" ]]; then exit 0; fi
+          if [[ "$SERVICE" == "skipped" && "$SERVICES" == "[]" ]]; then
+            echo "No service affected; nothing to build."; exit 0
+          fi
+          echo "::error title=ci-gate::service checks finished with '${SERVICE}'"; exit 1

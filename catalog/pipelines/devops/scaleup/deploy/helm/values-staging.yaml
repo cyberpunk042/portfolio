@@ -1,0 +1,5 @@
+replicaCount: 1
+podDisruptionBudget:
+  minAvailable: 0
+env:
+  LOG_LEVEL: debug

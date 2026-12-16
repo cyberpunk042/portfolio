@@ -1,0 +1,28 @@
+id: mlops-scaleup
+discipline: mlops
+tier: scaleup
+title:
+  en: Versioned data, a model registry and champion / challenger releases
+  fr: Données versionnées, registre de modèles et mises en production champion / challenger
+summary:
+  en: The training pipeline is a DVC DAG over versioned data in object storage. Every candidate is scored against the production champion on the same held-out rows, registered in MLflow as a challenger, built into an image from the registry, deployed to staging, approved for production, then promoted. Retraining runs weekly on the newest data export.
+  fr: Le pipeline d'entraînement est un DAG DVC sur des données versionnées en stockage objet. Chaque candidat est comparé au champion de production sur les mêmes lignes réservées, enregistré dans MLflow comme challenger, construit en image depuis le registre, déployé en préproduction, approuvé pour la production puis promu. Le réentraînement s'exécute chaque semaine sur l'export de données le plus récent.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ml-ci.yml
+  - .github/workflows/ml-train.yml
+stack: [GitHub Actions, uv, DVC, MLflow, scikit-learn, skops, FastAPI, Cloud Run, Workload Identity Federation]
+controls:
+  - locked-environment
+  - code-quality
+  - data-validation
+  - metric-gate
+  - model-card
+  - model-serving
+  - data-versioning
+  - experiment-tracking
+  - model-registry
+  - champion-challenger
+  - scheduled-retraining
+  - deploy-approvals

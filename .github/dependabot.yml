@@ -35,3 +35,41 @@ updates:
           ["@react-router/*", "@types/react", "@types/react-dom"]
     commit-message:
       prefix: "deps"
+
+  # ---------------------------------------------------------------------------
+  # Example pipelines published by the site (catalog/pipelines/<discipline>/<tier>).
+  # Their base images and Python lockfiles stay current like real projects.
+  # Action pins inside the examples' own .github/workflows are not covered:
+  # GitHub documents the github-actions ecosystem for the repository root
+  # only, so they are refreshed when the catalogue is maintained (and
+  # the site build fails on any unpinned action: app/catalog/catalog.server.ts).
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: uv
+    directories: ["/catalog/pipelines/mlops/*"]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      catalog-python:
+        patterns: ["*"]
+    commit-message:
+      prefix: "catalog(deps)"
+
+  - package-ecosystem: docker
+    directories:
+      - "/catalog/pipelines/devops/startup"
+      - "/catalog/pipelines/devops/scaleup"
+      - "/catalog/pipelines/devsecops/scaleup"
+      - "/catalog/pipelines/mlops/*"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      catalog-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "catalog(deps)"

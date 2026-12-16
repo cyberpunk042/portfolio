@@ -1,0 +1,129 @@
+# =============================================================================
+# MLOps — Enterprise tier: nightly data-drift check
+#
+#   reference   the data the CHAMPION was trained on: its DVC pointer comes
+#               from the registry (lineage), then `dvc pull`
+#   current     yesterday's production inputs, exported by the platform from
+#               the KServe request logger to object storage
+#   check       Evidently DataDriftPreset on the model's features; HTML report
+#               kept as an artifact
+#   act         drift → start ml-release.yml with fresh data; the new model
+#               still has to pass every gate, the risk review and the canary
+#
+# Exit codes of the check: 0 no drift, 1 drift, 2 cannot decide (fails the
+# run, so "no data" is never reported as "no drift").
+# =============================================================================
+name: drift
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # daily 02:17 UTC
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Day of production data to check (YYYY-MM-DD, default yesterday)
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: drift
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  DVC_NO_ANALYTICS: "1"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+  MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+
+jobs:
+  drift:
+    name: Drift vs champion training data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # OIDC → Workload Identity Federation (read-only data SA)
+      actions: write # start ml-release.yml when drift is found
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked --no-dev --group monitoring
+
+      - id: day
+        name: Resolve the day
+        env:
+          DAY: ${{ inputs.day }}
+        run: |
+          day="${DAY:-$(date -u -d yesterday +%F)}"
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::day must be YYYY-MM-DD"; exit 1; }
+          echo "day=${day}" >> "$GITHUB_OUTPUT"
+
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_READER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+
+      - name: Reference = the champion's training data
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+          DVC_REMOTE_URL: ${{ vars.DVC_REMOTE_URL }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync python scripts/registry.py lineage --alias champion --out data/train.csv.dvc
+          uv run --no-sync dvc remote add --local --default --force storage "$DVC_REMOTE_URL"
+          uv run --no-sync dvc pull data/train.csv.dvc
+
+      - name: Current = production inputs of the day
+        env:
+          PREFIX: ${{ vars.INFERENCE_SAMPLE_PREFIX }}
+          DAY: ${{ steps.day.outputs.day }}
+        run: uv run --no-sync dvc get-url "${PREFIX}/${DAY}.csv" current.csv
+
+      - name: Drift check
+        id: check
+        run: |
+          set +e
+          uv run --no-sync python scripts/drift_check.py --reference data/train.csv --current current.csv \
+            --out drift.json --report drift.html
+          code=$?
+          set -e
+          case "$code" in
+            0) echo "drifted=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "drifted=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('drift.html') != '' }}
+        with:
+          name: drift-${{ steps.day.outputs.day }}
+          path: |
+            drift.html
+            drift.json
+          retention-days: 90
+
+      # GITHUB_TOKEN may start workflow_dispatch runs (unlike most events it
+      # triggers). The release still passes every gate and the risk review.
+      - name: Request retraining on fresh data
+        if: steps.check.outputs.drifted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          set -euo pipefail
+          share="$(jq -r '.drifted_share' drift.json)"
+          gh workflow run ml-release.yml --repo "$REPO" --ref main \
+            -f refresh_data=true -f reason="drift ${DAY}: ${share} of features"
+          echo "::warning title=drift::retraining requested (drifted share ${share})"

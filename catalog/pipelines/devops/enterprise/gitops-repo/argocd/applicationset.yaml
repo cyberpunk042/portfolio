@@ -1,0 +1,41 @@
+# One Argo CD Application per apps/<service>/overlays/<environment> directory.
+# Adding a service or an environment is a directory in Git, not a ticket to the
+# platform team. Each environment's Argo CD instance only matches its own
+# overlays (see the path filter), so production never syncs staging changes.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: apps-production
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/OWNER/platform-deployments.git
+        revision: main
+        directories:
+          - path: apps/*/overlays/production
+  template:
+    metadata:
+      name: '{{ index .path.segments 1 }}-production'
+      labels:
+        environment: production
+    spec:
+      project: production
+      source:
+        repoURL: https://github.com/OWNER/platform-deployments.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ index .path.segments 1 }}-production'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true # drift is reverted to what Git says
+        syncOptions:
+          - CreateNamespace=true
+        retry:
+          limit: 3
+          backoff: { duration: 30s, factor: 2, maxDuration: 5m }

@@ -14,6 +14,13 @@ function localeRoutes(locale: Locale) {
   const id = (name: string) => `${locale}:${name}`;
   return [
     index("routes/home.tsx", { id: id("home") }),
+    route("pipelines", "routes/pipelines.tsx", { id: id("pipelines") }),
+    route("pipelines/:discipline", "routes/pipeline-discipline.tsx", {
+      id: id("pipeline-discipline"),
+    }),
+    route("pipelines/:discipline/:tier", "routes/pipeline.tsx", {
+      id: id("pipeline"),
+    }),
     route("projects", "routes/projects.tsx", { id: id("projects") }),
     route("projects/:slug", "routes/project.tsx", { id: id("project") }),
     route("experience", "routes/experience.tsx", { id: id("experience") }),

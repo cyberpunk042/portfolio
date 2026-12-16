@@ -7,6 +7,7 @@ paths-ignore:
   - "**/node_modules/**"
   - "build/**"
   - ".react-router/**"
-  # Reference implementation kept verbatim for reading; it is not executed here
-  # (its workflows live outside .github/workflows and never run).
-  - "case-studies/**"
+  # Example pipelines: data for the site, never executed here (their
+  # workflows live outside the root .github/workflows). They are linted by
+  # scripts/lint-catalog.sh (actionlint, shellcheck, zizmor) instead.
+  - "catalog/**"

@@ -1,0 +1,25 @@
+id: mlops
+title: { en: MLOps, fr: MLOps }
+summary:
+  en: Train, evaluate and serve models with the same rigour as application code, from a metric gate on every PR to signed models, fairness gates and drift-triggered retraining.
+  fr: Entraîner, évaluer et servir des modèles avec la même rigueur que le code applicatif, d'une barrière de métriques à chaque PR jusqu'aux modèles signés, aux barrières d'équité et au réentraînement déclenché par la dérive.
+controls:
+  - { id: locked-environment, label: { en: "Locked, reproducible Python environment", fr: "Environnement Python verrouillé et reproductible" } }
+  - { id: code-quality, label: { en: "Lint and unit tests", fr: "Lint et tests unitaires" } }
+  - { id: data-validation, label: { en: "Data schema validation", fr: "Validation du schéma des données" } }
+  - { id: metric-gate, label: { en: "Evaluation gate against a baseline", fr: "Barrière d'évaluation contre une référence" } }
+  - { id: model-card, label: { en: "Model card generated per model", fr: "Fiche de modèle générée pour chaque modèle" } }
+  - { id: model-serving, label: { en: "Containerised model serving", fr: "Service du modèle en conteneur" } }
+  - { id: data-versioning, label: { en: "Data versioning (DVC)", fr: "Versionnement des données (DVC)" } }
+  - { id: experiment-tracking, label: { en: "Experiment tracking (MLflow)", fr: "Suivi des expériences (MLflow)" } }
+  - { id: model-registry, label: { en: "Model registry with aliases", fr: "Registre de modèles avec alias" } }
+  - { id: champion-challenger, label: { en: "Champion / challenger comparison", fr: "Comparaison champion / challenger" } }
+  - { id: scheduled-retraining, label: { en: "Scheduled retraining", fr: "Réentraînement planifié" } }
+  - { id: deploy-approvals, label: { en: "Required approval before production", fr: "Approbation requise avant la production" } }
+  - { id: gpu-runners, label: { en: "Dedicated GPU training runners", fr: "Exécuteurs GPU dédiés à l'entraînement" } }
+  - { id: fairness-gate, label: { en: "Fairness evaluation gate", fr: "Barrière d'évaluation de l'équité" } }
+  - { id: model-signing, label: { en: "Signed models (OpenSSF model signing)", fr: "Modèles signés (OpenSSF model signing)" } }
+  - { id: model-provenance, label: { en: "Model provenance attestation", fr: "Attestation de provenance du modèle" } }
+  - { id: governance-approval, label: { en: "Model risk review approval", fr: "Approbation de revue des risques du modèle" } }
+  - { id: gitops-canary, label: { en: "GitOps canary rollout (KServe)", fr: "Déploiement canari GitOps (KServe)" } }
+  - { id: drift-monitoring, label: { en: "Drift monitoring that triggers retraining", fr: "Surveillance de la dérive qui déclenche le réentraînement" } }

@@ -1,0 +1,21 @@
+id: mlops-startup
+discipline: mlops
+tier: startup
+title:
+  en: Train, gate and serve a model from one workflow
+  fr: Entraîner, valider et servir un modèle depuis un seul workflow
+summary:
+  en: A locked uv environment, a data contract, training with a held-out evaluation, and a metric gate that blocks any model below absolute floors or worse than production. A generated model card, and a serving image with the model inside, deployed to Cloud Run with no traffic, smoke-tested, then promoted.
+  fr: Un environnement uv verrouillé, un contrat de données, un entraînement avec évaluation sur données réservées, et un seuil de métriques qui bloque tout modèle sous les planchers ou moins bon que la production. Une fiche de modèle générée et une image de service contenant le modèle, déployée sur Cloud Run sans trafic, testée puis promue.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ml-ci-cd.yml
+stack: [GitHub Actions, uv, scikit-learn, FastAPI, Docker, Cloud Run, Workload Identity Federation]
+controls:
+  - locked-environment
+  - code-quality
+  - data-validation
+  - metric-gate
+  - model-card
+  - model-serving
