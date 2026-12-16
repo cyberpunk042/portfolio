@@ -1,4 +1,6 @@
 import { Link } from "react-router";
+import { CatalogSwitcher } from "../components/CatalogSwitcher";
+import { PageToc } from "../components/PageToc";
 import { PipelineGraph } from "../components/PipelineGraph";
 import { Tags } from "../components/Tags";
 import { isDiscipline, isTier } from "../catalog/ids";
@@ -64,6 +66,7 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
   const {
     locale,
     discipline,
+    switcher,
     tier,
     previousTier,
     nextTier,
@@ -92,146 +95,150 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
         <p className="lead">{summary}</p>
       </header>
 
-      <nav className="toc" aria-label={ui.onThisPage}>
-        <ul>
-          <li>
-            <a href="#overview">{ui.overview}</a>
-          </li>
-          <li>
-            <a href="#graph">{ui.graph}</a>
-          </li>
-          <li>
-            <a href="#readme">{ui.readme}</a>
-          </li>
-          <li>
-            <a href="#files">
-              {ui.files} ({files.length})
-            </a>
-          </li>
-        </ul>
-      </nav>
+      <div className="pipeline-layout">
+        <div className="pipeline-rail">
+          <CatalogSwitcher
+            locale={locale}
+            caption={ui.title}
+            disciplines={switcher.disciplines}
+            tiers={switcher.tiers}
+            current={{ discipline: discipline.id, tier: tier.id }}
+          />
+          <PageToc
+            label={ui.onThisPage}
+            items={[
+              { id: "overview", label: ui.overview },
+              { id: "graph", label: ui.graph },
+              {
+                id: "readme",
+                label: ui.readme,
+                children: readme.headings.map((h) => ({
+                  id: h.id,
+                  label: h.text,
+                })),
+              },
+              { id: "files", label: `${ui.files} (${files.length})` },
+            ]}
+          />
+        </div>
 
-      <section
-        id="overview"
-        className="section"
-        aria-labelledby="overview-title"
-      >
-        <h2 id="overview-title">{ui.overview}</h2>
-        <dl className="facts">
-          <div>
-            <dt>{ui.tier}</dt>
-            <dd>
-              {tier.label} — {tier.summary}
-            </dd>
-          </div>
-          <div>
-            <dt>{UI[locale].projects.status}</dt>
-            <dd>{ui.status[status]}</dd>
-          </div>
-          <div>
-            <dt>{ui.stack}</dt>
-            <dd>
-              <Tags items={stack} />
-            </dd>
-          </div>
-          <div>
-            <dt>{UI[locale].projects.links}</dt>
-            <dd>
-              <a href={sourceUrl} rel="noreferrer">
-                {ui.source} ↗
-              </a>
-            </dd>
-          </div>
-        </dl>
-        <h3>{ui.controls}</h3>
-        <ul className="checklist">
-          {controls.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
-        <p className="tier-nav">
-          {previousTier ? (
-            <Link to={pipelinePath(locale, discipline.id, previousTier.id)}>
-              ← {ui.previous}: {previousTier.label}
-            </Link>
-          ) : (
-            <span />
-          )}
-          {nextTier ? (
-            <Link to={pipelinePath(locale, discipline.id, nextTier.id)}>
-              {ui.next}: {nextTier.label} →
-            </Link>
-          ) : null}
-        </p>
-      </section>
+        <div className="pipeline-layout__main">
+          <section
+            id="overview"
+            className="section"
+            aria-labelledby="overview-title"
+          >
+            <h2 id="overview-title">{ui.overview}</h2>
+            <dl className="facts">
+              <div>
+                <dt>{ui.tier}</dt>
+                <dd>
+                  {tier.label} — {tier.summary}
+                </dd>
+              </div>
+              <div>
+                <dt>{UI[locale].projects.status}</dt>
+                <dd>{ui.status[status]}</dd>
+              </div>
+              <div>
+                <dt>{ui.stack}</dt>
+                <dd>
+                  <Tags items={stack} />
+                </dd>
+              </div>
+              <div>
+                <dt>{UI[locale].projects.links}</dt>
+                <dd>
+                  <a href={sourceUrl} rel="noreferrer">
+                    {ui.source} ↗
+                  </a>
+                </dd>
+              </div>
+            </dl>
+            <h3>{ui.controls}</h3>
+            <ul className="checklist">
+              {controls.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <p className="tier-nav">
+              {previousTier ? (
+                <Link to={pipelinePath(locale, discipline.id, previousTier.id)}>
+                  ← {ui.previous}: {previousTier.label}
+                </Link>
+              ) : (
+                <span />
+              )}
+              {nextTier ? (
+                <Link to={pipelinePath(locale, discipline.id, nextTier.id)}>
+                  {ui.next}: {nextTier.label} →
+                </Link>
+              ) : null}
+            </p>
+          </section>
 
-      <section id="graph" className="section" aria-labelledby="graph-title">
-        <h2 id="graph-title">{ui.graph}</h2>
-        <p className="muted prose">{ui.graphIntro}</p>
-        {graphs.map((g) => (
-          <PipelineGraph key={g.path} graph={g} ui={ui} />
-        ))}
-      </section>
+          <section id="graph" className="section" aria-labelledby="graph-title">
+            <h2 id="graph-title">{ui.graph}</h2>
+            <p className="muted prose">{ui.graphIntro}</p>
+            {graphs.map((g) => (
+              <PipelineGraph key={g.path} graph={g} ui={ui} />
+            ))}
+          </section>
 
-      <section id="readme" className="section" aria-labelledby="readme-title">
-        <h2 id="readme-title">{ui.readme}</h2>
-        {ui.readmeLanguageNote ? (
-          <p className="callout callout--info" lang={locale}>
-            {ui.readmeLanguageNote}
-          </p>
-        ) : null}
-        {readme.headings.length > 0 ? (
-          <nav className="toc toc--readme" aria-label={ui.onThisPage}>
-            <ol>
-              {readme.headings.map((h) => (
-                <li key={h.id}>
-                  <a href={`#${h.id}`}>{h.text}</a>
+          <section
+            id="readme"
+            className="section"
+            aria-labelledby="readme-title"
+          >
+            <h2 id="readme-title">{ui.readme}</h2>
+            {ui.readmeLanguageNote ? (
+              <p className="callout callout--info" lang={locale}>
+                {ui.readmeLanguageNote}
+              </p>
+            ) : null}
+            {/* Produced at build time from the repository README by
+            app/catalog/markdown.server.ts with raw HTML disabled. */}
+            <div
+              className="markdown prose"
+              lang="en"
+              dangerouslySetInnerHTML={{ __html: readme.html }}
+            />
+          </section>
+
+          <section id="files" className="section" aria-labelledby="files-title">
+            <h2 id="files-title">{ui.files}</h2>
+            <p className="muted">{ui.filesIntro}</p>
+            <ul className="file-index">
+              {files.map((f) => (
+                <li key={f.path}>
+                  <a href={`#${fileAnchor(f.path)}`}>
+                    <code>{f.path}</code>
+                  </a>{" "}
+                  <span className="muted">{count(f.lines, ui.lines)}</span>
                 </li>
               ))}
-            </ol>
-          </nav>
-        ) : null}
-        {/* Produced at build time from the repository README by
-            app/catalog/markdown.server.ts with raw HTML disabled. */}
-        <div
-          className="markdown prose"
-          lang="en"
-          dangerouslySetInnerHTML={{ __html: readme.html }}
-        />
-      </section>
-
-      <section id="files" className="section" aria-labelledby="files-title">
-        <h2 id="files-title">{ui.files}</h2>
-        <p className="muted">{ui.filesIntro}</p>
-        <ul className="file-index">
-          {files.map((f) => (
-            <li key={f.path}>
-              <a href={`#${fileAnchor(f.path)}`}>
-                <code>{f.path}</code>
-              </a>{" "}
-              <span className="muted">{count(f.lines, ui.lines)}</span>
-            </li>
-          ))}
-        </ul>
-        {files.map((f, i) => (
-          <details
-            key={f.path}
-            id={fileAnchor(f.path)}
-            className="file"
-            open={i === 0}
-          >
-            <summary>
-              <code>{f.path}</code>
-              <span className="muted">
-                {f.language ?? "text"} · {count(f.lines, ui.lines)}
-              </span>
-            </summary>
-            <pre className="code" lang="en">
-              <code dangerouslySetInnerHTML={{ __html: f.html }} />
-            </pre>
-          </details>
-        ))}
-      </section>
+            </ul>
+            {files.map((f, i) => (
+              <details
+                key={f.path}
+                id={fileAnchor(f.path)}
+                className="file"
+                open={i === 0}
+              >
+                <summary>
+                  <code>{f.path}</code>
+                  <span className="muted">
+                    {f.language ?? "text"} · {count(f.lines, ui.lines)}
+                  </span>
+                </summary>
+                <pre className="code" lang="en">
+                  <code dangerouslySetInnerHTML={{ __html: f.html }} />
+                </pre>
+              </details>
+            ))}
+          </section>
+        </div>
+      </div>
     </article>
   );
 }

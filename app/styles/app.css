@@ -4,6 +4,8 @@
    performance, CSP): system UI stack + system monospace.
    ========================================================================== */
 :root {
+  /* Height of the sticky header; anchor targets and the sticky rail clear it. */
+  --header-offset: 4.1rem;
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -873,23 +875,6 @@ tbody tr:last-child > * {
   font-weight: 400;
 }
 
-.toc ul,
-.toc ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  list-style: none;
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  font-size: 0.92rem;
-}
-.toc--readme ol {
-  margin-bottom: var(--space-5);
-}
-
 .checklist {
   display: grid;
   gap: var(--space-1) var(--space-5);
@@ -1068,4 +1053,171 @@ tbody tr:last-child > * {
 .diagram-source summary {
   cursor: pointer;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Anchor targets clear the sticky header (UX-3; WCAG 2.4.11)
+   ========================================================================== */
+[id] {
+  scroll-margin-top: calc(var(--header-offset) + var(--space-4));
+}
+@media (max-width: 40rem) {
+  :root {
+    --header-offset: 0rem; /* the header is static on small screens */
+  }
+}
+
+/* ==========================================================================
+   Pipeline page: content + sticky rail (UX-2, UX-3)
+   ========================================================================== */
+.pipeline-layout {
+  display: grid;
+  gap: var(--space-5);
+}
+.pipeline-layout__main {
+  min-width: 0; /* lets wide graphs and code scroll inside their own boxes */
+}
+.pipeline-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+.rail__title {
+  margin: 0 0 var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+@media (min-width: 64rem) {
+  .pipeline-layout {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    align-items: start;
+    gap: var(--space-7);
+  }
+  .pipeline-rail {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--header-offset) + var(--space-4));
+    max-height: calc(100vh - var(--header-offset) - var(--space-6));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .pipeline-layout__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* Catalogue switcher: discipline x company size */
+.switcher table {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 0.3rem;
+  margin: -0.3rem;
+  font-size: 0.8rem;
+}
+/* Reset the global data-table look: this is a navigation grid. */
+.switcher th,
+.switcher td {
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.switcher th {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.switcher th[scope="col"] {
+  font-size: 0.72rem;
+  text-align: center;
+}
+.switcher th[scope="row"] {
+  padding-right: var(--space-2);
+  text-align: left;
+  color: var(--text);
+}
+.switcher td {
+  text-align: center;
+}
+.switcher__cell {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: auto;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 0.4rem;
+  background: var(--bg-sunken);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.switcher__cell:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.switcher__cell[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* On this page */
+.page-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-toc a {
+  display: block;
+  padding: 0.3rem 0.75rem;
+  border-left: 2px solid var(--border);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.page-toc ol ol a {
+  padding-left: 1.5rem;
+  font-size: 0.8125rem;
+}
+.page-toc a:hover,
+.page-toc .page-toc__ancestor {
+  color: var(--text);
+}
+.page-toc a[aria-current="location"] {
+  border-left-color: var(--accent);
+  font-weight: 600;
+  color: var(--accent);
+}
+@media (max-width: 63.99rem) {
+  /* Small screens: the four top-level sections only, as a compact row. */
+  .page-toc ol ol {
+    display: none;
+  }
+  .page-toc > ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .page-toc a {
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
 }

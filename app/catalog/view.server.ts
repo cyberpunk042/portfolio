@@ -84,6 +84,11 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
   const labels = new Map(d.controls.map((c) => [c.id, pick(c.label, locale)]));
   return {
     discipline: { id: discipline, title: pick(d.title, locale) },
+    /** Every discipline and tier, for the catalogue switcher (UX-2). */
+    switcher: {
+      disciplines: DISCIPLINES.map((id) => ({ id, title: pick(catalog.disciplines[id].title, locale) })),
+      tiers: tiers.map((t) => ({ id: t.id, label: t.label })),
+    },
     tier: tiers[index] as TierView,
     previousTier: index > 0 ? (tiers[index - 1] ?? null) : null,
     nextTier: index < TIERS.length - 1 ? (tiers[index + 1] ?? null) : null,
