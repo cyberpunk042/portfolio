@@ -1,0 +1,192 @@
+# =============================================================================
+# Portfolio CI/CD
+#
+#   quality ─┐
+#   secrets ─┤
+#   sast    ─┼─► security-gate (single required check) ─► deploy (main only)
+#   sca     ─┘                                              ▲
+#   pages-build (main only: build with Pages coordinates) ──┘
+#
+# secrets / sast / sca are the reusable workflows from
+# case-studies/devsecops-pipeline, used unchanged. Container, publish and DAST
+# stages do not apply to a static site and are intentionally absent.
+#
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Quality (format · types · lint · tests · build · verify)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # --ignore-scripts: no dependency lifecycle scripts run in CI.
+      - name: Install (lockfile, no lifecycle scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Format
+        run: npm run format:check
+
+      # Typecheck first: it runs `react-router typegen`, which lint depends on.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify build output (prerender coverage, CSP, leaks, base path)
+        run: npm run verify:build
+
+  secrets:
+    name: Secrets
+    uses: ./.github/workflows/_secrets.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  sast:
+    name: SAST
+    uses: ./.github/workflows/_sast.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      packages: read
+    with:
+      codeql-matrix: >-
+        [
+          {"language": "javascript-typescript", "build-mode": "none"},
+          {"language": "actions",               "build-mode": "none"}
+        ]
+
+  sca:
+    name: SCA
+    uses: ./.github/workflows/_sca.yml
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+
+  # ---------------------------------------------------------------------------
+  # Single aggregated status check for branch protection.
+  # ---------------------------------------------------------------------------
+  security-gate:
+    name: security-gate
+    if: always()
+    needs: [quality, secrets, sast, sca]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Evaluate stage results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          fail=0
+          for job in $(jq -r 'keys[]' <<<"${NEEDS}"); do
+            result=$(jq -r --arg j "$job" '.[$j].result' <<<"${NEEDS}")
+            printf '%-10s %s\n' "$job" "$result"
+            if [[ "$result" != "success" ]]; then
+              echo "::error title=security-gate::Stage '${job}' finished with '${result}'"
+              fail=1
+            fi
+          done
+          exit "$fail"
+
+  # ---------------------------------------------------------------------------
+  # Pages build: main only. Reads the real Pages coordinates (base path and
+  # origin) from the repository's Pages settings, so a custom domain or a
+  # user site needs no code change.
+  # ---------------------------------------------------------------------------
+  pages-build:
+    name: Build for GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Read Pages configuration
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Install (lockfile, no lifecycle scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build
+        env:
+          PORTFOLIO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          PORTFOLIO_SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
+        run: npm run build
+
+      - name: Verify build output
+        env:
+          PORTFOLIO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: npm run verify:build
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/client
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [security-gate, pages-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

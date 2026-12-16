@@ -1,0 +1,27 @@
+# Values overlay for the ephemeral DAST namespace.
+# Contract with _dast.yml: the chart MUST render the container image as
+#   {{ .Values.image.repository }}@{{ .Values.image.digest }}
+# (repository and digest are injected with --set-string; never a tag).
+replicaCount: 1
+image:
+  repository: ""   # injected
+  digest: ""       # injected
+service:
+  type: ClusterIP
+  port: 80
+# Namespace enforces Pod Security "restricted"; the chart must comply.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  limits:   { cpu: "1",  memory: 512Mi }
+# Must fit the namespace ResourceQuota (requests.cpu 4, requests.memory 8Gi).
+# Point dependencies (DB, cache) at in-namespace test instances; egress outside
+# the namespace is denied by NetworkPolicy.

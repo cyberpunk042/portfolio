@@ -1,0 +1,135 @@
+# =============================================================================
+# Reusable: Publish the scanned image — by digest, signed, attested
+#
+#   1. Push the exact OCI archive that was scanned (skopeo --preserve-digests)
+#   2. Assert registry digest == digest computed at scan time
+#   3. Keyless-sign (Sigstore, GitHub OIDC identity of THIS workflow file)
+#   4. Attest CycloneDX SBOM and Trivy vuln report to the digest
+#   5. Self-verify signature + attestations with the expected identity
+#
+# The certificate identity is this reusable workflow's path, which is what the
+# admission policy (policy/kyverno/verify-images.yaml) pins.
+# =============================================================================
+name: _container-publish
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        type: string
+        required: true
+      image-repo:
+        type: string
+        required: true
+      expected-digest:
+        type: string
+        required: true
+      registry:
+        type: string
+        default: ghcr.io
+      extra-tag:
+        description: Optional mutable alias (e.g. "main") pointing at the same digest
+        type: string
+        default: ""
+      cosign-release:
+        type: string
+        default: v3.1.6
+    outputs:
+      image-ref:
+        description: <repo>@sha256:<digest>
+        value: ${{ jobs.publish.outputs.image-ref }}
+      digest:
+        value: ${{ jobs.publish.outputs.digest }}
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Push, sign, attest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      image-ref: ${{ steps.push.outputs.image-ref }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Download image + evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ runner.temp }}/in
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ inputs.cosign-release }}
+
+      # GHCR via GITHUB_TOKEN. For ECR/ACR/Artifactory replace this step with the
+      # registry's OIDC login action; skopeo and cosign both read ~/.docker/config.json.
+      - name: Registry login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push by digest
+        id: push
+        env:
+          REPO: ${{ inputs.image-repo }}
+          EXPECTED: ${{ inputs.expected-digest }}
+          EXTRA_TAG: ${{ inputs.extra-tag }}
+        run: |
+          set -euo pipefail
+          src="oci-archive:${RUNNER_TEMP}/in/image.oci.tar"
+          tag="sha-${GITHUB_SHA}"
+          skopeo copy --all --preserve-digests \
+            --dest-authfile "${HOME}/.docker/config.json" \
+            --digestfile "${RUNNER_TEMP}/digest" \
+            "$src" "docker://${REPO}:${tag}"
+          pushed="$(cat "${RUNNER_TEMP}/digest")"
+          if [[ "$pushed" != "$EXPECTED" ]]; then
+            echo "::error::Digest mismatch: scanned ${EXPECTED}, pushed ${pushed}"
+            exit 1
+          fi
+          if [[ -n "$EXTRA_TAG" ]]; then
+            skopeo copy --all --preserve-digests \
+              --src-authfile "${HOME}/.docker/config.json" \
+              --dest-authfile "${HOME}/.docker/config.json" \
+              "docker://${REPO}@${pushed}" "docker://${REPO}:${EXTRA_TAG}"
+          fi
+          echo "digest=${pushed}" >> "$GITHUB_OUTPUT"
+          echo "image-ref=${REPO}@${pushed}" >> "$GITHUB_OUTPUT"
+          echo "Published ${REPO}@${pushed} (tag ${tag}${EXTRA_TAG:+, ${EXTRA_TAG}})"
+
+      - name: Sign (keyless)
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: cosign sign --yes "$REF"
+
+      - name: Attest SBOM (CycloneDX)
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: cosign attest --yes --type cyclonedx --predicate "${RUNNER_TEMP}/in/sbom.cdx.json" "$REF"
+
+      - name: Attest vulnerability scan (Trivy cosign-vuln)
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: cosign attest --yes --type vuln --predicate "${RUNNER_TEMP}/in/trivy-vuln.json" "$REF"
+
+      - name: Self-verify
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: |
+          set -euo pipefail
+          id_re="^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/_container-publish\.yml@"
+          issuer="https://token.actions.githubusercontent.com"
+          cosign verify "$REF" \
+            --certificate-identity-regexp "$id_re" --certificate-oidc-issuer "$issuer" > /dev/null
+          for t in cyclonedx vuln; do
+            cosign verify-attestation "$REF" --type "$t" \
+              --certificate-identity-regexp "$id_re" --certificate-oidc-issuer "$issuer" > /dev/null
+          done
+          echo "Signature and attestations verified for ${REF}"

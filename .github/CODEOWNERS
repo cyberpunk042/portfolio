@@ -1,0 +1,6 @@
+# Security-relevant configuration requires owner review.
+/.github/                @cyberpunk042
+/.gitleaks.toml          @cyberpunk042
+/osv-scanner.toml        @cyberpunk042
+/scripts/csp.ts          @cyberpunk042
+/scripts/verify-build.ts @cyberpunk042

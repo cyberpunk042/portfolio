@@ -1,0 +1,160 @@
+# =============================================================================
+# DevSecOps pipeline — orchestrator
+#
+#   Stage 1 (parallel, fast feedback):  secrets | sast | sca | container-scan
+#   Stage 2 (trusted events only):      publish  (push by digest, sign, attest)
+#   Stage 3 (trusted events only):      dast     (ephemeral K8s namespace + ZAP)
+#   Stage 4:                            security-gate (single required check)
+#
+# Branch protection / ruleset: require ONLY the "security-gate" check.
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: devsecops
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+# Deny-all at workflow level; each job grants the minimum it needs.
+permissions: {}
+
+concurrency:
+  group: devsecops-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Stage 1 — static gates (run on every event, including fork PRs)
+  # ---------------------------------------------------------------------------
+  secrets:
+    name: Secrets
+    uses: ./.github/workflows/_secrets.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  sast:
+    name: SAST
+    uses: ./.github/workflows/_sast.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      packages: read
+    with:
+      # One object per language. build-mode: none | autobuild | manual
+      # For manual, add "build-command": "<command>".
+      codeql-matrix: >-
+        [
+          {"language": "javascript-typescript", "build-mode": "none"},
+          {"language": "python",                "build-mode": "none"},
+          {"language": "actions",               "build-mode": "none"}
+        ]
+
+  sca:
+    name: SCA
+    uses: ./.github/workflows/_sca.yml
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+
+  container-scan:
+    name: Container
+    uses: ./.github/workflows/_container-build-scan.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      context: .
+      dockerfile: Dockerfile
+      registry: ghcr.io
+
+  # ---------------------------------------------------------------------------
+  # Stage 2 — publish. Never for fork PRs or Dependabot (read-only token,
+  # no OIDC to the registry/cluster). Requires every Stage 1 gate to pass.
+  # ---------------------------------------------------------------------------
+  publish:
+    name: Publish
+    needs: [secrets, sast, sca, container-scan]
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/_container-publish.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      artifact-name: ${{ needs.container-scan.outputs.artifact-name }}
+      image-repo: ${{ needs.container-scan.outputs.image-repo }}
+      expected-digest: ${{ needs.container-scan.outputs.digest }}
+      registry: ghcr.io
+      extra-tag: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || '' }}
+
+  # ---------------------------------------------------------------------------
+  # Stage 3 — DAST against the exact digest that was scanned and signed.
+  # ---------------------------------------------------------------------------
+  dast:
+    name: DAST
+    needs: [publish]
+    uses: ./.github/workflows/_dast.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      image-ref: ${{ needs.publish.outputs.image-ref }}
+      environment: dast
+      chart-path: deploy/helm/app
+      values-file: deploy/helm/values-dast.yaml
+      service-name: app
+      service-port: 80
+      health-path: /healthz
+      zap-plan: .zap/af-plan.yaml
+    secrets:
+      dast-auth-header-value: ${{ secrets.DAST_AUTH_HEADER_VALUE }}
+
+  # ---------------------------------------------------------------------------
+  # Stage 4 — single aggregated status check for branch protection.
+  # ---------------------------------------------------------------------------
+  security-gate:
+    name: security-gate
+    if: always()
+    needs: [secrets, sast, sca, container-scan, publish, dast]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Evaluate stage results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TRUSTED: >-
+            ${{ github.actor != 'dependabot[bot]' &&
+                (github.event_name != 'pull_request' ||
+                 github.event.pull_request.head.repo.full_name == github.repository) }}
+        run: |
+          set -euo pipefail
+          echo "Trusted event (publish + DAST required): ${TRUSTED}"
+          fail=0
+          for job in $(jq -r 'keys[]' <<<"${NEEDS}"); do
+            result=$(jq -r --arg j "$job" '.[$j].result' <<<"${NEEDS}")
+            required=true
+            if [[ "$job" == "publish" || "$job" == "dast" ]] && [[ "${TRUSTED}" != "true" ]]; then
+              required=false
+            fi
+            printf '%-16s %-10s required=%s\n' "$job" "$result" "$required"
+            if [[ "$required" == "true" && "$result" != "success" ]]; then
+              echo "::error title=security-gate::Stage '${job}' finished with '${result}'"
+              fail=1
+            fi
+            if [[ "$required" == "false" && "$result" != "skipped" && "$result" != "success" ]]; then
+              echo "::error title=security-gate::Stage '${job}' finished with '${result}'"
+              fail=1
+            fi
+          done
+          exit "$fail"

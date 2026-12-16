@@ -1,0 +1,25 @@
+# Gitleaks configuration (v8.25+ allowlist syntax).
+title = "corp gitleaks config"
+
+[extend]
+# Inherit the full upstream ruleset; add/override below.
+useDefault = true
+
+# Template for an organisation-specific token format. Replace the regex with
+# your real internal token format(s), or delete the rule.
+[[rules]]
+id = "corp-internal-api-token"
+description = "Internal API token"
+regex = '''\bcorp_(?:live|test)_[A-Za-z0-9]{32}\b'''
+keywords = ["corp_live_", "corp_test_"]
+
+[[allowlists]]
+description = "Fixtures and generated files that cannot contain real credentials"
+paths = [
+  '''(^|/)testdata/''',
+  '''(^|/)__snapshots__/''',
+  '''\.snap$''',
+]
+# Per-finding suppression: add the finding Fingerprint to .gitleaksignore
+# (one per line) with a comment referencing the ticket that confirmed it is
+# not a live credential.

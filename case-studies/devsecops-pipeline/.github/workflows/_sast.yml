@@ -1,0 +1,140 @@
+# =============================================================================
+# Reusable: SAST
+#   - CodeQL  : semantic analysis, security-extended suite, per-language matrix
+#   - Semgrep : pattern rules (registry packs + repo rules); diff-aware on PRs;
+#               hard gate on ERROR-severity findings
+# CodeQL gating is enforced by the repository ruleset "Require code scanning
+# results" (see docs). Semgrep gates inside this workflow.
+# =============================================================================
+name: _sast
+
+on:
+  workflow_call:
+    inputs:
+      codeql-matrix:
+        description: 'JSON array of {"language","build-mode"[,"build-command"]}'
+        type: string
+        required: true
+      codeql-config:
+        type: string
+        default: ./.github/codeql/codeql-config.yml
+      semgrep-version:
+        type: string
+        default: "1.189.0"
+      semgrep-rulesets:
+        description: Newline-separated Semgrep registry rulesets
+        type: string
+        default: |
+          p/default
+          p/owasp-top-ten
+      semgrep-local-rules:
+        description: Directory with repo-specific Semgrep rules (used if present)
+        type: string
+        default: .semgrep
+
+permissions: {}
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.codeql-matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: ${{ inputs.codeql-config }}
+
+      - name: Manual build
+        if: matrix.build-mode == 'manual'
+        env:
+          BUILD_COMMAND: ${{ matrix.build-command }}
+        run: |
+          set -euo pipefail
+          [[ -n "$BUILD_COMMAND" ]] || { echo "::error::build-mode manual requires build-command"; exit 1; }
+          bash -euo pipefail -c "$BUILD_COMMAND"
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Semgrep (pinned PyPI release, isolated venv)
+        env:
+          VER: ${{ inputs.semgrep-version }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --disable-pip-version-check --quiet "semgrep==${VER}"
+          echo "$RUNNER_TEMP/semgrep-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          RULESETS: ${{ inputs.semgrep-rulesets }}
+          LOCAL_RULES: ${{ inputs.semgrep-local-rules }}
+        run: |
+          set -euo pipefail
+          args=(scan --metrics=off --disable-version-check --timeout 300
+                --sarif-output=semgrep.sarif --json-output=semgrep.json)
+          while IFS= read -r rs; do
+            [[ -n "${rs// }" ]] && args+=(--config "$rs")
+          done <<<"$RULESETS"
+          [[ -d "$LOCAL_RULES" ]] && args+=(--config "$LOCAL_RULES")
+          # Diff-aware: on PRs / merge queue report only findings introduced vs. the merge base.
+          base=""
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            merge_group)  base="$MQ_BASE" ;;
+          esac
+          if [[ -n "$base" ]]; then
+            args+=(--baseline-commit "$(git merge-base "$base" HEAD)")
+          fi
+          # Exit code reflects tool errors only; findings are gated below.
+          semgrep "${args[@]}" .
+
+      - name: Gate on ERROR severity
+        run: |
+          set -euo pipefail
+          n=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+          jq -r '.results[] | select(.extra.severity == "ERROR")
+                 | "::error file=\(.path),line=\(.start.line),title=\(.check_id)::\(.extra.message | gsub("\n"; " ") | .[0:300])"' semgrep.json
+          echo "Semgrep ERROR findings: ${n}"
+          (( n == 0 ))
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('semgrep.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: sast-semgrep

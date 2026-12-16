@@ -1,0 +1,201 @@
+# =============================================================================
+# Reusable: Container build + image scanning (no registry push)
+#
+#   build  -> OCI archive on disk (the exact bytes that will be pushed later)
+#   Syft   -> CycloneDX SBOM
+#   Trivy  -> vulns (OS + language) + embedded secrets; SARIF + gate + cosign-vuln
+#   Grype  -> second engine over the SBOM; gate
+#
+# Gate (both engines): fail on HIGH/CRITICAL that have a fix available.
+# Exceptions live in .trivyignore.yaml / .grype.yaml with expiry + justification.
+# =============================================================================
+name: _container-build-scan
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        type: string
+        default: .
+      dockerfile:
+        type: string
+        default: Dockerfile
+      platform:
+        description: Single platform; the scanned archive must equal the pushed artifact
+        type: string
+        default: linux/amd64
+      registry:
+        type: string
+        default: ghcr.io
+      image-name:
+        description: Defaults to the lower-cased repository name
+        type: string
+        default: ""
+      trivy-version:
+        type: string
+        default: v0.77.0
+      gate-severity:
+        type: string
+        default: CRITICAL,HIGH
+    outputs:
+      artifact-name:
+        value: ${{ jobs.build-scan.outputs.artifact-name }}
+      image-repo:
+        value: ${{ jobs.build-scan.outputs.image-repo }}
+      digest:
+        value: ${{ jobs.build-scan.outputs.digest }}
+
+permissions: {}
+
+jobs:
+  build-scan:
+    name: Build & scan image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    outputs:
+      artifact-name: ${{ steps.vars.outputs.artifact }}
+      image-repo: ${{ steps.vars.outputs.repo }}
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve names
+        id: vars
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          NAME: ${{ inputs.image-name }}
+        run: |
+          set -euo pipefail
+          name="${NAME:-$GITHUB_REPOSITORY}"
+          repo="${REGISTRY}/${name,,}"
+          echo "repo=${repo}" >> "$GITHUB_OUTPUT"
+          echo "artifact=oci-image-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "OCI_TAR=${RUNNER_TEMP}/image.oci.tar" >> "$GITHUB_ENV"
+
+      - name: OCI labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.vars.outputs.repo }}
+          tags: type=sha,format=long
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build to OCI archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          platforms: ${{ inputs.platform }}
+          push: false
+          # Single manifest; SBOM/vuln attestations are produced and signed by this pipeline.
+          provenance: false
+          sbom: false
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=oci,dest=${{ env.OCI_TAR }}
+          cache-from: type=gha,scope=${{ github.workflow }}-image
+          cache-to: type=gha,mode=max,scope=${{ github.workflow }}-image
+
+      - name: Compute manifest digest
+        id: digest
+        run: |
+          set -euo pipefail
+          d="sha256:$(skopeo inspect --raw "oci-archive:${OCI_TAR}" | sha256sum | cut -d' ' -f1)"
+          echo "digest=${d}" >> "$GITHUB_OUTPUT"
+          echo "Image manifest digest: ${d}"
+
+      # ----------------------------------------------------------------- reports
+      - name: SBOM (Syft, CycloneDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: oci-archive:${{ env.OCI_TAR }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Trivy — SARIF report (all severities)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ inputs.trivy-version }}
+          scan-type: image
+          input: ${{ env.OCI_TAR }}
+          scanners: vuln,secret
+          format: sarif
+          output: trivy.sarif
+          exit-code: "0"
+          trivyignores: .trivyignore.yaml
+
+      - name: Trivy — cosign-vuln predicate (for attestation)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          input: ${{ env.OCI_TAR }}
+          scanners: vuln
+          format: cosign-vuln
+          output: trivy-vuln.json
+          exit-code: "0"
+          trivyignores: .trivyignore.yaml
+
+      # ------------------------------------------------------------------- gates
+      - name: Gate — Trivy (fixable ${{ inputs.gate-severity }}, embedded secrets)
+        id: trivy-gate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          input: ${{ env.OCI_TAR }}
+          scanners: vuln,secret
+          severity: ${{ inputs.gate-severity }}
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
+          trivyignores: .trivyignore.yaml
+
+      - name: Gate — Grype over SBOM (fixable >= high)
+        id: grype-gate
+        if: ${{ !cancelled() && hashFiles('sbom.cdx.json') != '' }}
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: sarif
+          output-file: grype.sarif
+          config: .grype.yaml
+
+      # ----------------------------------------------------------------- publish
+      - name: Upload SARIF — Trivy
+        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: container-trivy
+
+      - name: Upload SARIF — Grype
+        if: ${{ !cancelled() && hashFiles('grype.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+          category: container-grype
+
+      - name: Stage artifact
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          mv "$OCI_TAR" sbom.cdx.json trivy-vuln.json "$RUNNER_TEMP/out/"
+
+      - name: Upload image + evidence (consumed by publish)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.vars.outputs.artifact }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 1
+          if-no-files-found: error

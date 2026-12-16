@@ -1,0 +1,36 @@
+# =============================================================================
+# Nightly security sweep (default branch)
+#   - Full-history secrets scan (history never covered by PR ranges)
+#   - Full SCA inventory against today's advisory data
+# Same reusable workflows as ci.yml.
+# =============================================================================
+name: security-nightly
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-nightly
+  cancel-in-progress: false
+
+jobs:
+  secrets-full-history:
+    name: Secrets (full history)
+    uses: ./.github/workflows/_secrets.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      full-history: true
+
+  sca-inventory:
+    name: SCA (full inventory)
+    uses: ./.github/workflows/_sca.yml
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write

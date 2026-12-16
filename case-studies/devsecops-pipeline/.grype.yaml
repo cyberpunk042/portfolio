@@ -1,0 +1,8 @@
+# Grype configuration used by the container gate (scan-action `config` input).
+# Exceptions mirror .trivyignore.yaml; keep both in sync and reference a ticket.
+ignore: []
+#  - vulnerability: CVE-2026-00000
+#    package:
+#      name: libexample
+#      version: 1.2.3
+#    # SEC-123, expires 2027-01-31 (Grype has no native expiry: review in triage)

@@ -1,0 +1,32 @@
+import {
+  type RouteConfig,
+  index,
+  prefix,
+  route,
+} from "@react-router/dev/routes";
+import { LOCALES, DEFAULT_LOCALE, type Locale } from "./content/types";
+
+/**
+ * The same route modules are mounted once per locale. Each mount needs a
+ * unique id; the locale itself is derived from the URL (see routes.manifest).
+ */
+function localeRoutes(locale: Locale) {
+  const id = (name: string) => `${locale}:${name}`;
+  return [
+    index("routes/home.tsx", { id: id("home") }),
+    route("projects", "routes/projects.tsx", { id: id("projects") }),
+    route("projects/:slug", "routes/project.tsx", { id: id("project") }),
+    route("experience", "routes/experience.tsx", { id: id("experience") }),
+    route("skills", "routes/skills.tsx", { id: id("skills") }),
+    route("contact", "routes/contact.tsx", { id: id("contact") }),
+  ];
+}
+
+export default [
+  ...LOCALES.flatMap((locale) =>
+    locale === DEFAULT_LOCALE
+      ? localeRoutes(locale)
+      : prefix(locale, localeRoutes(locale)),
+  ),
+  route("*", "routes/not-found.tsx"),
+] satisfies RouteConfig;
