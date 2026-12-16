@@ -1,0 +1,197 @@
+# =============================================================================
+# DevOps — Enterprise tier: release to staging (main only)
+#
+#   changes         services affected by this push
+#   build           per service: build ONCE, push to ECR, attest provenance
+#   gitops-staging  pin the new digests in the GitOps repository's staging
+#                   overlays; Argo CD (pull-based) applies them
+#
+# CI never holds cluster credentials. Its only write access is a short-lived
+# GitHub App token scoped to the GitOps repository's contents.
+# Production is promoted separately, by promote.yml (change ticket + approval).
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Detect affected services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      services: ${{ steps.affected.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - id: affected
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          services="$(scripts/affected-services.sh "$BASE" "$HEAD")"
+          echo "Affected services: ${services}"
+          echo "services=${services}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    permissions:
+      contents: read
+      id-token: write # OIDC to AWS, and Sigstore signing for the attestation
+      attestations: write # store the provenance attestation on GitHub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_BUILD_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-build-${{ github.run_id }}
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/${{ matrix.service }}
+          push: true
+          tags: ${{ vars.ECR_REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ vars.ECR_REGISTRY }}/${{ matrix.service }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      # Matrix legs can't return a map of outputs; each leaves a small record.
+      - name: Record digest
+        env:
+          SERVICE: ${{ matrix.service }}
+          REPOSITORY: ${{ vars.ECR_REGISTRY }}/${{ matrix.service }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p digests
+          jq -n --arg s "$SERVICE" --arg r "$REPOSITORY" --arg d "$DIGEST" \
+            '{service: $s, repository: $r, digest: $d}' > "digests/${SERVICE}.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.service }}
+          path: digests/${{ matrix.service }}.json
+          retention-days: 7
+
+  gitops-staging:
+    name: Pin digests in staging (GitOps)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Deployment record in GitHub (DORA: deployment frequency, lead time).
+    environment: staging
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.GITOPS_REPOSITORY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ vars.GITOPS_REPOSITORY }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: gitops
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - run: ./scripts/install-kustomize.sh
+
+      - name: Pin and push
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # Git asks gh for credentials (GH_TOKEN, the App token): nothing is
+          # written to .git/config, so no later step or artifact can leak it.
+          gh auth setup-git
+          user_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          git -C gitops config user.name "${APP_SLUG}[bot]"
+          git -C gitops config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+          summary=""
+          for record in digests/*.json; do
+            service="$(jq -r .service "$record")"
+            repository="$(jq -r .repository "$record")"
+            digest="$(jq -r .digest "$record")"
+            previous="$(./scripts/set-image.sh gitops "$service" staging "$repository" "$digest")"
+            summary+="- ${service}: ${previous:-none} → ${digest}"$'\n'
+          done
+
+          git -C gitops add apps
+          if git -C gitops diff --cached --quiet; then
+            echo "Staging already at these digests."; exit 0
+          fi
+          git -C gitops commit --quiet --file - <<MSG
+          staging: deploy $(echo "$SOURCE_SHA" | cut -c1-12)
+
+          ${summary}
+          Source-Commit: ${SOURCE_SHA}
+          Pipeline-Run: ${RUN_URL}
+          MSG
+          # Another release may have pushed first: rebase on it and retry.
+          for attempt in 1 2 3; do
+            if git -C gitops push origin HEAD:main; then break; fi
+            [[ $attempt == 3 ]] && exit 1
+            git -C gitops pull --rebase origin main
+          done
+          { echo "### Staging pinned"; echo; echo "$summary"; } >> "$GITHUB_STEP_SUMMARY"

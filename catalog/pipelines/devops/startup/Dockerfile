@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+# Multi-stage build for a Node.js (TypeScript) HTTP service.
+# Base images are pinned by digest; Dependabot (docker ecosystem) bumps them.
+
+# ---- build: full toolchain, dev dependencies, compiled output -------------
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+# ---- runtime: distroless, non-root, no shell, no package manager ----------
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build --chown=nonroot:nonroot /app/node_modules ./node_modules
+COPY --from=build --chown=nonroot:nonroot /app/dist ./dist
+COPY --from=build --chown=nonroot:nonroot /app/package.json ./
+# Cloud Run injects PORT (default 8080); the service must listen on it.
+EXPOSE 8080
+CMD ["dist/server.js"]

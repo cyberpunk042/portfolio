@@ -1,0 +1,118 @@
+# =============================================================================
+# DevSecOps — Scale-up tier: orchestrator
+#
+#   code          secrets (Gitleaks) · SAST (CodeQL + Semgrep)      → SARIF
+#   dependencies  Dependency Review (PR) · OSV-Scanner inventory    → SARIF
+#   workflows     zizmor audit of .github/workflows                 → SARIF
+#   container     build → SBOM → Trivy gates; on main: push, sign, attest
+#   security-gate single required check
+#
+# DAST runs separately (dast.yml) against staging after each deployment.
+#
+# Branch protection / ruleset: require ONLY the "security-gate" check.
+# Every action is pinned to a full commit SHA; binaries by version + SHA-256.
+# =============================================================================
+name: devsecops
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * 1" # weekly: new advisories, full-history secrets scan
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: devsecops-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  code:
+    name: Code
+    uses: ./.github/workflows/_code-scan.yml
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+      actions: read # CodeQL reads workflow run metadata
+    with:
+      codeql-languages: '["javascript-typescript", "actions"]'
+
+  dependencies:
+    name: Dependencies
+    uses: ./.github/workflows/_dependencies.yml
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+      pull-requests: write # Dependency Review summary comment
+
+  workflows:
+    name: Workflow audit (zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    env:
+      ZIZMOR_VERSION: "1.33.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit
+        run: |
+          set -uo pipefail
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --disable-pip-version-check --quiet "zizmor==${ZIZMOR_VERSION}"
+          # --offline: deterministic; no GitHub API calls from CI.
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --format sarif . > zizmor.sarif
+          rc=$?
+          # The SARIF run is the report (all severities, Security tab); it is
+          # not the gate. The second run is: MEDIUM or worse fails the job.
+          [[ -s zizmor.sarif ]] || { echo "::error::zizmor produced no report (exit ${rc})"; exit 1; }
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --min-severity medium --no-progress .
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('zizmor.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: zizmor.sarif
+          category: workflows-zizmor
+
+  container:
+    name: Container
+    uses: ./.github/workflows/_container.yml
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+      packages: write # publish job pushes to GHCR
+      id-token: write # keyless signing (Sigstore)
+    with:
+      # Publish only for pushes to main: never for PRs (forks or not),
+      # never for scheduled re-scans.
+      publish: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+  security-gate:
+    name: security-gate
+    if: always()
+    needs: [code, dependencies, workflows, container]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Evaluate results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          fail=0
+          for job in $(jq -r 'keys[]' <<<"${NEEDS}"); do
+            result=$(jq -r --arg j "$job" '.[$j].result' <<<"${NEEDS}")
+            printf '%-14s %s\n' "$job" "$result"
+            if [[ "$result" != "success" ]]; then
+              echo "::error title=security-gate::Stage '${job}' finished with '${result}'"
+              fail=1
+            fi
+          done
+          exit "$fail"

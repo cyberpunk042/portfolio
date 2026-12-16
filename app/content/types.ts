@@ -1,3 +1,4 @@
+import type { Discipline, Tier } from "../catalog/ids";
 /**
  * Typed content model. Every locale must satisfy `SiteContent`, so a missing
  * or mistyped translation is a compile error, not a runtime surprise.
@@ -88,6 +89,8 @@ export interface Project {
   tags: string[];
   status?: string;
   links: Link[];
+  /** The project's page in the pipeline catalogue, when it has one. */
+  pipeline?: { discipline: Discipline; tier: Tier };
   body: Block[];
 }
 

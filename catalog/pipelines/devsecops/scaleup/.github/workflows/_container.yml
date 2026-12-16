@@ -1,0 +1,233 @@
+# =============================================================================
+# Reusable: container image — scan what you ship
+#
+#   scan      build to an OCI archive (nothing pushed), then on that archive:
+#             Syft SBOM · Trivy SARIF report · Trivy config scan · Trivy gate
+#   publish   (only when inputs.publish) push THE SAME archive by digest,
+#             verify the digest didn't change, cosign keyless sign, attest SBOM
+#
+# The archive travels between the jobs as an artifact, so the bytes that were
+# scanned are the bytes that are pushed. Each job has its own permissions:
+# the scan job can't write packages, the publish job doesn't see PR code paths.
+# =============================================================================
+name: _container
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        type: string
+        default: .
+      dockerfile:
+        type: string
+        default: Dockerfile
+      publish:
+        description: Push, sign and attest (trusted events on main only)
+        type: boolean
+        default: false
+      gate-severity:
+        type: string
+        default: CRITICAL,HIGH
+      trivy-version:
+        type: string
+        default: v0.77.0
+      cosign-release:
+        type: string
+        default: v3.1.6
+    outputs:
+      image-ref:
+        description: ghcr.io/<owner>/<repo>@sha256:… (empty when not published)
+        value: ${{ jobs.publish.outputs.image-ref }}
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Build & scan image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+      repository: ${{ steps.vars.outputs.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: vars
+        run: |
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "OCI_TAR=${RUNNER_TEMP}/image.oci.tar" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build to OCI archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: false
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=oci,dest=${{ env.OCI_TAR }}
+          cache-from: type=gha,scope=image
+          cache-to: type=gha,mode=max,scope=image
+
+      - name: Compute manifest digest
+        id: digest
+        run: |
+          set -euo pipefail
+          d="sha256:$(skopeo inspect --raw "oci-archive:${OCI_TAR}" | sha256sum | cut -d' ' -f1)"
+          echo "digest=${d}" >> "$GITHUB_OUTPUT"
+          echo "Image manifest digest: ${d}"
+
+      - name: SBOM (Syft, CycloneDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: oci-archive:${{ env.OCI_TAR }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Trivy — SARIF report (all severities)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ inputs.trivy-version }}
+          scan-type: image
+          input: ${{ env.OCI_TAR }}
+          scanners: vuln,secret
+          format: sarif
+          output: trivy-image.sarif
+          exit-code: "0"
+
+      - name: Trivy — misconfiguration (Dockerfile, Kubernetes, Terraform)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-config.sarif
+          exit-code: "0"
+
+      - name: Upload SARIF (image)
+        if: ${{ !cancelled() && hashFiles('trivy-image.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image.sarif
+          category: container-trivy
+
+      - name: Upload SARIF (config)
+        if: ${{ !cancelled() && hashFiles('trivy-config.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-config.sarif
+          category: iac-trivy
+
+      - name: Gate — fixable ${{ inputs.gate-severity }} vulnerabilities, embedded secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          input: ${{ env.OCI_TAR }}
+          scanners: vuln,secret
+          severity: ${{ inputs.gate-severity }}
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
+
+      - name: Gate — HIGH/CRITICAL misconfiguration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          format: table
+          exit-code: "1"
+
+      - name: Keep image + SBOM for publish
+        if: inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ github.run_id }}
+          path: |
+            ${{ env.OCI_TAR }}
+            sbom.cdx.json
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Push, sign & attest
+    needs: scan
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless signing (Sigstore Fulcio certificate from GitHub OIDC)
+    outputs:
+      image-ref: ${{ steps.push.outputs.image-ref }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-${{ github.run_id }}
+          path: ${{ runner.temp }}/in
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ inputs.cosign-release }}
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push by digest
+        id: push
+        env:
+          REPO: ${{ needs.scan.outputs.repository }}
+          EXPECTED: ${{ needs.scan.outputs.digest }}
+        run: |
+          set -euo pipefail
+          skopeo copy --all --preserve-digests \
+            --dest-authfile "${HOME}/.docker/config.json" \
+            --digestfile "${RUNNER_TEMP}/digest" \
+            "oci-archive:${RUNNER_TEMP}/in/image.oci.tar" "docker://${REPO}:sha-${GITHUB_SHA}"
+          pushed="$(cat "${RUNNER_TEMP}/digest")"
+          if [[ "$pushed" != "$EXPECTED" ]]; then
+            echo "::error::Digest mismatch: scanned ${EXPECTED}, pushed ${pushed}"; exit 1
+          fi
+          echo "image-ref=${REPO}@${pushed}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign (keyless)
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: cosign sign --yes "$REF"
+
+      - name: Attest SBOM (CycloneDX)
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: cosign attest --yes --type cyclonedx --predicate "${RUNNER_TEMP}/in/sbom.cdx.json" "$REF"
+
+      - name: Self-verify
+        env:
+          REF: ${{ steps.push.outputs.image-ref }}
+        run: |
+          set -euo pipefail
+          id_re="^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/_container\.yml@"
+          issuer="https://token.actions.githubusercontent.com"
+          cosign verify "$REF" --certificate-identity-regexp "$id_re" --certificate-oidc-issuer "$issuer" > /dev/null
+          cosign verify-attestation "$REF" --type cyclonedx \
+            --certificate-identity-regexp "$id_re" --certificate-oidc-issuer "$issuer" > /dev/null
+          echo "Signature and SBOM attestation verified for ${REF}"

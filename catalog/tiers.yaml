@@ -1,0 +1,21 @@
+# Company-size tiers. Each tier adds only the controls that are justified at
+# that size: cost of the control vs. cost of the failure it prevents.
+tiers:
+  - id: startup
+    label: { en: Startup, fr: Jeune pousse }
+    team: { en: "1–15 engineers", fr: "1 à 15 ingénieurs" }
+    summary:
+      en: One team, one product, no dedicated platform or security staff. Optimise for speed and for safety nets that cost nothing to run.
+      fr: Une équipe, un produit, pas de personnel dédié à la plateforme ni à la sécurité. On optimise la vitesse et des filets de sécurité qui ne coûtent rien à exploiter.
+  - id: scaleup
+    label: { en: Scale-up, fr: Entreprise en croissance }
+    team: { en: "15–150 engineers", fr: "15 à 150 ingénieurs" }
+    summary:
+      en: Several teams sharing a platform. Environments, approvals and reusable workflows appear because inconsistency now costs more than the controls.
+      fr: Plusieurs équipes partagent une plateforme. Environnements, approbations et workflows réutilisables apparaissent parce que l'incohérence coûte désormais plus cher que les contrôles.
+  - id: enterprise
+    label: { en: Enterprise, fr: Grande entreprise }
+    team: { en: "150+ engineers, compliance obligations", fr: "150+ ingénieurs, obligations de conformité" }
+    summary:
+      en: Many teams, audits and change management. Controls are centralised, enforced by policy rather than convention, and produce evidence.
+      fr: De nombreuses équipes, des audits et de la gestion du changement. Les contrôles sont centralisés, imposés par politique plutôt que par convention, et produisent des preuves.

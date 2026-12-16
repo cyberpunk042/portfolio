@@ -1,0 +1,214 @@
+# MLOps — Startup: train, gate and serve a model from one workflow
+
+> **Size:** 1–15 engineers, one or two people doing ML alongside product work, one model in production.
+> **Goal:** a model reaches production only if its **data**, **code** *and* **quality** pass, and the serving image is exactly the model that was evaluated.
+> **Platform:** GitHub Actions (hosted runners) → Artifact Registry → Cloud Run. No ML platform to operate.
+
+The example is a churn classifier: tabular data, scikit-learn, FastAPI. The pipeline is the point; the model is deliberately simple.
+
+---
+
+## 1. Who this is for
+
+| You are… | This tier fits when… | Move up when… |
+|---|---|---|
+| A small team with its first model in production | Training fits on a CI runner in minutes and the dataset fits in Git | Data outgrows Git, or you need to compare many experiments (→ [Scale-up](../scaleup/README.md)) |
+| A team that retrains "when someone remembers" | You want retraining to be a reviewed PR like any other change | You need scheduled retraining or a staging environment for models |
+
+**What makes ML CI different from software CI?** Code can be correct while the model is worse. This pipeline therefore has three independent gates:
+1. **Code quality:** lint and tests.
+2. **Data quality:** the data contract.
+3. **Model quality:** the metric gate against floors *and* against the model in production.
+
+---
+
+## 2. Pipeline at a glance
+
+```mermaid
+flowchart LR
+  Q[quality<br/>ruff · pytest] --> T
+  D[data<br/>contract] --> T[train<br/>evaluate · gate · card]
+  T -->|main only| X[deploy<br/>image with model → candidate → smoke → traffic]
+```
+
+| Event | quality | data | train + gate | deploy |
+|---|---|---|---|---|
+| `pull_request` | ✅ | ✅ | ✅ (gate result + model card in the job summary) | — |
+| `push` to `main` | ✅ | ✅ | ✅ | ✅ |
+
+A pull request that changes `params.yaml`, the training code **or the data** shows the candidate model's metrics next to production's before anyone merges it.
+
+---
+
+## 3. Job-by-job walkthrough
+
+### 3.1 `quality` — the locked environment
+
+- `astral-sh/setup-uv` installs uv **0.13.16** and caches its package store, keyed on `uv.lock`.
+- `uv sync --locked` fails if [`uv.lock`](./uv.lock) doesn't match [`pyproject.toml`](./pyproject.toml), so nobody gets silently different library versions. The Python interpreter comes from `requires-python` (3.13).
+- `ruff check`, `ruff format --check` and `pytest` (11 tests covering the data contract, the metric gate and the API, including input validation).
+
+### 3.2 `data` — the data contract
+
+[`src/churn/data.py`](./src/churn/data.py) enforces [`data/schema.json`](./data/schema.json):
+
+| Rule | Catches |
+|---|---|
+| Required columns | Upstream export renamed or dropped a column |
+| Types, ranges, allowed categories | `tenure_months = -3`, a new `contract = "lifetime"` value |
+| Uniqueness of `customer_id` | Duplicated export |
+| Null fraction ≤ 2 % | A broken join |
+| Minimum rows, label rate in [5 %, 60 %] | Truncated file, label pipeline bug |
+
+Violations are printed as GitHub error annotations, one per problem, and the job fails. **Training never runs on data that breaks the contract.**
+
+### 3.3 `train` — train, evaluate, gate, document
+
+| Step | Output |
+|---|---|
+| `churn.train` | Stratified split (seed from `params.yaml`), `model.joblib`, `holdout.csv`, `training.json` |
+| `churn.evaluate` | `metrics.json` on rows the model never saw, at the decision threshold from `params.yaml` |
+| `scripts/check_metrics.py` | **The gate** (below) |
+| `scripts/model_card.py` | `MODEL_CARD.md`: intended use, data, metrics, parameters, limitations; appended to the job summary |
+| upload artifact `model` | The exact files the deploy job will ship |
+
+**The metric gate** ([`metrics/thresholds.json`](./metrics/thresholds.json)) applies two rules:
+
+| Rule | Example | Protects against |
+|---|---|---|
+| Absolute floors | ROC AUC ≥ 0.75, recall ≥ 0.55, precision ≥ 0.45 | Shipping a model that is useless for the business |
+| Max regression vs production (`metrics/baseline.json`) | ROC AUC may not drop more than 0.01 | Silent decay: each model slightly worse than the last |
+
+Measured locally on the synthetic dataset (5,000 rows):
+
+| Model | ROC AUC | Precision | Recall | Gate |
+|---|---|---|---|---|
+| First version: weak-signal synthetic data, threshold 0.5 | 0.735 | 0.508 | 0.365 | **BLOCKED** (AUC and recall below floor) |
+| Final: realistic signal strength in the generator, threshold 0.35 | 0.838 | 0.547 | 0.604 | **PASS** |
+| Final metrics with ROC AUC lowered by 0.03 vs the baseline | — | — | — | **BLOCKED** (regression) |
+
+The first row is a real outcome from building this example: the gate stopped a model that looked fine in code review. Two things changed to fix it, both measured before they were chosen:
+- The data generator's signal strength was raised. At 2.0 the model reaches a typical churn-model AUC across two seeds.
+- The decision threshold moved to 0.35.
+
+The floors were **not** lowered.
+
+**Why is the decision threshold a parameter?** For churn outreach, missing a customer who leaves costs more than an unnecessary call. The threshold is a business decision, so it lives in `params.yaml`, is reviewed like code, and the metrics are computed at that threshold.
+
+### 3.4 `deploy` — the evaluated model, nothing else
+
+1. Downloads the `model` artifact from the `train` job. **The deploy job never retrains**, so production serves the exact model that passed the gate.
+2. Builds the [`Dockerfile`](./Dockerfile):
+   - multi-stage, with uv and Python bases pinned by digest;
+   - `uv sync --locked --no-dev` and a non-root runtime;
+   - the model is copied *into* the image, so **one image digest identifies code, dependencies and model**.
+3. Deploys to Cloud Run with **no traffic** on a `candidate` tag.
+4. [`scripts/smoke_test.sh`](./scripts/smoke_test.sh) checks the candidate URL:
+   - `/healthz` returns 200;
+   - a real prediction is in [0, 1];
+   - invalid input is rejected with 422.
+5. Moves 100 % of traffic to that revision, then prints the new `metrics/baseline.json` for the team to commit.
+
+Verified locally:
+- The image was built with Docker. The uv stage was substituted with the same uv version from PyPI, because this environment cannot reach GHCR's blob storage.
+- It runs as uid 10001 with a read-only root filesystem.
+- The smoke test passed against it, and also against the service run with uvicorn.
+
+---
+
+## 4. Security model
+
+| Concern | Control |
+|---|---|
+| Cloud credentials | Workload Identity Federation (OIDC), no keys; `id-token: write` only on `deploy` |
+| Dependency drift | `uv.lock` + `--locked` everywhere; Dependabot `uv` ecosystem with a 7-day cooldown |
+| Pickle deserialization | `joblib` (pickle) is only ever loaded from CI's own training artifact, baked into the image at build time; the API never accepts model files. [Enterprise](../enterprise/README.md) adds model signing. |
+| Input abuse | Pydantic validation with ranges and enums; invalid input → 422 (smoke-tested) |
+| Runtime | Non-root user, no build tools in the final stage, works with a read-only root filesystem |
+
+---
+
+## 5. Repository contract
+
+| Item | Expectation |
+|---|---|
+| `data/train.csv` | Committed (small datasets). For a demo: `uv run python scripts/make_synthetic_data.py --rows 5000 --out data/train.csv` |
+| `metrics/baseline.json` | Metrics of the production model; absent before the first release (floors only) |
+| `params.yaml`, `data/schema.json`, `metrics/thresholds.json` | As in this folder; changes are code-reviewed |
+| GCP variables | Same as [DevOps — Startup](../../devops/startup/README.md#62-github-repository-variables) |
+
+---
+
+## 6. One-time setup
+
+1. Google Cloud: Artifact Registry repository, deploy and runtime service accounts, and a Workload Identity provider restricted to this repository and `main`. The commands are in [DevOps — Startup §6.1](../../devops/startup/README.md#61-google-cloud).
+2. Create the Cloud Run service once (`no_traffic` needs an existing service).
+3. Ruleset on `main`: require PR review and the `Lint & tests`, `Data contract` and `Train, evaluate, gate` checks.
+
+---
+
+## 7. Operating it
+
+| Situation | What to do |
+|---|---|
+| Gate blocks a PR | Read the table in the job summary. Fix the model or features, or, if the floor itself is wrong, change `metrics/thresholds.json` in a reviewed PR. |
+| New data arrives | Replace `data/train.csv` in a PR: the contract and the gate run on it. |
+| Model misbehaves in production | `gcloud run services update-traffic … --to-revisions=<previous>=100`: the previous revision contains the previous model. |
+| After each release | Commit the printed metrics as `metrics/baseline.json`. Scale-up automates this with a model registry. |
+
+---
+
+## 8. Design decisions and trade-offs
+
+| Decision | Alternative | Why this one |
+|---|---|---|
+| Model inside the image | Image downloads the model at start-up | One digest = one deployable unit; no runtime dependency on a bucket; rollback is a traffic switch. |
+| Train in CI on hosted runners | Notebook on a laptop | Reproducible (locked env, seeded split), reviewed, logged. |
+| Baseline file in Git | Model registry | Zero infrastructure. The manual commit step is the price, removed at Scale-up. |
+| Gate on floors *and* regression | Floors only | Floors alone allow slow decay release after release. |
+
+---
+
+## 9. When to move to the next tier
+
+- The dataset no longer belongs in Git → **DVC** with object storage.
+- You run many experiments and need to compare them → **MLflow tracking**.
+- You want "production model" to be a registry alias, not a file → **model registry, champion/challenger**.
+- Data changes on a schedule → **scheduled retraining**.
+- Product wants a **staging** model and an **approval** before production.
+
+---
+
+## 10. Validation and known limitations
+
+**Validated:**
+
+- `actionlint`, `shellcheck` and `zizmor` (no findings), with all actions SHA-pinned.
+- `uv lock` / `uv sync --locked` with uv 0.13.16 resolution, `ruff check` and `ruff format --check` clean, and **11/11 pytest** tests passing.
+- The whole chain executed locally: synthetic data → contract → train → evaluate → gate (pass, and both block cases) → model card → uvicorn → smoke test.
+- The serving image was built and run read-only, and the smoke test passed against it.
+
+**Not executed end to end:** the GitHub-hosted run and the Cloud Run deployment.
+
+**Limitations:**
+
+- The synthetic data is a stand-in. Its signal strength was set so that the example model reaches a realistic AUC of about 0.84; real thresholds must come from your business case.
+- Hosted runners have no GPU. This tier is for models that train in minutes on CPU.
+- `joblib` is pickle-based (see §4).
+
+---
+
+## 11. Files
+
+| File | Purpose |
+|---|---|
+| [`.github/workflows/ml-ci-cd.yml`](./.github/workflows/ml-ci-cd.yml) | The pipeline |
+| [`src/churn/`](./src/churn/train.py) | `data.py` (contract), `train.py`, `evaluate.py`, `serve.py` (FastAPI) |
+| [`scripts/check_metrics.py`](./scripts/check_metrics.py) | Metric gate with Markdown report |
+| [`scripts/model_card.py`](./scripts/model_card.py) | Model card generator |
+| [`scripts/smoke_test.sh`](./scripts/smoke_test.sh) | Health, prediction and validation checks against a deployed revision |
+| [`scripts/make_synthetic_data.py`](./scripts/make_synthetic_data.py) | Reproducible demo data (with optional drift) |
+| [`tests/`](./tests/test_gate.py) | Contract, gate and API tests |
+| [`params.yaml`](./params.yaml), [`data/schema.json`](./data/schema.json), [`metrics/thresholds.json`](./metrics/thresholds.json) | Parameters, data contract, release criteria |
+| [`pyproject.toml`](./pyproject.toml), [`uv.lock`](./uv.lock) | Locked environment |
+| [`Dockerfile`](./Dockerfile), [`.dockerignore`](./.dockerignore) | Serving image with the model inside |

@@ -1,0 +1,9 @@
+# zizmor configuration for the example pipelines (scripts/lint-catalog.sh).
+rules:
+  # GitHub added the "$/" self-repository syntax for `uses:` on 2026-07-30.
+  # actionlint (v1.7.12, latest at time of writing) rejects it, and
+  # actionlint's reusable-workflow contract checks (inputs, secrets, outputs)
+  # are worth more to these examples than the syntax change. Revisit when
+  # actionlint supports "$/"; the examples then switch in one commit.
+  self-repository:
+    disable: true

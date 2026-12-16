@@ -1,0 +1,446 @@
+# =============================================================================
+# MLOps — Enterprise tier: train, sign, review and release a model
+#
+#   ci            ml-ci.yml (lint · tests)
+#   train         ML runner group (GPU): [fresh data] → dvc repro → metric gate
+#                 → fairness gate → model card → SIGN the release bundle
+#                 (OpenSSF model signing, Sigstore keyless) → provenance
+#                 attestation → register @challenger with the signed bundle
+#   build         verify signature + attestation of the registered bundle →
+#                 image with those exact bytes → image provenance
+#   staging       GitOps commit (KServe, 100 %) → wait until Ready → smoke
+#   risk-review   `model-risk-review` environment: the model risk team
+#                 approves; the approver is recorded on the registry version
+#   production    GitOps commit: new revision as a 10 % CANARY
+#                 (ml-canary.yml analyses it, then promotes or rolls back)
+#
+# Triggers: a merge that touches the model, a weekly schedule, drift.yml
+# (data drift detected), or a manual run.
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: ml-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - scripts/**
+      - data/**
+      - params.yaml
+      - dvc.yaml
+      - metrics/**
+      - pyproject.toml
+      - uv.lock
+      - Dockerfile
+      - .github/workflows/ml-release.yml
+  schedule:
+    - cron: "41 3 * * 1" # Mondays 03:41 UTC
+  workflow_dispatch:
+    inputs:
+      refresh_data:
+        description: Re-import the newest data export before training
+        type: boolean
+        default: true
+      reason:
+        description: Why this run was started (recorded on the model version)
+        type: string
+        default: manual
+
+permissions: {}
+
+concurrency:
+  group: ml-release
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  DVC_NO_ANALYTICS: "1"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+  MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+  # The only identity allowed to produce release bundles: this workflow on main.
+  SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ml-release.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
+
+jobs:
+  ci:
+    name: CI
+    if: github.ref == 'refs/heads/main' # releases come from main only
+    uses: ./.github/workflows/ml-ci.yml
+    permissions:
+      contents: read
+      id-token: write # upper bound for the called jobs; `quality` itself only reads
+
+  train:
+    name: Train, gate, sign, register
+    needs: ci
+    runs-on:
+      group: ml-training
+      labels: [self-hosted, linux, x64, gpu]
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write # WIF (trainer SA) + Sigstore signing certificate + attestation
+      attestations: write # provenance attestation of the release bundle
+    outputs:
+      version: ${{ steps.register.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Release job on a self-hosted runner: no dependency cache.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked --no-dev --group pipeline
+
+      - name: Runner preflight (accelerator recorded in the model card)
+        env:
+          REQUIRE_GPU: ${{ vars.ML_REQUIRE_GPU }}
+        run: |
+          set -euo pipefail
+          if command -v nvidia-smi >/dev/null; then
+            gpu="$(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader | head -n1)"
+          else
+            gpu="none"
+          fi
+          [[ "$REQUIRE_GPU" == "true" && "$gpu" == "none" ]] && { echo "::error::no GPU on this runner"; exit 1; }
+          mkdir -p artifacts
+          {
+            echo "## Training environment"
+            echo "- Runner: \`${RUNNER_NAME}\`"
+            echo "- Accelerator: ${gpu}"
+          } > artifacts/ENVIRONMENT.md
+          cat artifacts/ENVIRONMENT.md >> "$GITHUB_STEP_SUMMARY"
+
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_TRAINER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+
+      - name: Configure the DVC remote
+        env:
+          DVC_REMOTE_URL: ${{ vars.DVC_REMOTE_URL }}
+        run: uv run --no-sync dvc remote add --local --default --force storage "$DVC_REMOTE_URL"
+
+      - name: Refresh training data
+        if: github.event_name == 'schedule' || inputs.refresh_data
+        run: |
+          uv run --no-sync dvc update data/train.csv.dvc
+          uv run --no-sync dvc push data/train.csv.dvc
+
+      - name: Fetch committed training data
+        if: github.event_name != 'schedule' && !inputs.refresh_data
+        run: uv run --no-sync dvc pull data/train.csv.dvc
+
+      - name: Reproduce the pipeline (validate → train → evaluate)
+        run: uv run --no-sync dvc repro
+
+      - name: Score the champion on the same held-out rows
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+        run: uv run --no-sync python scripts/registry.py champion-metrics --out artifacts/champion.json
+
+      - name: Metric gate (floors + no regression vs champion)
+        run: uv run --no-sync python scripts/check_metrics.py artifacts/metrics.json artifacts/champion.json metrics/thresholds.json
+
+      - name: Fairness gate (equal opportunity over age_band)
+        run: uv run --no-sync python scripts/check_fairness.py
+
+      - name: Model card
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          uv run --no-sync python scripts/model_card.py --metrics artifacts/metrics.json \
+            --training artifacts/training.json --schema data/schema.json \
+            --version "${VERSION::12}" --out artifacts/MODEL_CARD.md \
+            --extra artifacts/FAIRNESS.md --extra artifacts/ENVIRONMENT.md
+          cat artifacts/MODEL_CARD.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The release bundle: everything a reviewer, an auditor or a deployment
+      # needs, signed as ONE unit. Changing, adding or removing any file in it
+      # breaks verification.
+      - name: Assemble the release bundle
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp artifacts/model.skops artifacts/metrics.json artifacts/fairness.json \
+             artifacts/training.json artifacts/MODEL_CARD.md data/train.csv.dvc dvc.lock release/
+          ls -l release
+
+      # OpenSSF model signing (sigstore/model-transparency), keyless: the
+      # certificate binds the signature to this workflow on main via the job's
+      # OIDC token, and the signature is logged in Rekor. The Sigstore bundle
+      # sits inside the directory; model_signing excludes it from the digest.
+      - name: Sign the release bundle
+        run: uv run --no-sync model_signing sign sigstore release --signature release/model.sig --use_ambient_credentials
+
+      - name: Verify the signature we just made
+        run: |
+          uv run --no-sync model_signing verify sigstore release --signature release/model.sig \
+            --identity "$SIGNER_IDENTITY" --identity_provider "$OIDC_ISSUER"
+
+      - name: Provenance attestation (SLSA) for every file in the bundle
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+      - name: Register as @challenger (with the signed bundle)
+        id: register
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+          REASON: ${{ inputs.reason || github.event_name }}
+        run: |
+          uv run --no-sync python scripts/registry.py register --alias challenger --release-dir release \
+            --tag "trigger=${REASON}" --tag "signer=${SIGNER_IDENTITY}"
+
+  build:
+    name: Verify bundle, build image
+    needs: train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # WIF (registry read, image push) + image attestation
+      attestations: write # image provenance (also pushed to GAR with the docker login above)
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    env:
+      VERSION: ${{ needs.train.outputs.version }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/churn
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked --no-dev --group pipeline
+
+      - id: mlflow-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_READER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+
+      - name: Download the registered release bundle
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.mlflow-auth.outputs.id_token }}
+        run: uv run --no-sync python scripts/registry.py download-release --version "$VERSION" --out release
+
+      # Trust nothing the registry says: the bytes must carry a valid signature
+      # from ml-release.yml on main, AND a GitHub provenance attestation from
+      # the same workflow. Either check failing stops the release.
+      - name: Verify signature (OpenSSF model signing)
+        run: |
+          uv run --no-sync model_signing verify sigstore release --signature release/model.sig \
+            --identity "$SIGNER_IDENTITY" --identity_provider "$OIDC_ISSUER"
+
+      - name: Verify provenance attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh attestation verify release/model.skops --repo "$REPO" \
+            --signer-workflow "${REPO}/.github/workflows/ml-release.yml" --source-ref refs/heads/main
+
+      - name: Stage the verified model for the image
+        run: mkdir -p artifacts && cp release/model.skops artifacts/model.skops
+
+      - id: gar-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          token_format: access_token
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gar-auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:model-v${{ env.VERSION }}
+          build-args: MODEL_VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            ml.model.name=churn
+            ml.model.version=${{ env.VERSION }}
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  staging:
+    name: Staging (GitOps) and verification
+    needs: [train, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging # deployment record
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.GITOPS_REPOSITORY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ vars.GITOPS_REPOSITORY }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: gitops
+          persist-credentials: false
+      - run: ./scripts/install-kustomize.sh
+      - name: Pin the model in staging
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          IMAGE_REPOSITORY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/churn
+          DIGEST: ${{ needs.build.outputs.digest }}
+          VERSION: ${{ needs.train.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ./scripts/gitops-commit.sh gitops "staging: churn model v${VERSION}" \
+            release staging "$IMAGE_REPOSITORY" "$DIGEST" "$VERSION"
+
+  verify-staging:
+    name: Staging rollout & smoke test
+    needs: [build, staging]
+    # In-cluster runner: reads the InferenceService and reaches its internal URL.
+    runs-on:
+      group: ml-deploy
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for Argo CD + KServe to roll out the digest
+        id: rollout
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: echo "url=$(./scripts/wait-for-isvc.sh churn-staging churn "$DIGEST" 900)" >> "$GITHUB_OUTPUT"
+      - name: Smoke test (health, prediction, validation)
+        env:
+          URL: ${{ steps.rollout.outputs.url }}
+        run: ./scripts/smoke_test.sh "$URL"
+
+  risk-review:
+    name: Model risk review
+    needs: [train, verify-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Required reviewers: the model risk team (not the authors). The review
+    # material is the model card, the gate tables and the staging result,
+    # all on this run's summary page.
+    environment: model-risk-review
+    permissions:
+      contents: read
+      actions: read # read who approved this run's environment
+      id-token: write # WIF (trainer SA) to record the approval on the version
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked --no-dev --group pipeline
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_TRAINER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+      - name: Record the approval on the model version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          VERSION: ${{ needs.train.outputs.version }}
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          approver="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/approvals" \
+            --jq '[.[] | select(.state == "approved")
+                       | select(any(.environments[]; .name == "model-risk-review"))
+                       | .user.login] | last // empty')"
+          [[ -n "$approver" ]] || { echo "::error::no recorded approval for model-risk-review"; exit 1; }
+          uv run --no-sync python scripts/registry.py tag --version "$VERSION" --key risk_review_approved_by --value "$approver"
+          uv run --no-sync python scripts/registry.py tag --version "$VERSION" --key risk_review_run --value "${GITHUB_SERVER_URL}/${REPO}/actions/runs/${RUN_ID}"
+          echo "### Model risk review: version ${VERSION} approved by @${approver}" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Production canary (GitOps)
+    needs: [train, build, risk-review]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production # deployment record; branch-restricted to main
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.GITOPS_REPOSITORY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ vars.GITOPS_REPOSITORY }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: gitops
+          persist-credentials: false
+      - run: ./scripts/install-kustomize.sh
+      - name: Release the model as a 10 % canary
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          IMAGE_REPOSITORY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/churn
+          DIGEST: ${{ needs.build.outputs.digest }}
+          VERSION: ${{ needs.train.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ./scripts/gitops-commit.sh gitops "production: churn model v${VERSION} canary 10 %" \
+            release production "$IMAGE_REPOSITORY" "$DIGEST" "$VERSION" 10
+          {
+            echo "### Next step"
+            echo "After at least 30 minutes of traffic, run **ml-canary** with \`model_version: ${VERSION}\`."
+            echo "It compares the canary with the stable revision and promotes or rolls back."
+          } >> "$GITHUB_STEP_SUMMARY"

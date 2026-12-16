@@ -1,0 +1,23 @@
+id: devsecops-startup
+discipline: devsecops
+tier: startup
+title:
+  en: Free security gates that work on any repository
+  fr: Contrôles de sécurité gratuits qui fonctionnent sur n'importe quel dépôt
+summary:
+  en: Secrets, SAST, dependency vulnerabilities and IaC misconfiguration checked on every pull request with free tools, gated on what the pull request introduces. No paid GitHub add-on required, even for private repositories. One required check.
+  fr: Secrets, SAST, vulnérabilités des dépendances et mauvaises configurations IaC vérifiés à chaque pull request avec des outils gratuits, en bloquant sur ce que la pull request introduit. Aucun module GitHub payant requis, même pour les dépôts privés. Une seule vérification requise.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/security.yml
+stack: [Gitleaks, Semgrep CE, OSV-Scanner, Trivy, Dependabot]
+controls:
+  - least-privilege
+  - sha-pinning
+  - secrets-scanning
+  - sast
+  - sca-pr
+  - sca-inventory
+  - iac-misconfig
+  - single-gate

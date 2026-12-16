@@ -1,0 +1,30 @@
+id: devops-scaleup
+discipline: devops
+tier: scaleup
+title:
+  en: Build once, promote through staging to an approved production
+  fr: Construire une fois, promouvoir de la préproduction vers une production approuvée
+summary:
+  en: Pull requests get unit tests on every supported Node.js major, integration tests against a real PostgreSQL and validated Kubernetes manifests. On main, one image is built and attested, then the same digest goes to staging and, after approval, to production on EKS with Helm rollback and in-cluster smoke tests.
+  fr: Les pull requests obtiennent des tests unitaires sur chaque version majeure de Node.js prise en charge, des tests d'intégration sur un vrai PostgreSQL et des manifestes Kubernetes validés. Sur main, une seule image est construite et attestée, puis la même empreinte va en préproduction et, après approbation, en production sur EKS avec retour arrière Helm et tests de fumée dans la grappe.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+stack: [GitHub Actions, Node.js, PostgreSQL, Docker Buildx, Amazon ECR, Amazon EKS, Helm 4, kubeconform, Artifact attestations, Dependabot]
+controls:
+  - pr-checks
+  - dependency-cache
+  - container-image
+  - oidc-cloud-auth
+  - continuous-deployment
+  - smoke-test
+  - auto-rollback
+  - integration-tests
+  - build-once-promote
+  - environments
+  - deploy-approvals
+  - reusable-workflows
+  - manifest-validation
+  - build-provenance

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Jean Fortin-Moreau \u2014 DevSecOps, Platform & Full-Stack portfolio (prerendered SPA on GitHub Pages)",
+  "description": "Jean Fortin-Moreau — DevSecOps, Platform & Full-Stack portfolio (prerendered SPA on GitHub Pages)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.18"
@@ -23,16 +23,22 @@
   },
   "dependencies": {
     "@react-router/node": "8.5.5",
+    "@wooorm/starry-night": "3.12.0",
+    "hast-util-to-html": "9.0.7",
     "isbot": "5.2.6",
+    "markdown-it": "15.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.5"
+    "react-router": "8.5.5",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@react-router/dev": "8.5.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
+    "@types/markdown-it": "14.2.0",
     "@types/node": "26.6.11",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

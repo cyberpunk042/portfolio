@@ -1,8 +1,13 @@
 # Portfolio — DevSecOps · Platform · Full-Stack
 
-> **Request (verbatim):** "I would like to start a DevSecOps, Fullstack, Platform portfolio. I will need to be SPA and we can host it as Github Pages"
+> **Requests (verbatim):**
+>
+> 1. "I would like to start a DevSecOps, Fullstack, Platform portfolio. I will need to be SPA and we can host it as Github Pages"
+> 2. "Its good and all but what I want even more than the current porfolio is to add the examples pipelines for DevOps, DevSecOps, MLOps, for various company size with a proper preview and readme section with explanation of everything. we will do it for CI/CD/Pipelines and later we will do it for IaC, e.g. Terraform."
 
-Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-page application** and hosted on **GitHub Pages**. Its delivery pipeline uses the same security discipline it describes: the secrets, SAST and SCA stages are the reusable workflows from the [DevSecOps pipeline case study](case-studies/devsecops-pipeline/docs/DEVSECOPS-PIPELINE.md), used unchanged.
+Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-page application** and hosted on **GitHub Pages**. Its delivery pipeline uses the same security discipline it describes: the secrets, SAST and SCA stages are the reusable workflows from the [DevSecOps — Enterprise example](catalog/pipelines/devsecops/enterprise/README.md), used unchanged.
+
+The site's centrepiece is a **[pipeline catalogue](#6-pipeline-catalogue)**: nine complete CI/CD examples (DevOps, DevSecOps, MLOps × Startup, Scale-up, Enterprise). Each has real, linted workflow files, an interactive job graph, highlighted source and a long-form README that explains every job, control and trade-off.
 
 |                              |                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -24,11 +29,12 @@ Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-pa
 3. [Repository layout](#3-repository-layout)
 4. [Local development](#4-local-development)
 5. [Content model & editing](#5-content-model--editing)
-6. [CI/CD and security pipeline](#6-cicd-and-security-pipeline)
-7. [Security controls of the site itself](#7-security-controls-of-the-site-itself)
-8. [One-time GitHub setup](#8-one-time-github-setup)
-9. [Validation performed & known limitations](#9-validation-performed--known-limitations)
-10. [Roadmap](#10-roadmap)
+6. [Pipeline catalogue](#6-pipeline-catalogue)
+7. [CI/CD and security pipeline](#7-cicd-and-security-pipeline)
+8. [Security controls of the site itself](#8-security-controls-of-the-site-itself)
+9. [One-time GitHub setup](#9-one-time-github-setup)
+10. [Validation performed & known limitations](#10-validation-performed--known-limitations)
+11. [Roadmap](#11-roadmap)
 
 ---
 
@@ -38,7 +44,8 @@ Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-pa
 flowchart LR
   subgraph Build["npm run build (Node, build time)"]
     C["app/content/*.server.ts<br/>typed EN/FR content"] --> L["route loaders"]
-    L --> P["prerender: 24 routes<br/>HTML + .data per route"]
+    K["catalog/pipelines/**<br/>catalog.yaml · README · workflows"] --> L
+    L --> P["prerender: 50 routes<br/>HTML + .data per route"]
     P --> F["buildEnd<br/>1. SPA fallback → 404.html<br/>2. flatten basename dir<br/>3. hashed CSP per page"]
   end
   F --> V["verify-build<br/>coverage · CSP · leaks · base path"]
@@ -82,8 +89,9 @@ app/
   root.tsx                    # document shell (locale-neutral), chrome, error boundary
   routes.ts                   # route tree: same modules mounted per locale
   routes.manifest.ts          # single source of truth: pages, slugs, locale paths, prerender list
-  routes/                     # home, projects, project/:slug, experience, skills, contact, not-found
-  components/                 # SiteHeader, SiteFooter, ProjectCard, Blocks, PipelineDiagram, Tags
+  routes/                     # home, projects, project/:slug, pipelines (catalogue), experience, skills, contact, not-found
+  components/                 # SiteHeader, SiteFooter, ProjectCard, Blocks, PipelineDiagram, PipelineGraph, PipelineCard, Tags
+  catalog/                    # build-time catalogue loader: schema (zod), job graph, README rendering, pin check
   content/
     types.ts                  # SiteContent interface (the contract)
     en.server.ts, fr.server.ts# content (build-time only)
@@ -95,14 +103,19 @@ app/
 scripts/
   csp.ts                      # inline-script hashing + CSP injection
   pages-layout.ts             # 404.html fallback + basename flattening for Pages
-  verify-build.ts             # post-build gate (see §7)
+  verify-build.ts             # post-build gate (see §8)
   preview.ts                  # local server that behaves like GitHub Pages
-tests/                        # Vitest: routes, content parity, CSP, formatting
-case-studies/devsecops-pipeline/   # reference implementation, verbatim (not executed here)
+tests/                        # Vitest: routes, content parity, CSP, formatting, catalogue
+catalog/
+  tiers.yaml                  # Startup / Scale-up / Enterprise definitions
+  pipelines/<discipline>/     # devops, devsecops, mlops: discipline.yaml (controls)
+    <tier>/                   # startup, scaleup, enterprise: catalog.yaml, README.md, real files
+scripts/lint-catalog.sh       # actionlint · ShellCheck · zizmor per example, in an isolated git repo
+scripts/install-lint-tools.sh # pinned, checksum-verified linters for CI
 .github/
   workflows/ci.yml            # quality + security stages → security-gate → Pages deploy
   workflows/security-nightly.yml
-  workflows/_secrets.yml, _sast.yml, _sca.yml   # reusable, identical to the case study
+  workflows/_secrets.yml, _sast.yml, _sca.yml   # reusable, identical to the DevSecOps Enterprise example (tested)
   dependabot.yml, codeql/codeql-config.yml, dependency-review-config.yml, CODEOWNERS
 site.config.ts                # BASE_PATH / SITE_ORIGIN (env-overridable)
 react-router.config.ts        # ssr:false, prerender, basename, buildEnd hooks
@@ -156,7 +169,37 @@ Content sources: the CV (professional experience, skills, projects, stated verba
 
 ---
 
-## 6. CI/CD and security pipeline
+## 6. Pipeline catalogue
+
+`/pipelines` (and `/fr/pipelines`) publishes **9 example pipelines**. Each is a directory of real files that could be copied into a repository and run:
+
+|               | Startup (1–15 engineers)                                                                         | Scale-up (15–150)                                                                                                    | Enterprise (150+)                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **DevOps**    | [One workflow from pull request to production](catalog/pipelines/devops/startup/README.md)       | [Build once, promote through staging to an approved production](catalog/pipelines/devops/scaleup/README.md)          | [Monorepo delivery with a merge queue, GitOps and change control](catalog/pipelines/devops/enterprise/README.md) |
+| **DevSecOps** | [Free security gates that work on any repository](catalog/pipelines/devsecops/startup/README.md) | [Two SAST engines, scanned-equals-shipped images and DAST on staging](catalog/pipelines/devsecops/scaleup/README.md) | [Corporate DevSecOps pipeline with admission control](catalog/pipelines/devsecops/enterprise/README.md)          |
+| **MLOps**     | [Train, gate and serve a model from one workflow](catalog/pipelines/mlops/startup/README.md)     | [Versioned data, a model registry and champion / challenger releases](catalog/pipelines/mlops/scaleup/README.md)     | [Signed, fair and reviewed models, released as GitOps canaries](catalog/pipelines/mlops/enterprise/README.md)    |
+
+**How a page is built** (at build time only; nothing is fetched at runtime):
+
+| Source                                                                                   | Becomes                                                                                                          |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `catalog.yaml` (zod-validated: id, titles EN/FR, summary, entry points, stack, controls) | Card, header, control checklist compared with the discipline's full list                                         |
+| `jobs` / `needs` of the entry-point workflows                                            | An SVG job graph (levels, reusable-workflow calls, environments), cycles and unknown `needs` fail the build      |
+| Every file in the directory                                                              | Syntax-highlighted source (starry-night), with links to GitHub                                                   |
+| `README.md`                                                                              | Rendered Markdown (raw HTML disabled, relative links rewritten to GitHub, heading anchors and table of contents) |
+| Any `uses:` not pinned to a full commit SHA                                              | **Build failure**                                                                                                |
+
+**How the examples are checked** (in CI, `catalog` and `catalog-ml` jobs, §7):
+
+- `scripts/lint-catalog.sh` copies each example into its own temporary git repository and runs `actionlint`, `ShellCheck` and `zizmor`. The copy matters: actionlint resolves local reusable workflows from the repository root, and silently skips them on nested paths.
+- The three MLOps examples run `ruff` and their **pytest** suites (11, 15 and 30 tests). The Scale-up and Enterprise suites start a real MLflow tracking server.
+- Each README ends with **Validation and known limitations**. It states what was executed locally (scripts, Helm/kustomize renders, `kubeconform`, Docker builds, trained models), what could not be (cloud deployments, keyless signing), and the defects found while building.
+
+The examples are English-only; the French site says so on each page. **IaC (Terraform) examples are next** (see Roadmap).
+
+---
+
+## 7. CI/CD and security pipeline
 
 ```mermaid
 flowchart LR
@@ -167,24 +210,27 @@ flowchart LR
   G{{"security-gate"}}
   B["pages-build<br/>(main only)"]
   D["deploy<br/>github-pages env"]
-  Q & S & T & C --> G --> D
+  K["catalog · catalog-ml<br/>lint 9 examples · ML tests"]
+  Q & K & S & T & C --> G --> D
   B --> D
 ```
 
-| Job                | Runs on               | Gate                                                                        | Permissions                                |
-| ------------------ | --------------------- | --------------------------------------------------------------------------- | ------------------------------------------ |
-| `quality`          | PR, push, merge queue | Any step failure                                                            | `contents: read`                           |
-| `secrets`          | all                   | Any Gitleaks finding in range; TruffleHog **verified** secret               | `contents: read`, `security-events: write` |
-| `sast`             | all                   | Semgrep `ERROR`; CodeQL via ruleset (§8)                                    | + `actions: read`                          |
-| `sca`              | all                   | Dependency Review: new vuln ≥ high or denied licence (PRs); OSV report-only | + `pull-requests: write`                   |
-| `security-gate`    | all                   | Every stage must be `success`                                               | none                                       |
-| `pages-build`      | push to `main`        | Build + verify with real Pages coordinates                                  | `contents: read`, `pages: read`            |
-| `deploy`           | push to `main`        | Needs `security-gate` **and** `pages-build`                                 | `pages: write`, `id-token: write`          |
-| `security-nightly` | daily 07:17 UTC       | Full-history secrets; full SCA inventory                                    | as above                                   |
+| Job                | Runs on               | Gate                                                                                              | Permissions                                |
+| ------------------ | --------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `quality`          | PR, push, merge queue | Any step failure                                                                                  | `contents: read`                           |
+| `catalog`          | all                   | actionlint, ShellCheck or zizmor finding in any example, or zizmor on this repository's workflows | `contents: read`                           |
+| `catalog-ml`       | all (matrix × 3)      | ruff or pytest failure in an MLOps example                                                        | `contents: read`                           |
+| `secrets`          | all                   | Any Gitleaks finding in range; TruffleHog **verified** secret                                     | `contents: read`, `security-events: write` |
+| `sast`             | all                   | Semgrep `ERROR`; CodeQL via ruleset (§9)                                                          | + `actions: read`                          |
+| `sca`              | all                   | Dependency Review: new vuln ≥ high or denied licence (PRs); OSV report-only                       | + `pull-requests: write`                   |
+| `security-gate`    | all                   | Every stage must be `success`                                                                     | none                                       |
+| `pages-build`      | push to `main`        | Build + verify with real Pages coordinates                                                        | `contents: read`, `pages: read`            |
+| `deploy`           | push to `main`        | Needs `security-gate` **and** `pages-build`                                                       | `pages: write`, `id-token: write`          |
+| `security-nightly` | daily 07:17 UTC       | Full-history secrets; full SCA inventory                                                          | as above                                   |
 
 Hardening that applies to every job: `permissions: {}` at workflow root, `persist-credentials: false`, all actions pinned to full commit SHAs (Dependabot-managed, 7-day cooldown), scanner binaries SHA-256 verified, and `npm ci --ignore-scripts` (no dependency lifecycle scripts run in CI).
 
-**Why the container, publish and DAST stages are absent:** this is a static site with no image and no runtime. Those stages remain in the case study, where they apply.
+**Why the container, publish and DAST stages are absent:** this is a static site with no image and no runtime. Those stages remain in the [DevSecOps — Enterprise example](catalog/pipelines/devsecops/enterprise/README.md), where they apply.
 
 ### Pinned actions (resolved from upstream tags on 2026-12-16)
 
@@ -200,7 +246,7 @@ Hardening that applies to every job: `permissions: {}` at workflow root, `persis
 
 ---
 
-## 7. Security controls of the site itself
+## 8. Security controls of the site itself
 
 | Control                    | Implementation                                                                                                                                                                                                              | Enforced by                                                |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -216,7 +262,7 @@ Hardening that applies to every job: `permissions: {}` at workflow root, `persis
 
 ---
 
-## 8. One-time GitHub setup
+## 9. One-time GitHub setup
 
 These are repository settings and cannot be set from code:
 
@@ -232,19 +278,21 @@ These are repository settings and cannot be set from code:
 
 ---
 
-## 9. Validation performed & known limitations
+## 10. Validation performed & known limitations
 
 ### Validated locally in this build
 
-| Check                                                      | Result                                                                                                                                                                                                                                 |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run verify` from a clean `npm ci --ignore-scripts`    | format, typecheck, lint (`strictTypeChecked`), 20 unit tests, build: all pass                                                                                                                                                          |
-| `verify-build`                                             | 24 prerendered routes + 404.html; 25 HTML files with matching hashed CSP; no maps or metadata; all URLs under `/portfolio/`                                                                                                            |
-| Chromium (Playwright) against the Pages-emulating server   | Every route hydrates with **zero console errors and zero CSP violations**; client navigation and EN↔FR switch with **0 full reloads**; `<html lang>` follows the locale; canonical URLs correct; unknown URLs render the localized 404 |
-| HTTP statuses                                              | Deep links 200, unknown paths 404, `/portfolio` → 301                                                                                                                                                                                  |
-| `actionlint` 1.7.12 + `shellcheck` 0.11.0 on all workflows | clean                                                                                                                                                                                                                                  |
-| Gitleaks 8.30.1 (checksum-verified) on the working tree    | no leaks                                                                                                                                                                                                                               |
-| `npm audit`                                                | 0 vulnerabilities                                                                                                                                                                                                                      |
+| Check                                                      | Result                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run verify` from a clean `npm ci --ignore-scripts`    | format, typecheck, lint (`strictTypeChecked`), 31 unit tests (5 files, incl. catalogue schema/pinning/graph), build: all pass                                                                                                                                      |
+| `verify-build`                                             | 50 prerendered routes + 404.html; 51 HTML files with matching hashed CSP; no maps or metadata; all URLs under `/portfolio/`                                                                                                                                        |
+| Chromium (Playwright) against the Pages-emulating server   | All 50 routes (incl. 26 catalogue pages) hydrate with **zero console errors and zero CSP violations**; client navigation and EN↔FR switch with **0 full reloads**; `<html lang>` follows the locale; canonical URLs correct; unknown URLs render the localized 404 |
+| HTTP statuses                                              | Deep links 200, unknown paths 404, `/portfolio` → 301                                                                                                                                                                                                              |
+| `actionlint` 1.7.12 + `shellcheck` 0.11.0 on all workflows | clean                                                                                                                                                                                                                                                              |
+| `scripts/lint-catalog.sh` on all 9 catalogue examples      | actionlint 1.7.12, ShellCheck 0.11.0, zizmor 1.33.1 (offline), every action pinned to a full SHA: clean                                                                                                                                                            |
+| MLOps example test suites (ruff + pytest)                  | startup 11, scale-up 15, enterprise 30 tests pass; scale-up and enterprise registry tests run against a real MLflow server                                                                                                                                         |
+| Gitleaks 8.30.1 (checksum-verified) on the working tree    | no leaks                                                                                                                                                                                                                                                           |
+| `npm audit`                                                | 0 vulnerabilities                                                                                                                                                                                                                                                  |
 
 Defects found and fixed during that validation: SPA fallback and basename layout incompatible with Pages; canonical URLs ending in `.data`; a React hydration error on French unknown URLs; lint running before route typegen on clean installs.
 
@@ -252,25 +300,26 @@ Defects found and fixed during that validation: SPA fallback and basename layout
 
 | Item                                                                        | Why                                                                    |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| The workflows end to end on GitHub-hosted runners, and the Pages deployment | No runner in this environment; requires the §8 settings                |
+| The workflows end to end on GitHub-hosted runners, and the Pages deployment | No runner in this environment; requires the §9 settings                |
 | OSV-Scanner                                                                 | `api.osv.dev` is not reachable from this build environment; runs in CI |
 
 ### Known limitations
 
-1. **`<meta>` CSP limits** (see §7).
+1. **`<meta>` CSP limits** (see §8).
 2. **The prerender path list is explicit** (`routes.manifest.ts`). That is deliberate: a new page is a manifest change, and `verify-build` fails if a listed page is missing.
 3. **Unknown project slugs** reached by client-side navigation request a `.data` file that does not exist (one expected 404 in the network log) before the 404 view renders.
 4. **No end-to-end tests in CI yet.** The browser checks above were run manually (see roadmap).
 
 ---
 
-## 10. Roadmap
+## 11. Roadmap
 
 | Priority | Item                                                                                                |
 | -------- | --------------------------------------------------------------------------------------------------- |
 | P1       | Playwright smoke suite in CI against `npm run preview` (hydration, CSP violations, navigation, 404) |
 | P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                              |
-| P2       | Move `case-studies/devsecops-pipeline` to its own repository and run it end to end on a sandbox     |
+| P1       | **IaC catalogue**: Terraform examples per tier (plan on PR, policy as code, drift detection)        |
+| P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts               |
 | P2       | `sitemap.xml` generated from `prerenderPaths`; Open Graph image                                     |
 | P2       | Mobile header refinement (navigation wraps at 390 px)                                               |
 | P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`                      |

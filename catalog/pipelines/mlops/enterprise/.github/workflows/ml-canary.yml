@@ -1,0 +1,168 @@
+# =============================================================================
+# MLOps — Enterprise tier: decide a production canary
+#
+#   analyse   in-cluster runner: confirm the canary is the expected model
+#             version, find the canary and stable revisions, compare them in
+#             Prometheus (5xx rate, p95 latency, enough traffic)
+#   apply     GitOps: canaryTrafficPercent 100 (promote) or 0 (roll back);
+#             on promote, the registry moves @champion to this version
+#
+# mode: auto      analyse, then promote or roll back as the analysis says
+#                 ("not enough evidence yet" changes nothing; run again later)
+#       rollback  incident lever: send all traffic back now, no analysis
+# =============================================================================
+name: ml-canary
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_version:
+        description: Registered model version currently in canary
+        type: string
+        required: true
+      mode:
+        description: auto = analyse then act; rollback = immediate rollback
+        type: choice
+        options: [auto, rollback]
+        default: auto
+
+permissions: {}
+
+concurrency:
+  group: ml-canary
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  MLFLOW_DISABLE_TELEMETRY: "true"
+  MLFLOW_TRACKING_URI: ${{ vars.MLFLOW_TRACKING_URI }}
+  NAMESPACE: churn-production
+
+jobs:
+  analyse:
+    name: Canary analysis
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: ml-deploy
+      labels: [self-hosted, linux, x64]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      decision: ${{ steps.decide.outputs.decision }}
+    steps:
+      - name: Validate input
+        env:
+          MODEL_VERSION: ${{ inputs.model_version }}
+        run: '[[ "$MODEL_VERSION" =~ ^[0-9]+$ ]] || { echo "::error::model_version must be a number"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find canary and stable revisions
+        id: revisions
+        env:
+          MODEL_VERSION: ${{ inputs.model_version }}
+        run: |
+          set -euo pipefail
+          isvc="$(kubectl get inferenceservice churn -n "$NAMESPACE" -o json)"
+          live="$(jq -r '.metadata.annotations["ml.model/version"] // ""' <<<"$isvc")"
+          [[ "$live" == "$MODEL_VERSION" ]] || { echo "::error::production runs model ${live}, not ${MODEL_VERSION}"; exit 1; }
+          traffic="$(jq -c '.status.components.predictor.traffic // []' <<<"$isvc")"
+          canary="$(jq -r '[.[] | select(.latestRevision == true and .percent > 0)][0].revisionName // ""' <<<"$traffic")"
+          stable="$(jq -r '[.[] | select(.latestRevision != true and .percent > 0)][0].revisionName // ""' <<<"$traffic")"
+          [[ -n "$canary" && -n "$stable" ]] || { echo "::error::no canary in progress (traffic: ${traffic})"; exit 1; }
+          echo "canary=${canary}" >> "$GITHUB_OUTPUT"
+          echo "stable=${stable}" >> "$GITHUB_OUTPUT"
+
+      - name: Compare canary with stable (Prometheus)
+        id: decide
+        if: inputs.mode == 'auto'
+        env:
+          PROMETHEUS_URL: ${{ vars.PROMETHEUS_URL }}
+          CANARY: ${{ steps.revisions.outputs.canary }}
+          STABLE: ${{ steps.revisions.outputs.stable }}
+        run: |
+          set +e
+          python3 scripts/canary_analysis.py --prometheus "$PROMETHEUS_URL" --namespace "$NAMESPACE" \
+            --canary "$CANARY" --stable "$STABLE"
+          code=$?
+          set -e
+          case "$code" in
+            0) echo "decision=promote" >> "$GITHUB_OUTPUT" ;;
+            1) echo "decision=rollback" >> "$GITHUB_OUTPUT" ;;
+            2) echo "decision=wait" >> "$GITHUB_OUTPUT"
+               echo "::notice::Not enough evidence yet. Nothing changed; run ml-canary again later." ;;
+            *) exit "$code" ;;
+          esac
+
+  apply:
+    name: Apply decision (GitOps + registry)
+    needs: analyse
+    if: >-
+      inputs.mode == 'rollback' ||
+      needs.analyse.outputs.decision == 'promote' ||
+      needs.analyse.outputs.decision == 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # WIF (trainer SA) to move registry aliases
+    env:
+      DECISION: ${{ inputs.mode == 'rollback' && 'rollback' || needs.analyse.outputs.decision }}
+      VERSION: ${{ inputs.model_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.GITOPS_REPOSITORY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ vars.GITOPS_REPOSITORY }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: gitops
+          persist-credentials: false
+      - run: ./scripts/install-kustomize.sh
+
+      - name: Set canary traffic
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          percent=$([[ "$DECISION" == "promote" ]] && echo 100 || echo 0)
+          ./scripts/gitops-commit.sh gitops "production: churn model v${VERSION} ${DECISION}" traffic production "$percent"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked --no-dev --group pipeline
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_ML_TRAINER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ vars.MLFLOW_TRACKING_URI }}
+          id_token_include_email: true
+      - name: Update the registry
+        env:
+          MLFLOW_TRACKING_TOKEN: ${{ steps.auth.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          if [[ "$DECISION" == "promote" ]]; then
+            uv run --no-sync python scripts/registry.py promote --version "$VERSION"
+          fi
+          uv run --no-sync python scripts/registry.py tag --version "$VERSION" --key canary_result --value "$DECISION"
+          echo "### churn model v${VERSION}: ${DECISION}" >> "$GITHUB_STEP_SUMMARY"

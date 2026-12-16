@@ -2,7 +2,7 @@ import { IDENTITY } from "./identity";
 import type { SiteContent } from "./types";
 
 const REPO_URL = IDENTITY.repo;
-const PIPELINE_SRC = `${REPO_URL}/tree/main/case-studies/devsecops-pipeline`;
+const PIPELINE_SRC = `${REPO_URL}/tree/main/catalog/pipelines/devsecops/enterprise`;
 
 export const en: SiteContent = {
   locale: "en",
@@ -533,6 +533,7 @@ export const en: SiteContent = {
         status:
           "Statically validated (actionlint, shellcheck, scanner dry runs). End-to-end run on hosted runners and a cluster is pending.",
         links: [{ label: "Source & architecture doc", href: PIPELINE_SRC }],
+        pipeline: { discipline: "devsecops", tier: "enterprise" },
         body: [
           {
             type: "paragraph",

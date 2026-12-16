@@ -1,0 +1,10 @@
+{
+  "description": "Fairness release criteria over the sensitive attribute (never a model input). Equal opportunity: customers who will churn must be found at similar rates in every age band, because the outreach the model triggers is a benefit (retention offers). The recall gap is judged on a bootstrap confidence interval, not a point estimate.",
+  "sensitive_feature": "age_band",
+  "max_recall_difference": 0.10,
+  "confidence": 0.90,
+  "bootstrap_resamples": 1000,
+  "min_group_positives": 100,
+  "min_group_recall": 0.45,
+  "max_selection_rate_ratio_gap": 0.25
+}

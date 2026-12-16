@@ -1,0 +1,5 @@
+{
+  "description": "Drift policy for the nightly check. Each feature is compared with the champion's training data using Evidently's defaults, which depend on sample size: above 1,000 rows, normalised Wasserstein (numeric) and Jensen-Shannon (categorical) distances, drift at ≥ 0.1; up to 1,000 rows, K-S and chi-square tests, drift at p < 0.05. The dataset drifts when at least drifted_share_trigger of the model's features drift; that triggers retraining.",
+  "min_current_rows": 500,
+  "drifted_share_trigger": 0.5
+}

@@ -1,0 +1,65 @@
+[project]
+name = "churn"
+version = "1.0.0"
+description = "Customer churn classifier: training, evaluation and HTTP serving."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "fastapi>=0.120",
+  "pandas>=2.3,<3",
+  "pyyaml>=6.0",
+  "scikit-learn>=1.8",
+  "skops>=0.13",
+  "uvicorn>=0.38",
+]
+
+[dependency-groups]
+# Training-pipeline tooling: CI installs it with `uv sync --group pipeline`.
+# Not in the serving image (that is built with --no-dev and no groups).
+pipeline = [
+  "dvc[gs]>=3.67,<4",
+  "fairlearn>=0.13,<1",
+  "mlflow-skinny>=3.18,<4",
+  "model-signing>=1.1,<2",
+  # model-signing 1.1.1 imports OpenSSL (model_signing/_signing/sign_certificate.py,
+  # loaded by its CLI) without declaring pyOpenSSL: without this line the CLI
+  # fails with "No module named 'OpenSSL'" in a clean environment.
+  "pyopenssl>=25",
+]
+# Nightly drift job only.
+monitoring = [
+  "dvc[gs]>=3.67,<4",
+  "evidently>=0.7.23,<0.8",
+  "mlflow-skinny>=3.18,<4",
+]
+dev = [
+  "httpx>=0.28",
+  # Full MLflow only to start a real tracking server in tests/test_registry.py,
+  # so the registry code is tested over HTTP exactly as CI calls it.
+  "mlflow>=3.18,<4",
+  "pytest>=8.4",
+  "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/churn"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"] # assert is how pytest works
+
+[tool.ruff.lint.isort]
+known-first-party = ["churn", "scripts"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

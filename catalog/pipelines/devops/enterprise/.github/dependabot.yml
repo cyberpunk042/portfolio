@@ -1,0 +1,25 @@
+# Monorepo: one npm and one docker entry cover every service through globs.
+# Grouped weekly with a 7-day cooldown; actions grouped separately.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/services/*", "/libs/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+    commit-message: { prefix: "deps" }
+
+  - package-ecosystem: docker
+    directories: ["/services/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: "build(deps)" }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: "ci(deps)" }

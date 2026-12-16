@@ -1,0 +1,25 @@
+id: devops
+title: { en: DevOps, fr: DevOps }
+summary:
+  en: Build, test and deliver an application continuously, from a single workflow to a GitOps platform with merge queues and change management.
+  fr: Construire, tester et livrer une application en continu, d'un workflow unique jusqu'à une plateforme GitOps avec files de fusion et gestion du changement.
+controls:
+  - { id: pr-checks, label: { en: "Lint, type-check and tests on every PR", fr: "Lint, vérification de types et tests à chaque PR" } }
+  - { id: dependency-cache, label: { en: "Dependency and layer caching", fr: "Cache des dépendances et des couches" } }
+  - { id: container-image, label: { en: "Container image built in CI", fr: "Image de conteneur construite en CI" } }
+  - { id: oidc-cloud-auth, label: { en: "Keyless cloud auth (OIDC)", fr: "Authentification infonuagique sans clé (OIDC)" } }
+  - { id: continuous-deployment, label: { en: "Automatic deployment from main", fr: "Déploiement automatique depuis main" } }
+  - { id: smoke-test, label: { en: "Post-deploy smoke test", fr: "Test de fumée après déploiement" } }
+  - { id: auto-rollback, label: { en: "A failed release never keeps traffic", fr: "Une version en échec ne garde jamais le trafic" } }
+  - { id: integration-tests, label: { en: "Integration tests with real services", fr: "Tests d'intégration avec de vrais services" } }
+  - { id: build-once-promote, label: { en: "Build once, promote the same digest", fr: "Construire une fois, promouvoir la même empreinte" } }
+  - { id: environments, label: { en: "Staging and production environments", fr: "Environnements de préproduction et de production" } }
+  - { id: deploy-approvals, label: { en: "Required approval for production", fr: "Approbation requise pour la production" } }
+  - { id: reusable-workflows, label: { en: "Reusable workflows", fr: "Workflows réutilisables" } }
+  - { id: manifest-validation, label: { en: "Kubernetes manifest validation", fr: "Validation des manifestes Kubernetes" } }
+  - { id: build-provenance, label: { en: "Build provenance attestation", fr: "Attestation de provenance du build" } }
+  - { id: merge-queue, label: { en: "Merge queue", fr: "File de fusion" } }
+  - { id: affected-builds, label: { en: "Monorepo affected-only builds", fr: "Builds limités aux projets touchés (monorepo)" } }
+  - { id: gitops, label: { en: "GitOps delivery (pull-based)", fr: "Livraison GitOps (en mode pull)" } }
+  - { id: change-management, label: { en: "Change record and freeze windows", fr: "Fiche de changement et périodes de gel" } }
+  - { id: dora-metrics, label: { en: "Deployment events for DORA metrics", fr: "Événements de déploiement pour les métriques DORA" } }

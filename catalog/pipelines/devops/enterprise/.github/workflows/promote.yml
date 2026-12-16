@@ -1,0 +1,165 @@
+# =============================================================================
+# DevOps — Enterprise tier: promote one service from staging to production
+#
+#   validate   change ticket format, service exists, freeze calendar
+#   promote    environment "production": required approvers sign off first;
+#              then freeze re-checked, the staging digest is pinned in the
+#              production overlay of the GitOps repository, and Argo CD syncs
+#
+# The commit in the GitOps repository is the change record: ticket, approver
+# context (run URL), previous and new digest. Reverting it is the rollback.
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to promote (directory under services/)
+        type: string
+        required: true
+      change-ticket:
+        description: Approved change record, e.g. CHG0123456
+        type: string
+        required: true
+      emergency:
+        description: Emergency change; bypasses the freeze calendar (still needs approval)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One production change at a time, never cancelled half-way.
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      SERVICE: ${{ inputs.service }}
+      TICKET: ${{ inputs.change-ticket }}
+      EMERGENCY: ${{ inputs.emergency }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check inputs
+        run: |
+          set -euo pipefail
+          [[ "$TICKET" =~ ^CHG[0-9]{7}$ ]] || { echo "::error::change-ticket must look like CHG0123456"; exit 1; }
+          [[ "$SERVICE" =~ ^[a-z0-9][a-z0-9-]*$ && -f "services/${SERVICE}/package.json" ]] \
+            || { echo "::error::unknown service '${SERVICE}'"; exit 1; }
+      # Early feedback; the authoritative check runs again after approval.
+      - name: Change freeze (pre-approval)
+        if: inputs.emergency != true
+        run: ./scripts/check-change-window.sh
+      - name: Record request
+        run: |
+          {
+            echo "### Promotion request"
+            echo "| | |"; echo "|---|---|"
+            echo "| Service | \`${SERVICE}\` |"
+            echo "| Change ticket | ${TICKET} |"
+            echo "| Emergency | ${EMERGENCY} |"
+            echo "| Requested by | ${GITHUB_ACTOR} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Promote to production
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Required reviewers (e.g. a change-approver team) on this environment,
+    # "Prevent self-review" on, deployment branch policy: main only.
+    environment: production
+    permissions:
+      contents: read
+    env:
+      SERVICE: ${{ inputs.service }}
+      TICKET: ${{ inputs.change-ticket }}
+      EMERGENCY: ${{ inputs.emergency }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Approval can arrive hours later, possibly inside a freeze.
+      - name: Change freeze (post-approval)
+        if: inputs.emergency != true
+        run: ./scripts/check-change-window.sh
+
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.GITOPS_REPOSITORY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/${{ vars.GITOPS_REPOSITORY }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: gitops
+          persist-credentials: false
+
+      - run: ./scripts/install-kustomize.sh
+
+      - name: Pin staging digest in production
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          staging="gitops/apps/${SERVICE}/overlays/staging/kustomization.yaml"
+          image="$(kustomize build "gitops/apps/${SERVICE}/overlays/staging" \
+            | grep -Eo 'image: [^ ]+@sha256:[0-9a-f]{64}' | head -n1 | cut -d' ' -f2)"
+          [[ -n "$image" ]] || { echo "::error::no digest-pinned image in ${staging}"; exit 1; }
+          repository="${image%@*}"
+          digest="${image#*@}"
+
+          previous="$(./scripts/set-image.sh gitops "$SERVICE" production "$repository" "$digest")"
+          if [[ "$previous" == "$digest" ]]; then
+            echo "Production already runs ${digest}."; exit 0
+          fi
+
+          # Git asks gh for credentials (GH_TOKEN, the App token): nothing is
+          # written to .git/config, so no later step or artifact can leak it.
+          gh auth setup-git
+          user_id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          git -C gitops config user.name "${APP_SLUG}[bot]"
+          git -C gitops config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git -C gitops add "apps/${SERVICE}/overlays/production"
+          git -C gitops commit --quiet --file - <<MSG
+          production: promote ${SERVICE} (${TICKET})
+
+          ${previous:-none} → ${digest}
+
+          Change-Ticket: ${TICKET}
+          Emergency: ${EMERGENCY}
+          Requested-By: ${GITHUB_ACTOR}
+          Approval-Run: ${RUN_URL}
+          MSG
+          for attempt in 1 2 3; do
+            if git -C gitops push origin HEAD:main; then break; fi
+            [[ $attempt == 3 ]] && exit 1
+            git -C gitops pull --rebase origin main
+          done
+
+          {
+            echo "### Promoted \`${SERVICE}\` to production"
+            echo "| | |"; echo "|---|---|"
+            echo "| Change ticket | ${TICKET} |"
+            echo "| Previous | \`${previous:-none}\` |"
+            echo "| New | \`${digest}\` |"
+            echo "| Roll back | revert this commit in the GitOps repository; Argo CD syncs the previous digest |"
+          } >> "$GITHUB_STEP_SUMMARY"

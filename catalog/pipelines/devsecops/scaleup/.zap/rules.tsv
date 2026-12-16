@@ -1,0 +1,16 @@
+# ZAP baseline rule thresholds: <rule id><TAB><IGNORE|WARN|FAIL><TAB>(name)
+# Unlisted rules default to WARN: reported, never failing (cmd_options -I).
+# FAIL only where the fix is cheap and the signal is reliable.
+10010	FAIL	(Cookie set without HttpOnly flag)
+10011	FAIL	(Cookie set without secure flag)
+10054	FAIL	(Cookie set without SameSite attribute)
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options header missing)
+10035	FAIL	(Strict-Transport-Security Header Not Set)
+10038	FAIL	(Content Security Policy (CSP) Header Not Set)
+90022	FAIL	(Application Error scanner)
+10036	WARN	(Server Leaks Version Information via Server header)
+10037	WARN	(Server Leaks Information via X-Powered-By)
+10027	IGNORE	(Information disclosure - suspicious comments: noisy on minified JS)
+10096	IGNORE	(Timestamp Disclosure: noisy, low value)
+10049	IGNORE	(Cacheability and Retrievability Content: informational)

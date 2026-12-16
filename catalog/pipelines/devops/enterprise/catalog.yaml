@@ -1,0 +1,32 @@
+id: devops-enterprise
+discipline: devops
+tier: enterprise
+title:
+  en: Monorepo delivery with a merge queue, GitOps and change control
+  fr: Livraison monorepo avec file de fusion, GitOps et contrôle des changements
+summary:
+  en: Only the services a change touches are built. A merge queue tests the exact commit that lands. Releases pin digests in a GitOps repository that Argo CD applies, so CI never holds cluster credentials. Production promotion requires a change ticket, an approver and an open change window, and leaves an auditable commit.
+  fr: Seuls les services touchés par un changement sont construits. Une file de fusion teste le commit exact qui sera fusionné. Les versions épinglent des empreintes dans un dépôt GitOps qu'Argo CD applique, si bien que la CI ne détient jamais d'accès aux grappes. La promotion en production exige une fiche de changement, un approbateur et une fenêtre de changement ouverte, et laisse un commit auditable.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+  - .github/workflows/promote.yml
+stack: [GitHub Actions, Merge queue, Node.js, Amazon ECR, Artifact attestations, GitHub App, Kustomize, Argo CD ApplicationSet, Dependabot]
+controls:
+  - pr-checks
+  - dependency-cache
+  - container-image
+  - oidc-cloud-auth
+  - continuous-deployment
+  - build-once-promote
+  - environments
+  - deploy-approvals
+  - reusable-workflows
+  - build-provenance
+  - merge-queue
+  - affected-builds
+  - gitops
+  - change-management
+  - dora-metrics

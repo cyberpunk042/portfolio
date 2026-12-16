@@ -1,0 +1,33 @@
+id: devsecops-enterprise
+discipline: devsecops
+tier: enterprise
+title:
+  en: Corporate DevSecOps pipeline with admission control
+  fr: Pipeline DevSecOps d'entreprise avec contrôle d'admission
+summary:
+  en: Two engines per scan category, the scanned image is the shipped image, keyless signatures and attestations, DAST in an ephemeral Kubernetes namespace, and Kyverno verification at admission. One required check.
+  fr: Deux moteurs par catégorie d'analyse, l'image analysée est l'image livrée, signatures et attestations sans clé, DAST dans un espace de noms Kubernetes éphémère et vérification Kyverno à l'admission. Une seule vérification requise.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/devsecops.yml
+  - .github/workflows/security-nightly.yml
+stack: [CodeQL, Semgrep, Gitleaks, TruffleHog, Dependency Review, OSV-Scanner, Syft, Trivy, Grype, cosign, ZAP, Kyverno, EKS]
+controls:
+  - least-privilege
+  - sha-pinning
+  - secrets-scanning
+  - verified-secrets
+  - sast
+  - sast-second-engine
+  - sca-pr
+  - sca-inventory
+  - container-scanning
+  - sbom
+  - image-signing
+  - dast
+  - single-gate
+  - scan-what-you-ship
+  - admission-policy
+  - nightly-rescan
+  - expiring-exceptions

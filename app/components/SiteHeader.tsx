@@ -4,6 +4,7 @@ import { useLocale } from "../i18n/use-locale";
 import { pagePath, switchLocalePath, type PageKey } from "../routes.manifest";
 
 const NAV: Exclude<PageKey, "home">[] = [
+  "pipelines",
   "projects",
   "experience",
   "skills",

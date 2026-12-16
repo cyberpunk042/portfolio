@@ -1,0 +1,37 @@
+id: mlops-enterprise
+discipline: mlops
+tier: enterprise
+title:
+  en: Signed, fair and reviewed models, released as GitOps canaries
+  fr: Modèles signés, équitables et revus, déployés en canari GitOps
+summary:
+  en: Training on dedicated self-hosted GPU runner groups, a metric gate and an equal-opportunity fairness gate judged on confidence intervals, a release bundle signed with OpenSSF model signing and attested with SLSA provenance, verified again before the image is built. A model risk review records its approver on the registry version; production receives the model as a KServe canary that Prometheus analysis promotes or rolls back, and nightly drift checks start retraining.
+  fr: Entraînement sur des groupes d'exécuteurs GPU auto-hébergés dédiés, une barrière de métriques et une barrière d'équité (égalité des chances) jugée sur intervalles de confiance, un lot de publication signé avec OpenSSF model signing et attesté par une provenance SLSA, vérifié à nouveau avant la construction de l'image. Une revue des risques du modèle enregistre son approbateur sur la version du registre ; la production reçoit le modèle en canari KServe qu'une analyse Prometheus promeut ou annule, et une détection de dérive nocturne relance l'entraînement.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/ml-ci.yml
+  - .github/workflows/ml-release.yml
+  - .github/workflows/ml-canary.yml
+  - .github/workflows/drift.yml
+stack: [GitHub Actions, self-hosted GPU runners, DVC, MLflow, fairlearn, OpenSSF model signing, Sigstore, SLSA provenance, KServe, Argo CD, Prometheus, Evidently]
+controls:
+  - locked-environment
+  - code-quality
+  - data-validation
+  - metric-gate
+  - model-card
+  - model-serving
+  - data-versioning
+  - experiment-tracking
+  - model-registry
+  - champion-challenger
+  - scheduled-retraining
+  - deploy-approvals
+  - gpu-runners
+  - fairness-gate
+  - model-signing
+  - model-provenance
+  - governance-approval
+  - gitops-canary
+  - drift-monitoring

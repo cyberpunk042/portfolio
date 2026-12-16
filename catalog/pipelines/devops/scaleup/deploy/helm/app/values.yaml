@@ -1,0 +1,30 @@
+# Defaults shared by every environment. Per-environment overrides live in
+# ../values-<environment>.yaml. The pipeline supplies image.repository and
+# image.digest; a deploy without a digest fails at render time.
+image:
+  repository: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+containerPort: 8080
+healthPath: /healthz
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 256Mi }
+
+# Keep at least one pod serving during node drains and rollouts.
+podDisruptionBudget:
+  minAvailable: 1
+
+env: {}
+
+# Pod used by `helm test` (post-deploy smoke test inside the cluster).
+smokeTest:
+  image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c

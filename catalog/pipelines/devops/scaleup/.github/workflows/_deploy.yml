@@ -1,0 +1,132 @@
+# =============================================================================
+# Reusable: deploy one image digest to one environment (EKS + Helm)
+#
+#   1. Assume the environment's IAM role via GitHub OIDC (no stored keys)
+#   2. helm upgrade --install … --rollback-on-failure
+#        pods not Ready within the timeout → Helm restores the previous release
+#   3. helm test (in-cluster smoke test)
+#        failure → explicit helm rollback, job fails
+#
+# Every environment-specific value comes from the GitHub *environment*
+# (vars.AWS_DEPLOY_ROLE_ARN, vars.AWS_REGION, vars.EKS_CLUSTER, vars.APP_URL),
+# so staging and production share this file and differ only in settings.
+# Protection rules (required reviewers, wait timer, branch policy) are set
+# on the environment and apply before this job starts.
+# =============================================================================
+name: _deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment name; also selects deploy/helm/values-<environment>.yaml
+        type: string
+        required: true
+      image-repository:
+        description: Registry repository, without tag or digest
+        type: string
+        required: true
+      image-digest:
+        description: Image manifest digest (sha256:…)
+        type: string
+        required: true
+      release:
+        description: Helm release name
+        type: string
+        default: app
+      namespace:
+        description: Kubernetes namespace
+        type: string
+        default: app
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    # One deployment per environment at a time; never cancel one mid-flight.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      RELEASE: ${{ inputs.release }}
+      NAMESPACE: ${{ inputs.namespace }}
+      IMAGE_REPOSITORY: ${{ inputs.image-repository }}
+      IMAGE_DIGEST: ${{ inputs.image-digest }}
+      CLUSTER: ${{ vars.EKS_CLUSTER }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-deploy-${{ inputs.environment }}-${{ github.run_id }}
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - name: Configure cluster access
+        run: aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::image-digest is not a sha256 digest"; exit 1; }
+          [[ -f "deploy/helm/values-${ENVIRONMENT}.yaml" ]] || { echo "::error::missing deploy/helm/values-${ENVIRONMENT}.yaml"; exit 1; }
+
+      - name: Helm upgrade (rollback on failure)
+        run: |
+          set -euo pipefail
+          helm upgrade --install "$RELEASE" deploy/helm/app \
+            --namespace "$NAMESPACE" --create-namespace \
+            --values "deploy/helm/values-${ENVIRONMENT}.yaml" \
+            --set-string image.repository="$IMAGE_REPOSITORY" \
+            --set-string image.digest="$IMAGE_DIGEST" \
+            --rollback-on-failure --wait=watcher --cleanup-on-fail \
+            --timeout 10m
+
+      - name: Smoke test (helm test)
+        id: smoke
+        run: helm test "$RELEASE" --namespace "$NAMESPACE" --logs --timeout 3m
+
+      - name: Roll back after failed smoke test
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          echo "::error title=deploy::Smoke test failed on ${ENVIRONMENT}; rolling back"
+          helm rollback "$RELEASE" --namespace "$NAMESPACE" --wait=watcher --timeout 10m
+          helm history "$RELEASE" --namespace "$NAMESPACE" --max 5
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl --namespace "$NAMESPACE" get pods -o wide || true
+          kubectl --namespace "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -n 40 || true
+
+      - name: Summary
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "### ${ENVIRONMENT}: ${OUTCOME}"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`${IMAGE_REPOSITORY}@${IMAGE_DIGEST}\` |"
+            echo "| Cluster / namespace | \`${CLUSTER}\` / \`${NAMESPACE}\` |"
+            echo "| Helm release | \`${RELEASE}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,106 @@
+import { Link } from "react-router";
+import { PipelineCard } from "../components/PipelineCard";
+import { isDiscipline } from "../catalog/ids";
+import { disciplineView } from "../catalog/view.server";
+import { pageContext } from "../content/index.server";
+import { UI } from "../i18n/ui";
+import { pageMeta } from "../lib/seo";
+import { pagePath, pipelinePath } from "../routes.manifest";
+import type { Route } from "./+types/pipeline-discipline";
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const { locale, seo } = pageContext(request);
+  if (!isDiscipline(params.discipline)) {
+    // React Router contract: a thrown Response becomes an ErrorResponse (404).
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw new Response(null, { status: 404, statusText: "Not Found" });
+  }
+  return { locale, seo, ...(await disciplineView(params.discipline, locale)) };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  // Undefined at runtime when the loader threw (see project.tsx).
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  if (!loaderData) return [];
+  return pageMeta({
+    title: `${loaderData.title} · ${UI[loaderData.locale].catalog.title}`,
+    description: loaderData.summary,
+    seo: loaderData.seo,
+    locale: loaderData.locale,
+  });
+}
+
+export default function PipelineDiscipline({
+  loaderData,
+}: Route.ComponentProps) {
+  const { locale, id, title, summary, tiers, pipelines, controls } = loaderData;
+  const ui = UI[locale].catalog;
+  return (
+    <section className="page">
+      <p className="breadcrumb">
+        <Link to={pagePath("pipelines", locale)}>← {ui.allPipelines}</Link>
+      </p>
+      <h1>{title}</h1>
+      <p className="lead">{summary}</p>
+
+      <div className="grid grid--3 section">
+        {pipelines.map((p) => (
+          <PipelineCard
+            key={p.tier}
+            {...p}
+            eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
+            locale={locale}
+          />
+        ))}
+      </div>
+
+      <section className="section" aria-labelledby="compare-title">
+        <h2 id="compare-title">{ui.compare}</h2>
+        <p className="muted prose">{ui.compareIntro}</p>
+        <div
+          className="table-wrap"
+          role="region"
+          aria-labelledby="compare-title"
+          tabIndex={0}
+        >
+          <table className="control-matrix">
+            <thead>
+              <tr>
+                <th scope="col">{ui.control}</th>
+                {tiers.map((t) => (
+                  <th key={t.id} scope="col" className="control-matrix__tier">
+                    <Link to={pipelinePath(locale, id, t.id)}>{t.label}</Link>
+                    <span className="muted">{t.team}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {controls.map((c) => (
+                <tr key={c.id}>
+                  <th scope="row">{c.label}</th>
+                  {tiers.map((t) => {
+                    const on = c.tiers.includes(t.id);
+                    return (
+                      <td
+                        key={t.id}
+                        className={
+                          on ? "control-matrix__on" : "control-matrix__off"
+                        }
+                      >
+                        <span aria-hidden="true">{on ? "●" : "–"}</span>
+                        <span className="visually-hidden">
+                          {on ? ui.included : ui.notIncluded}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  );
+}

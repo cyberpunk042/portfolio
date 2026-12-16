@@ -1,14 +1,21 @@
 # =============================================================================
 # Portfolio CI/CD
 #
-#   quality ─┐
-#   secrets ─┤
-#   sast    ─┼─► security-gate (single required check) ─► deploy (main only)
-#   sca     ─┘                                              ▲
-#   pages-build (main only: build with Pages coordinates) ──┘
+#   quality    ─┐
+#   catalog    ─┤
+#   catalog-ml ─┤
+#   secrets    ─┼─► security-gate (single required check) ─► deploy (main only)
+#   sast       ─┤                                              ▲
+#   sca        ─┘                                              │
+#   pages-build (main only: build with Pages coordinates) ─────┘
+#
+# catalog / catalog-ml check the example pipelines the site publishes: they
+# are never executed as workflows here, so they are linted (actionlint,
+# ShellCheck, zizmor) and the MLOps examples' Python code is tested.
 #
 # secrets / sast / sca are the reusable workflows from
-# case-studies/devsecops-pipeline, used unchanged. Container, publish and DAST
+# catalog/pipelines/devsecops/enterprise, used unchanged (a unit test fails
+# if the copies drift). Container, publish and DAST
 # stages do not apply to a static site and are intentionally absent.
 #
 # Every action is pinned to a full commit SHA; Dependabot keeps pins current.
@@ -69,6 +76,53 @@ jobs:
       - name: Verify build output (prerender coverage, CSP, leaks, base path)
         run: npm run verify:build
 
+  catalog:
+    name: Catalogue lint (actionlint · ShellCheck · zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned, checksum-verified linters
+        run: scripts/install-lint-tools.sh >> "$GITHUB_PATH"
+      - name: Lint every example pipeline
+        run: scripts/lint-catalog.sh
+      - name: Audit this repository's own workflows
+        run: zizmor --offline --min-severity=low --no-progress --config scripts/zizmor.yml .github/workflows
+
+  catalog-ml:
+    name: Catalogue ML tests (${{ matrix.tier }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [startup, scaleup, enterprise]
+    defaults:
+      run:
+        working-directory: catalog/pipelines/mlops/${{ matrix.tier }}
+    env:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      DVC_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: this workflow also deploys the site on main.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.16"
+          enable-cache: false
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest
+
   secrets:
     name: Secrets
     uses: ./.github/workflows/_secrets.yml
@@ -105,7 +159,7 @@ jobs:
   security-gate:
     name: security-gate
     if: always()
-    needs: [quality, secrets, sast, sca]
+    needs: [quality, catalog, catalog-ml, secrets, sast, sca]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

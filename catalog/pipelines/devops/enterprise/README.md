@@ -1,0 +1,260 @@
+# DevOps — Enterprise: monorepo delivery with a merge queue, GitOps and change control
+
+> **Size:** 150+ engineers, many services, a platform team, audit and change-management obligations.
+> **Goal:**
+> - CI cost grows with the size of a *change*, not the size of the repository.
+> - `main` is never broken by two green PRs.
+> - CI never holds cluster credentials.
+> - Every production change is traceable to a ticket, an approver and a Git commit.
+>
+> **Platform:** GitHub Actions (merge queue) → Amazon ECR → GitOps repository → Argo CD.
+
+What changes from [Scale-up](../scaleup/README.md):
+- **Many services in one repository**, built only when affected.
+- **A merge queue.**
+- **Pull-based delivery:** CI writes to Git, and Argo CD applies it.
+- **Production promotion is a separate, ticketed and approved workflow** that respects a freeze calendar.
+
+---
+
+## 1. Who this is for
+
+| Signal | Answer in this tier |
+|---|---|
+| CI takes 40 minutes because every service builds on every PR | `scripts/affected-services.sh` → matrix over changed services only |
+| Two green PRs merged back to back and broke `main` | Merge queue: CI runs on *main + queued PRs* before anything lands |
+| Security won't give CI admin access to 12 clusters | GitOps: CI's only write access is one Git repository; clusters pull |
+| Auditors ask "who approved this production change, under which ticket?" | `promote.yml`: ticket input, environment approval, structured commit in the GitOps repo |
+| "No deploys during year-end" lives in an email | `deploy/change-freezes.tsv`, enforced before *and after* approval |
+
+---
+
+## 2. Pipeline at a glance
+
+```mermaid
+flowchart LR
+  subgraph CI[ci.yml · pull_request + merge_group]
+    C[changes] --> S["service × N<br/>(_service-ci.yml)"] --> G[ci-gate]
+  end
+  subgraph REL[release.yml · push main]
+    C2[changes] --> B["build × N<br/>push + provenance"] --> GS[gitops-staging<br/>pin digests]
+  end
+  subgraph PRO[promote.yml · workflow_dispatch]
+    V[validate<br/>ticket · freeze] --> AP{{approval}} --> P[promote<br/>freeze again · pin prod]
+  end
+  GS -->|commit| GIT[(GitOps repo)]
+  P -->|commit| GIT
+  GIT -->|pull| ARGO[Argo CD] --> K8S[(clusters)]
+```
+
+| Workflow | Trigger | Writes to |
+|---|---|---|
+| `ci.yml` | `pull_request`, `merge_group` | nothing (`contents: read`) |
+| `release.yml` | `push` to `main` | ECR (OIDC role), GitOps repo `apps/*/overlays/staging` (App token) |
+| `promote.yml` | `workflow_dispatch` (service, ticket, emergency) | GitOps repo `apps/<service>/overlays/production` (App token, after approval) |
+
+---
+
+## 3. Job-by-job walkthrough
+
+### 3.1 Affected-service detection
+
+[`scripts/affected-services.sh BASE HEAD`](./scripts/affected-services.sh) prints a JSON array of services, which becomes the job matrix.
+
+| Changed path | Result |
+|---|---|
+| `services/api/**` | `["api"]` |
+| `docs/**` only | `[]`: no service job runs, `ci-gate` still passes |
+| `libs/**`, `tooling/**`, `.github/workflows/**`, `.nvmrc` | every service (shared code) |
+| unknown or all-zero base (new branch, force-push) | every service (fail safe) |
+
+| Event | BASE | HEAD |
+|---|---|---|
+| `pull_request` | `pull_request.base.sha` | `github.sha` (the test merge commit) |
+| `merge_group` | `merge_group.base_sha` | `merge_group.head_sha` |
+| `push` | `event.before` | `github.sha` |
+
+It needs history but not file contents. The checkout uses `fetch-depth: 0` with `filter: blob:none`, a partial clone that stays fast on large repositories.
+
+A plain script was chosen over a path-filter action: it behaves identically for all three events, it has no third-party dependency, and it runs on a laptop. It was exercised locally on six scenarios: one service, docs only, shared library, two services, zero base, unknown base.
+
+### 3.2 `ci.yml` and the merge queue
+
+- `service` calls [`_service-ci.yml`](./.github/workflows/_service-ci.yml) once per affected service.
+  - It runs lint, type-check and tests with an npm cache keyed on that service's lockfile.
+  - It builds the container image without pushing it, using a BuildKit cache scoped to the service.
+- `ci-gate` is the only required check. It accepts `service: skipped` **only** when the affected list is genuinely `[]`, so a failed change-detection job can never look like "nothing to build".
+- The `merge_group` trigger is what makes the merge queue work: GitHub creates a temporary branch containing `main` and the queued PRs, runs CI there, and merges only if `ci-gate` passes on that exact commit.
+
+### 3.3 `release.yml` — build once, pin in staging
+
+1. **build × N** (affected services only):
+   - assume the AWS build role through OIDC;
+   - push `<registry>/<service>:<sha>`;
+   - attest SLSA provenance on the digest;
+   - upload a one-line JSON record (`service`, `repository`, `digest`) as an artifact.
+
+   Matrix legs can't return a map of outputs, so the records are the hand-off.
+2. **gitops-staging**:
+   - mints a **GitHub App installation token**, scoped to the GitOps repository with `contents: write`, valid for one hour;
+   - for each record, runs [`scripts/set-image.sh`](./scripts/set-image.sh), which calls `kustomize edit set image` on the staging overlay and then renders it;
+   - makes **one commit** for the whole release, carrying `Source-Commit:` and `Pipeline-Run:` trailers;
+   - pushes, with up to three rebase-and-retry attempts if another release pushed first.
+
+Argo CD watches the GitOps repository and applies the change. The job runs in the `staging` **environment** so GitHub records a deployment (§3.5).
+
+### 3.4 `promote.yml` — ticketed, approved, freeze-aware
+
+| Step | Detail |
+|---|---|
+| Inputs | `service`, `change-ticket` (`CHG` + 7 digits), `emergency` (boolean) |
+| `validate` | Ticket format; service directory exists; **freeze check** (skipped only for `emergency`) |
+| Approval | The `promote` job targets the `production` environment: required reviewers, *Prevent self-review*, branch policy `main` |
+| Freeze, again | Approval can come hours later, possibly inside a freeze, so the check repeats after approval |
+| Pin | Reads the digest **currently in staging** (by rendering the staging overlay) and pins it in production. Nothing is rebuilt. |
+| Commit | `production: promote <service> (<ticket>)`, with `previous → new` digest and `Change-Ticket`, `Emergency`, `Requested-By` and `Approval-Run` trailers |
+| Idempotent | Promoting a digest production already runs is a no-op, with no empty commit |
+
+[`scripts/check-change-window.sh`](./scripts/check-change-window.sh) reads [`deploy/change-freezes.tsv`](./deploy/change-freezes.tsv) (`start`, `end` exclusive, `reason`, UTC). A malformed or missing calendar **fails closed** (exit 2): a freeze that can't be read must not silently allow changes. It was tested before, inside and at the exact end of a freeze, and with malformed and missing files.
+
+The ticket check validates *format* only. To verify that the ticket exists and is approved, add a step that queries your ITSM API (ServiceNow, Jira Service Management) with a token stored in the `production` environment.
+
+### 3.5 Deployment records and DORA
+
+Both writing jobs run in GitHub **environments** (`staging`, `production`), so every release and promotion becomes a GitHub *Deployment* tied to a commit. That gives:
+
+- **Deployment frequency:** count of successful `production` deployments.
+- **Lead time for changes:** deployment time minus commit time of `Source-Commit`.
+- **Change failure rate / time to restore:** pair the deployments with incidents, or with Argo CD's sync status.
+
+The GitHub deployment means "Git was updated"; the cluster is in sync once Argo CD reports it. To make GitHub reflect the *cluster* state, configure Argo CD Notifications' GitHub service to post deployment statuses.
+
+### 3.6 The GitOps repository
+
+[`gitops-repo/`](./gitops-repo/argocd/applicationset.yaml) shows the expected layout of the separate deployments repository:
+
+```text
+apps/<service>/base/                 Deployment, Service (hardened pods, placeholder image "app-image")
+apps/<service>/overlays/<env>/       namespace, replicas, images: [app-image → repo@digest]
+argocd/applicationset.yaml           one Application per apps/*/overlays/production
+```
+
+- **Adding a service or an environment** means adding a directory, not filing a platform ticket.
+- **Per-environment Argo CD instances** only match their own overlays, so the production instance never reads staging paths.
+- **`selfHeal: true`** reverts manual drift back to what Git says.
+
+Validated locally:
+- Both overlays build with kustomize v5.8.3 and pass `kubeconform -strict` against the Kubernetes 1.36 schemas.
+- The ApplicationSet passes against its CRD schema from the community CRD catalogue. A negative check (a misspelled field) fails as expected.
+
+---
+
+## 4. Security model
+
+| Concern | Control |
+|---|---|
+| CI as a path into clusters | CI has **no** Kubernetes credentials. Clusters pull from Git. |
+| Over-broad Git write access | GitHub App token: one repository, `contents: write`, one hour. The App's private key is a secret on the environments that use it. |
+| Token left on disk | GitOps checkouts use `persist-credentials: false`; git gets the token through `gh auth setup-git` (a credential helper), so `.git/config` never contains it. zizmor in *auditor* mode reports no findings. |
+| Who can change production | Only `promote.yml`'s `promote` job, behind required reviewers with self-review prevented. Protect the GitOps repository's `production` paths with a ruleset (only the App may push; humans go through PRs). |
+| Supply chain | SHA-pinned actions; kustomize installed from its release with a pinned SHA-256; provenance on every image; Dependabot with a 7-day cooldown. |
+| Injection | Workflow inputs reach shell only through `env:`; service names and digests are validated with strict regexes before use. |
+
+---
+
+## 5. Repository contract
+
+| Item | Expectation |
+|---|---|
+| `services/<name>/` | `package.json` (scripts `lint`, `typecheck`, `test`), `package-lock.json`, `Dockerfile` |
+| `libs/`, `tooling/` | Shared code; any change rebuilds everything (edit `shared_paths` to taste) |
+| `.nvmrc` | One Node version for the monorepo |
+| GitOps repository | Layout of [`gitops-repo/`](./gitops-repo/argocd/applicationset.yaml); overlays use the image name `app-image` |
+| ECR | One repository per service, named after the service |
+
+---
+
+## 6. One-time setup
+
+1. **Ruleset on `main`**: require a merge queue, require the `ci-gate` check, and require one approval with CODEOWNERS.
+2. **AWS**: an OIDC provider, plus `AWS_BUILD_ROLE_ARN`, a role that can push to ECR repositories under your service prefix.
+3. **GitHub App**: give it *Contents: read & write* on the GitOps repository only, and install it there only.
+   - Store `GITOPS_APP_CLIENT_ID` as a variable.
+   - Store `GITOPS_APP_PRIVATE_KEY` as a secret on the `staging` and `production` environments.
+4. **Variables**: `AWS_REGION`, `ECR_REGISTRY` and `GITOPS_REPOSITORY` (repository name only).
+5. **Environments**:
+   - `staging`: branch policy `main`.
+   - `production`: branch policy `main`, required reviewers (a change-approver team), *Prevent self-review*.
+6. **Argo CD**: one instance (or project) per environment, plus an ApplicationSet like the example per environment.
+
+---
+
+## 7. Operating it
+
+| Situation | What to do |
+|---|---|
+| Roll back production | Revert the promotion commit in the GitOps repository; Argo CD syncs the previous digest. The commit message names it. |
+| Urgent fix during a freeze | Run `promote` with `emergency: true` and an emergency ticket. Approval is still required; the commit records `Emergency: true`. |
+| Release pushed to GitOps but Argo CD can't sync | Argo CD reports *Degraded/OutOfSync*; Git still shows the intent. Fix forward or revert the commit. |
+| Rebuild everything (base image CVE) | Touch a shared path (e.g. bump `.nvmrc` or a file under `tooling/`), or temporarily widen `shared_paths`. |
+| New service | Add `services/<name>/`, an ECR repository and `apps/<name>/` in the GitOps repository. No workflow change. |
+
+---
+
+## 8. Design decisions and trade-offs
+
+| Decision | Alternative | Why this one |
+|---|---|---|
+| GitOps (pull) | CI pushes with `helm upgrade` (Scale-up) | Cluster credentials stay in the cluster; Git is the audit log and the rollback. |
+| Direct commit by the App | PR to the GitOps repo per release | Approval already happened (code review for staging, environment approval for production). A second PR adds latency without a new reviewer. Choose PRs if your auditors want the approval *in* the GitOps repo. |
+| Promote what is in staging | Choose a digest by hand | The production digest has, by construction, been through staging. |
+| Freeze calendar as a TSV in Git | ITSM-only calendar | Reviewed like code and testable offline. Sync it from your ITSM if it is the source of truth. |
+| Script for affected services | Path-filter action | Same behaviour for PR, merge queue and push; no dependency; testable locally. |
+
+---
+
+## 9. Beyond this tier
+
+- **Progressive delivery:** Argo Rollouts canary with automated analysis, the same pattern as the [MLOps Enterprise](../../mlops/enterprise/README.md) KServe canary.
+- **Manifest validation in the GitOps repository:** run `kustomize build | kubeconform -strict` on every PR there; the [Scale-up](../scaleup/README.md) validation script is a starting point.
+- **Security gates:** compose with [DevSecOps — Enterprise](../../devsecops/enterprise/README.md) by making its `security-gate` a second required check.
+
+---
+
+## 10. Validation and known limitations
+
+**Validated:**
+
+- `actionlint` 1.7.12 on an isolated copy, including reusable-workflow contracts.
+- `shellcheck` 0.11.0.
+- `zizmor` 1.33.1 offline, with no findings in either the default or the *auditor* persona.
+- Every `uses:` is SHA-pinned.
+- **The `run:` scripts of the staging-pin and production-promotion steps were extracted from the YAML and executed** against a local bare GitOps repository, with `gh` stubbed. Both commits were created with the expected author, message and trailers, and a repeated promotion was a no-op.
+- The helper scripts were tested on the scenarios listed in §3.1 and §3.4.
+- The kustomize overlays and the ApplicationSet were validated with kubeconform (§3.6).
+
+**Not executed end to end:** needs AWS, a GitHub App, a merge-queue-enabled repository and Argo CD.
+
+**Limitations:**
+
+- Ticket validation is format-only (§3.4).
+- In this pipeline, manifest validation is limited to "the overlay renders" (`kustomize build` inside `set-image.sh`). Full schema validation belongs in the GitOps repository's own CI (§9).
+- `affected-services.sh` maps paths to services by directory. Cross-service dependencies that are not under `libs/` must be added to `shared_paths`.
+
+---
+
+## 11. Files
+
+| File | Purpose |
+|---|---|
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | PR + merge-queue CI, affected services only |
+| [`.github/workflows/_service-ci.yml`](./.github/workflows/_service-ci.yml) | Reusable per-service CI owned by the platform team |
+| [`.github/workflows/release.yml`](./.github/workflows/release.yml) | Build, attest, pin staging digests in GitOps |
+| [`.github/workflows/promote.yml`](./.github/workflows/promote.yml) | Ticketed, approved, freeze-aware production promotion |
+| [`scripts/affected-services.sh`](./scripts/affected-services.sh) | Changed paths → JSON list of services |
+| [`scripts/check-change-window.sh`](./scripts/check-change-window.sh) | Freeze calendar check, fails closed |
+| [`scripts/set-image.sh`](./scripts/set-image.sh) | Pin a digest in an overlay and prove it renders |
+| [`scripts/install-kustomize.sh`](./scripts/install-kustomize.sh) | Pinned, checksum-verified kustomize |
+| [`deploy/change-freezes.tsv`](./deploy/change-freezes.tsv) | Freeze calendar |
+| [`gitops-repo/`](./gitops-repo/argocd/applicationset.yaml) | Example layout of the GitOps repository (base, overlays, ApplicationSet) |
+| [`.github/dependabot.yml`](./.github/dependabot.yml) | Globbed npm/docker directories for every service, plus actions |

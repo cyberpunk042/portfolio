@@ -1,0 +1,8 @@
+# Release criteria and the model-loading trust list change only with the model
+# risk team's review (enforced by the ruleset's "require review from Code Owners").
+/metrics/thresholds.json      @example-org/model-risk
+/metrics/fairness.json        @example-org/model-risk
+/metrics/drift.json           @example-org/model-risk
+/deploy/canary-analysis.json  @example-org/model-risk @example-org/sre
+/src/churn/model_io.py        @example-org/model-risk @example-org/security
+/.github/workflows/           @example-org/ml-platform

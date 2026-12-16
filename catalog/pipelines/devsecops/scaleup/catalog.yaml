@@ -1,0 +1,31 @@
+id: devsecops-scaleup
+discipline: devsecops
+tier: scaleup
+title:
+  en: Two SAST engines, scanned-equals-shipped images and DAST on staging
+  fr: Deux moteurs SAST, images analysées identiques aux images livrées et DAST en préproduction
+summary:
+  en: Reusable security workflows for several teams. CodeQL and Semgrep, Gitleaks, Dependency Review and OSV, a zizmor audit of the workflows themselves, and a container stage that scans an OCI archive and, on main, pushes that same archive by digest, signs it keylessly and attests its SBOM. ZAP scans staging after each deployment.
+  fr: Des workflows de sécurité réutilisables pour plusieurs équipes. CodeQL et Semgrep, Gitleaks, Dependency Review et OSV, un audit zizmor des workflows eux-mêmes, et une étape conteneur qui analyse une archive OCI puis, sur main, pousse cette même archive par empreinte, la signe sans clé et atteste son SBOM. ZAP analyse la préproduction après chaque déploiement.
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/devsecops.yml
+  - .github/workflows/dast.yml
+stack: [CodeQL, Semgrep CE, Gitleaks, Dependency Review, OSV-Scanner, zizmor, Syft, Trivy, cosign, OWASP ZAP]
+controls:
+  - least-privilege
+  - sha-pinning
+  - secrets-scanning
+  - sast
+  - sast-second-engine
+  - sca-pr
+  - sca-inventory
+  - iac-misconfig
+  - workflow-audit
+  - container-scanning
+  - sbom
+  - image-signing
+  - dast
+  - single-gate
+  - scan-what-you-ship

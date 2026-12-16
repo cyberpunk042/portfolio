@@ -1,0 +1,158 @@
+# =============================================================================
+# Reusable: source-code scanning — secrets + SAST (two engines)
+#
+#   gitleaks   commits of this event (PR range, pushed range, or full history)
+#   codeql     semantic analysis per language (matrix), Security tab
+#   semgrep    pattern rules; PRs report only findings they introduce
+#
+# All three publish SARIF to code scanning: findings appear on the PR diff
+# and in the Security tab. Code scanning on PRIVATE repositories requires
+# GitHub Code Security (public repositories: free).
+# =============================================================================
+name: _code-scan
+
+on:
+  workflow_call:
+    inputs:
+      codeql-languages:
+        description: 'JSON array of CodeQL languages, e.g. ["javascript-typescript","python","actions"]'
+        type: string
+        required: true
+      gitleaks-version:
+        type: string
+        default: "8.30.1"
+      gitleaks-sha256:
+        type: string
+        default: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      semgrep-version:
+        type: string
+        default: "1.189.0"
+
+permissions: {}
+
+jobs:
+  gitleaks:
+    name: Secrets (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum-verified)
+        env:
+          VER: ${{ inputs.gitleaks-version }}
+          SUM: ${{ inputs.gitleaks-sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz"
+          echo "${SUM}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check --strict -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Scan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          range=""
+          case "$EVENT" in
+            pull_request) range="${PR_BASE}..HEAD" ;;
+            push) [[ "$PUSH_BEFORE" =~ ^0+$ ]] || range="${PUSH_BEFORE}..HEAD" ;;
+          esac
+          args=(git --no-banner --no-color --redact --exit-code 1
+                --report-format sarif --report-path gitleaks.sarif)
+          [[ -f .gitleaks.toml ]] && args+=(--config .gitleaks.toml)
+          [[ -n "$range" ]] && args+=(--log-opts "$range")
+          gitleaks "${args[@]}" .
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('gitleaks.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: gitleaks.sarif
+          category: secrets-gitleaks
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+      actions: read # CodeQL reads workflow run metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(inputs.codeql-languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  semgrep:
+    name: SAST (Semgrep CE)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Semgrep
+        env:
+          VER: ${{ inputs.semgrep-version }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --disable-pip-version-check --quiet "semgrep==${VER}"
+          echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
+
+      - name: Scan
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          args=(scan --metrics=off --disable-version-check --timeout 300
+                --config p/default --config p/owasp-top-ten
+                --sarif-output=semgrep.sarif --json-output=semgrep.json)
+          [[ -d .semgrep ]] && args+=(--config .semgrep)
+          if [[ -n "$PR_BASE" ]]; then
+            args+=(--baseline-commit "$(git merge-base "$PR_BASE" HEAD)")
+          fi
+          semgrep "${args[@]}" .
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && hashFiles('semgrep.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: sast-semgrep
+
+      - name: Gate on ERROR severity
+        run: |
+          set -euo pipefail
+          n=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+          echo "Semgrep: ${n} ERROR-severity finding(s)"
+          [[ "$n" -eq 0 ]]
