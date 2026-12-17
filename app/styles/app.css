@@ -1317,6 +1317,83 @@ tbody tr:last-child > * {
   border-color: var(--accent);
   background: var(--accent);
 }
+/* A stack that is not published yet: keeps the grid's shape, no link. */
+.switcher__cell--empty,
+.switcher__cell--empty:hover {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: none;
+}
+
+/* Resource inventory (infrastructure stacks) */
+.inventory {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inventory__root {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+.inventory__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 1rem;
+}
+.inventory__title .muted,
+.inventory__module .muted {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.inventory__own {
+  margin-top: var(--space-2);
+}
+.inventory__module {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.inventory__modules .inventory__module code {
+  font-size: 0.85rem;
+}
+.inventory__details > summary {
+  cursor: pointer;
+}
+.inventory__modules {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border);
+  list-style: none;
+}
+.inventory__modules > li + li {
+  margin-top: var(--space-1);
+}
+.inventory__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.inventory__types li {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--bg-sunken);
+}
+.inventory__details > .inventory__types {
+  padding-left: var(--space-4);
+}
+.inventory__count {
+  color: var(--text-muted);
+}
 
 /* On this page */
 .page-toc ol {

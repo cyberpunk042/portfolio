@@ -8,12 +8,18 @@
  * Keep this module free of React and of content imports: it is loaded by the
  * build config in Node.
  */
-import { DISCIPLINES, TIERS } from "./catalog/ids.ts";
+import {
+  DISCIPLINES,
+  INFRA_DISCIPLINES,
+  INFRA_STACKS,
+  TIERS,
+} from "./catalog/ids.ts";
 import { LOCALES, DEFAULT_LOCALE, type Locale } from "./content/types.ts";
 
 export const PAGES = [
   "home",
   "pipelines",
+  "infrastructure",
   "projects",
   "experience",
   "skills",
@@ -24,6 +30,7 @@ export type PageKey = (typeof PAGES)[number];
 const PAGE_SEGMENT: Record<PageKey, string> = {
   home: "",
   pipelines: "pipelines",
+  infrastructure: "infrastructure",
   projects: "projects",
   experience: "experience",
   skills: "skills",
@@ -67,6 +74,15 @@ export function pipelinePath(
   return `${localePrefix(locale)}/pipelines/${discipline}${tier ? `/${tier}` : ""}`;
 }
 
+/** "/infrastructure/devops" or, with a tier, "/infrastructure/devops/startup". */
+export function infrastructurePath(
+  locale: Locale,
+  discipline: string,
+  tier?: string,
+): string {
+  return `${localePrefix(locale)}/infrastructure/${discipline}${tier ? `/${tier}` : ""}`;
+}
+
 /** Locale encoded in an app-relative pathname (basename already stripped). */
 export function localeFromPathname(pathname: string): Locale {
   const first = pathname.split("/").filter(Boolean)[0];
@@ -98,5 +114,10 @@ export const prerenderPaths: string[] = LOCALES.flatMap((locale) => [
   ...DISCIPLINES.flatMap((d) => [
     pipelinePath(locale, d),
     ...TIERS.map((t) => pipelinePath(locale, d, t)),
+  ]),
+  // Only published stacks: an unpublished one has no page, not an empty page.
+  ...INFRA_DISCIPLINES.flatMap((d) => [
+    infrastructurePath(locale, d),
+    ...INFRA_STACKS[d].map((t) => infrastructurePath(locale, d, t)),
   ]),
 ]);

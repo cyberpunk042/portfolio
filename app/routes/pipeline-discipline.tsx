@@ -1,9 +1,9 @@
 import { Link } from "react-router";
-import { PipelineCard } from "../components/PipelineCard";
+import { CatalogCard } from "../components/CatalogCard";
 import { isDiscipline } from "../catalog/ids";
 import { disciplineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
-import { UI } from "../i18n/ui";
+import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
 import { pagePath, pipelinePath } from "../routes.manifest";
@@ -103,11 +103,13 @@ export default function PipelineDiscipline({
         <h2 id="pipelines-title">{ui.threePipelines}</h2>
         <div className="grid grid--3">
           {pipelines.map((p) => (
-            <PipelineCard
+            <CatalogCard
               key={p.tier}
               {...p}
               eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
-              locale={locale}
+              detail={`${String(p.controls)} ${ui.controls.toLowerCase()} · ${count(p.jobs, ui.jobs)}`}
+              to={pipelinePath(locale, p.discipline, p.tier)}
+              stackLabel={ui.stack}
             />
           ))}
         </div>

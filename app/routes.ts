@@ -21,6 +21,19 @@ function localeRoutes(locale: Locale) {
     route("pipelines/:discipline/:tier", "routes/pipeline.tsx", {
       id: id("pipeline"),
     }),
+    route("infrastructure", "routes/infrastructure.tsx", {
+      id: id("infrastructure"),
+    }),
+    route(
+      "infrastructure/:discipline",
+      "routes/infrastructure-discipline.tsx",
+      {
+        id: id("infrastructure-discipline"),
+      },
+    ),
+    route("infrastructure/:discipline/:tier", "routes/stack.tsx", {
+      id: id("stack"),
+    }),
     route("projects", "routes/projects.tsx", { id: id("projects") }),
     route("projects/:slug", "routes/project.tsx", { id: id("project") }),
     route("experience", "routes/experience.tsx", { id: id("experience") }),

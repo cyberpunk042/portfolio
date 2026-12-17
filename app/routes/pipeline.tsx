@@ -1,16 +1,21 @@
+import { Link } from "react-router";
 import { CatalogSwitcher } from "../components/CatalogSwitcher";
 import { PageToc } from "../components/PageToc";
 import { PipelinePager } from "../components/PipelinePager";
 import { PipelineGraph } from "../components/PipelineGraph";
 import { Tags } from "../components/Tags";
-import { fileAnchor, groupFiles } from "../catalog/files";
+import {
+  exampleTocItems,
+  FilesSection,
+  ReadmeSection,
+} from "../components/ExampleSections";
 import { isDiscipline, isTier } from "../catalog/ids";
 import { pipelineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
-import { count, UI } from "../i18n/ui";
+import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
-import { pagePath, pipelinePath } from "../routes.manifest";
+import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
 import highlightStyles from "@wooorm/starry-night/style/both?url";
 import type { Route } from "./+types/pipeline";
 
@@ -73,11 +78,9 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
     readme,
     files,
     sourceUrl,
+    hasInfrastructure,
   } = loaderData;
   const ui = UI[locale].catalog;
-  const fileGroups = groupFiles(files);
-  const groupAnchor = (folder: string | null) =>
-    `files-${fileAnchor(folder ?? "root").slice("file-".length)}`;
 
   return (
     <article className="page pipeline-page">
@@ -95,34 +98,19 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
       <div className="pipeline-layout">
         <div className="pipeline-rail">
           <CatalogSwitcher
-            locale={locale}
             caption={ui.title}
             unit={ui.engineers}
             disciplines={switcher.disciplines}
             tiers={switcher.tiers}
             current={{ discipline: discipline.id, tier: tier.id }}
+            pathFor={(d, t) => pipelinePath(locale, d, t)}
           />
           <PageToc
             label={ui.onThisPage}
             items={[
               { id: "overview", label: ui.overview },
               { id: "graph", label: ui.graph },
-              {
-                id: "readme",
-                label: ui.readme,
-                children: readme.headings.map((h) => ({
-                  id: h.id,
-                  label: h.text,
-                })),
-              },
-              {
-                id: "files",
-                label: `${ui.files} (${files.length})`,
-                children: fileGroups.map((group) => ({
-                  id: groupAnchor(group.folder),
-                  label: group.folder ? `${group.folder}/` : ui.rootFiles,
-                })),
-              },
+              ...exampleTocItems(ui, readme, files),
             ]}
           />
         </div>
@@ -157,6 +145,16 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
                   <a href={sourceUrl} rel="noreferrer">
                     {ui.source} ↗
                   </a>
+                  {hasInfrastructure ? (
+                    <>
+                      {" · "}
+                      <Link
+                        to={infrastructurePath(locale, discipline.id, tier.id)}
+                      >
+                        {UI[locale].infra.deploysTo} →
+                      </Link>
+                    </>
+                  ) : null}
                 </dd>
               </div>
             </dl>
@@ -176,62 +174,8 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
             ))}
           </section>
 
-          <section
-            id="readme"
-            className="section"
-            aria-labelledby="readme-title"
-          >
-            <h2 id="readme-title">{ui.readme}</h2>
-            {ui.readmeLanguageNote ? (
-              <p className="callout callout--info" lang={locale}>
-                {ui.readmeLanguageNote}
-              </p>
-            ) : null}
-            {/* Produced at build time from the repository README by
-            app/catalog/markdown.server.ts with raw HTML disabled. */}
-            <div
-              className="markdown prose"
-              lang="en"
-              dangerouslySetInnerHTML={{ __html: readme.html }}
-            />
-          </section>
-
-          <section id="files" className="section" aria-labelledby="files-title">
-            <h2 id="files-title">{ui.files}</h2>
-            <p className="muted">{ui.filesIntro}</p>
-            {fileGroups.map((group) => (
-              <div key={group.folder ?? ""} className="file-group">
-                <h3
-                  id={groupAnchor(group.folder)}
-                  className="file-group__title"
-                >
-                  <code>
-                    {group.folder ? `${group.folder}/` : ui.rootFiles}
-                  </code>
-                  <span className="muted">
-                    {count(group.files.length, ui.fileCount)}
-                  </span>
-                </h3>
-                {group.files.map((f) => (
-                  <details
-                    key={f.path}
-                    id={fileAnchor(f.path)}
-                    className="file"
-                  >
-                    <summary>
-                      <code>{f.path}</code>
-                      <span className="muted">
-                        {f.language ?? "text"} · {count(f.lines, ui.lines)}
-                      </span>
-                    </summary>
-                    <pre className="code" lang="en" tabIndex={0}>
-                      <code dangerouslySetInnerHTML={{ __html: f.html }} />
-                    </pre>
-                  </details>
-                ))}
-              </div>
-            ))}
-          </section>
+          <ReadmeSection ui={ui} locale={locale} html={readme.html} />
+          <FilesSection ui={ui} intro={ui.filesIntro} files={files} />
 
           <PipelinePager
             label={ui.pagerLabel}

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DISCIPLINES, TIERS } from "../app/catalog/ids";
 import {
+  DISCIPLINES,
+  INFRA_DISCIPLINES,
+  INFRA_STACKS,
+  TIERS,
+} from "../app/catalog/ids";
+import {
+  infrastructurePath,
   localeFromPathname,
   pagePath,
   prerenderPaths,
@@ -21,6 +27,10 @@ describe("routes manifest", () => {
     expect(pipelinePath("en", "mlops")).toBe("/pipelines/mlops");
     expect(pipelinePath("fr", "devops", "startup")).toBe(
       "/fr/pipelines/devops/startup",
+    );
+    expect(infrastructurePath("en", "devops")).toBe("/infrastructure/devops");
+    expect(infrastructurePath("fr", "devops", "enterprise")).toBe(
+      "/fr/infrastructure/devops/enterprise",
     );
   });
 
@@ -45,12 +55,29 @@ describe("routes manifest", () => {
     expect(switchLocalePath(from, to)).toBe(expected);
   });
 
-  it("prerenders every page, project and pipeline in both locales, without duplicates", () => {
+  it("prerenders every page, project, pipeline and published stack in both locales, without duplicates", () => {
     expect(new Set(prerenderPaths).size).toBe(prerenderPaths.length);
     const pipelinePages = DISCIPLINES.length * (1 + TIERS.length);
+    const stackPages = INFRA_DISCIPLINES.reduce(
+      (n, d) => n + 1 + INFRA_STACKS[d].length,
+      0,
+    );
     expect(prerenderPaths).toHaveLength(
-      2 * (PAGES.length + PROJECT_SLUGS.length + pipelinePages),
+      2 * (PAGES.length + PROJECT_SLUGS.length + pipelinePages + stackPages),
     );
     expect(prerenderPaths).toContain("/fr/pipelines/mlops/enterprise");
+    expect(prerenderPaths).toContain("/infrastructure");
+    expect(prerenderPaths).toContain("/fr/infrastructure/devops/enterprise");
+  });
+
+  it("prerenders no page for an unpublished stack", () => {
+    for (const d of DISCIPLINES) {
+      for (const t of TIERS.filter((t) => !INFRA_STACKS[d].includes(t))) {
+        expect(prerenderPaths).not.toContain(infrastructurePath("en", d, t));
+      }
+      if (!INFRA_DISCIPLINES.includes(d)) {
+        expect(prerenderPaths).not.toContain(infrastructurePath("en", d));
+      }
+    }
   });
 });

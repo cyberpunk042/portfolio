@@ -4,6 +4,8 @@
  */
 import type { Locale } from "../content/types";
 import { getCatalog, type Pipeline } from "./catalog.server";
+import { hasStack, INFRA_DISCIPLINES, INFRA_STACKS } from "./ids";
+import { getInfrastructure, type Stack } from "./infrastructure.server";
 import { DISCIPLINES, TIERS, type Discipline, type Localized, type Tier } from "./schema";
 
 const pick = (value: Localized, locale: Locale) => value[locale];
@@ -103,5 +105,132 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
     readme: p.readme,
     files: p.files,
     sourceUrl: p.sourceUrl,
+    /** True when the infrastructure this pipeline deploys to is published. */
+    hasInfrastructure: hasStack(discipline, tier),
   };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Infrastructure catalogue                                                  */
+/* ------------------------------------------------------------------------ */
+
+export interface StackCardView {
+  discipline: Discipline;
+  tier: Tier;
+  title: string;
+  summary: string;
+  stack: string[];
+  controls: number;
+  roots: number;
+  resources: number;
+}
+
+function stackCard(s: Stack, locale: Locale): StackCardView {
+  return {
+    discipline: s.meta.discipline,
+    tier: s.meta.tier,
+    title: pick(s.meta.title, locale),
+    summary: pick(s.meta.summary, locale),
+    stack: s.meta.stack,
+    controls: s.meta.controls.length,
+    roots: s.inventory.length,
+    resources: s.inventory.reduce((n, r) => n + r.total, 0),
+  };
+}
+
+/** Every discipline and tier, with which stacks exist, for the switcher. */
+async function infraSwitcher(locale: Locale) {
+  const catalog = await getCatalog();
+  const tiers = await tiersView(locale);
+  return {
+    disciplines: DISCIPLINES.map((id) => ({ id, title: pick(catalog.disciplines[id].title, locale) })),
+    tiers: tiers.map((t) => ({ id: t.id, label: t.label, headcount: t.headcount })),
+    available: DISCIPLINES.flatMap((d) => INFRA_STACKS[d].map((t) => `${d}/${t}`)),
+  };
+}
+
+function requireStack<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`catalog: no published ${what}`);
+  return value;
+}
+
+export async function infraIndexView(locale: Locale) {
+  const catalog = await getCatalog();
+  const infra = await getInfrastructure();
+  return {
+    tiers: await tiersView(locale),
+    disciplines: DISCIPLINES.map((d) => {
+      const own = infra.disciplines[d];
+      return {
+        id: d,
+        title: pick(catalog.disciplines[d].title, locale),
+        /** Null until the discipline's first stack is published. */
+        summary: own ? pick(own.summary, locale) : null,
+        stacks: INFRA_STACKS[d].map((t) => stackCard(requireStack(infra.stacks[d]?.[t], `${d}/${t}`), locale)),
+      };
+    }),
+  };
+}
+
+export async function infraDisciplineView(discipline: Discipline, locale: Locale) {
+  const infra = await getInfrastructure();
+  const d = requireStack(infra.disciplines[discipline], discipline);
+  const published = TIERS.filter((t) => hasStack(discipline, t));
+  const stacks = published.map((t) => requireStack(infra.stacks[discipline]?.[t], `${discipline}/${t}`));
+  const tiers = (await tiersView(locale)).filter((t) => published.includes(t.id));
+  return {
+    id: discipline,
+    title: pick(d.title, locale),
+    summary: pick(d.summary, locale),
+    tiers,
+    stacks: stacks.map((s) => stackCard(s, locale)),
+    controls: d.controls.map((c) => ({
+      id: c.id,
+      label: pick(c.label, locale),
+      tiers: stacks.filter((s) => s.meta.controls.includes(c.id)).map((s) => s.meta.tier),
+    })),
+  };
+}
+
+export async function stackView(discipline: Discipline, tier: Tier, locale: Locale) {
+  const infra = await getInfrastructure();
+  const s = requireStack(infra.stacks[discipline]?.[tier], `${discipline}/${tier}`);
+  const d = requireStack(infra.disciplines[discipline], discipline);
+  const tiers = await tiersView(locale);
+  const published = tiers.filter((t) => hasStack(discipline, t.id));
+  const index = published.findIndex((t) => t.id === tier);
+  const labels = new Map(d.controls.map((c) => [c.id, pick(c.label, locale)]));
+  const [pipelineDiscipline, pipelineTier] = s.meta.pipeline.split("-") as [Discipline, Tier];
+  const pipeline = (await getCatalog()).pipelines[pipelineDiscipline][pipelineTier];
+  return {
+    discipline: { id: discipline, title: pick(d.title, locale) },
+    switcher: await infraSwitcher(locale),
+    tier: tiers.find((t) => t.id === tier) as TierView,
+    previousTier: index > 0 ? (published[index - 1] ?? null) : null,
+    nextTier: index < published.length - 1 ? (published[index + 1] ?? null) : null,
+    title: pick(s.meta.title, locale),
+    summary: pick(s.meta.summary, locale),
+    status: s.meta.status,
+    stack: s.meta.stack,
+    clouds: s.meta.clouds,
+    controls: s.meta.controls.map((c) => labels.get(c) ?? c),
+    pipeline: { discipline: pipelineDiscipline, tier: pipelineTier, title: pick(pipeline.meta.title, locale) },
+    inventory: s.inventory,
+    graphs: s.graphs,
+    readme: s.readme,
+    files: s.files,
+    sourceUrl: s.sourceUrl,
+  };
+}
+
+/** Disciplines with published stacks, for the home page. */
+export async function infraHomeView(locale: Locale) {
+  const catalog = await getCatalog();
+  const infra = await getInfrastructure();
+  return INFRA_DISCIPLINES.map((d) => ({
+    id: d,
+    title: pick(catalog.disciplines[d].title, locale),
+    summary: pick(requireStack(infra.disciplines[d], d).summary, locale),
+    tiers: INFRA_STACKS[d],
+  }));
 }
