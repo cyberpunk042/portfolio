@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lint every example pipeline in catalog/pipelines/<discipline>/<tier>/.
+# Lint the workflows of every example in catalog/pipelines/<discipline>/<tier>/
+# and catalog/infrastructure/<discipline>/<tier>/.
 #
 #   scripts/lint-catalog.sh [EXAMPLE_DIR ...]     (default: all examples)
 #
@@ -28,7 +29,7 @@ done
 if (($# > 0)); then
   examples=("$@")
 else
-  mapfile -t examples < <(find catalog/pipelines -mindepth 2 -maxdepth 2 -type d | sort)
+  mapfile -t examples < <(find catalog/pipelines catalog/infrastructure -mindepth 2 -maxdepth 2 -type d | sort)
 fi
 
 work="$(mktemp -d)"
@@ -37,7 +38,7 @@ trap 'rm -rf "$work"' EXIT
 failed=()
 for example in "${examples[@]}"; do
   example="${example%/}"
-  name="${example#catalog/pipelines/}"
+  name="${example#catalog/}"
   echo "::group::${name}"
   dest="${work}/${name//\//-}"
   mkdir -p "$dest"
