@@ -63,7 +63,29 @@ export const pipelineFileSchema = z
   })
   .strict();
 
+/** catalog/infrastructure/<discipline>/<tier>/catalog.yaml */
+export const stackFileSchema = z
+  .object({
+    id: z.string().regex(/^[a-z]+-[a-z]+$/),
+    discipline: z.enum(DISCIPLINES),
+    tier: z.enum(TIERS),
+    /** Id of the pipeline that deploys to this infrastructure. */
+    pipeline: z.string().regex(/^[a-z]+-[a-z]+$/),
+    title: localized,
+    summary: localized,
+    tool: z.literal("terraform"),
+    clouds: z.array(z.enum(["aws", "gcp", "azure", "github"])).min(1),
+    status: z.enum(STATUSES),
+    entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
+    /** Terraform root modules (directories with their own state), in apply order. */
+    roots: z.array(z.string().regex(/^[a-z0-9][a-z0-9/_-]*$/)).min(1),
+    stack: z.array(z.string().min(1)).min(1),
+    controls: z.array(z.string()).min(1),
+  })
+  .strict();
+
 export type TiersFile = z.infer<typeof tiersFileSchema>;
+export type StackFile = z.infer<typeof stackFileSchema>;
 export type DisciplineFile = z.infer<typeof disciplineFileSchema>;
 export type PipelineFile = z.infer<typeof pipelineFileSchema>;
 

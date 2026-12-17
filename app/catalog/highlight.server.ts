@@ -9,6 +9,7 @@ import sourceHcl from "@wooorm/starry-night/source.hcl";
 import sourceIni from "@wooorm/starry-night/source.ini";
 import sourceJson from "@wooorm/starry-night/source.json";
 import sourcePython from "@wooorm/starry-night/source.python";
+import sourceRego from "@wooorm/starry-night/source.rego";
 import sourceShell from "@wooorm/starry-night/source.shell";
 import sourceToml from "@wooorm/starry-night/source.toml";
 import sourceYaml from "@wooorm/starry-night/source.yaml";
@@ -16,7 +17,7 @@ import textMd from "@wooorm/starry-night/text.md";
 import { toHtml } from "hast-util-to-html";
 import path from "node:path";
 
-const GRAMMARS = [sourceDockerfile, sourceHcl, sourceIni, sourceJson, sourcePython, sourceShell, sourceToml, sourceYaml, textMd];
+const GRAMMARS = [sourceDockerfile, sourceHcl, sourceIni, sourceJson, sourcePython, sourceRego, sourceShell, sourceToml, sourceYaml, textMd];
 
 /** Fence info string / file extension → TextMate scope. */
 const SCOPES: Record<string, string> = {
@@ -32,6 +33,8 @@ const SCOPES: Record<string, string> = {
   dockerfile: "source.dockerfile",
   hcl: "source.hcl",
   tf: "source.hcl",
+  tfvars: "source.hcl",
+  rego: "source.rego",
   terraform: "source.hcl",
   ini: "source.ini",
   cfg: "source.ini",

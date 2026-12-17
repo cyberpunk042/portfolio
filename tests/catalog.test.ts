@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { getCatalog } from "../app/catalog/catalog.server";
 import { buildGraph, cleanLabel, triggersOf } from "../app/catalog/graph";
-import { DISCIPLINES, TIERS } from "../app/catalog/ids";
+import {
+  DISCIPLINES,
+  INFRA_DISCIPLINES,
+  INFRA_STACKS,
+  TIERS,
+} from "../app/catalog/ids";
+import { getInfrastructure } from "../app/catalog/infrastructure.server";
 import { renderReadme } from "../app/catalog/markdown.server";
 import { unpinnedActions } from "../app/catalog/pinning";
 import { workflowSchema } from "../app/catalog/schema";
@@ -167,6 +173,67 @@ describe("catalogue content", () => {
         "utf8",
       );
       expect(live, name).toBe(example);
+    }
+  });
+});
+
+describe("infrastructure catalogue", () => {
+  it("loads every published stack with its graphs, README and inventory", async () => {
+    const infra = await getInfrastructure();
+    for (const d of INFRA_DISCIPLINES) {
+      for (const t of INFRA_STACKS[d]) {
+        const s = infra.stacks[d]?.[t];
+        expect(s, `${d}/${t}`).toBeDefined();
+        if (!s) continue;
+        expect(s.meta.id).toBe(`${d}-${t}`);
+        expect(s.graphs.length, `${d}/${t} graphs`).toBeGreaterThan(0);
+        expect(
+          s.readme.headings.length,
+          `${d}/${t} README sections`,
+        ).toBeGreaterThan(3);
+        expect(s.inventory.map((r) => r.path)).toEqual(s.meta.roots);
+        for (const root of s.inventory) {
+          expect(
+            root.total,
+            `${d}/${t} ${root.path} resources`,
+          ).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it("expands local modules into what they declare", async () => {
+    const infra = await getInfrastructure();
+    const platform = infra.stacks.devops?.enterprise?.inventory.find(
+      (r) => r.path === "envs/production/platform",
+    );
+    const environment = platform?.modules.find(
+      (m) => m.dir === "modules/environment",
+    );
+    expect(environment).toBeDefined();
+    expect(environment?.modules.map((m) => m.dir)).toEqual(
+      expect.arrayContaining(["modules/network", "modules/eks"]),
+    );
+    expect(environment?.resources.map((r) => r.type)).toContain(
+      "aws_eks_capability",
+    );
+    const own = environment?.resources.reduce((n, r) => n + r.count, 0) ?? 0;
+    const below = environment?.modules.reduce((n, m) => n + m.total, 0) ?? 0;
+    expect(environment?.total).toBe(own + below);
+  });
+
+  it("assigns every declared control to at least one published stack", async () => {
+    const infra = await getInfrastructure();
+    for (const d of INFRA_DISCIPLINES) {
+      const used = new Set(
+        INFRA_STACKS[d].flatMap(
+          (t) => infra.stacks[d]?.[t]?.meta.controls ?? [],
+        ),
+      );
+      const unused = (infra.disciplines[d]?.controls ?? [])
+        .map((c) => c.id)
+        .filter((id) => !used.has(id));
+      expect(unused, d).toEqual([]);
     }
   });
 });

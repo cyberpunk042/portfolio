@@ -112,6 +112,37 @@ export interface UiStrings {
     previous: string;
     next: string;
   };
+  infra: {
+    title: string;
+    intro: string;
+    /** Shown for a discipline whose stacks are not published yet. */
+    planned: string;
+    /** Accessible name of an unpublished cell in the switcher. */
+    notPublished: string;
+    stacks: string;
+    compareIntro: string;
+    compareLink: string;
+    pagerLabel: string;
+    graph: string;
+    graphIntro: string;
+    inventory: string;
+    inventoryIntro: string;
+    declaredHere: string;
+    remoteModule: string;
+    roots: Plural;
+    resources: Plural;
+    dataSources: Plural;
+    modules: Plural;
+    filesIntro: string;
+    status: Record<"statically-validated" | "executed", string>;
+    clouds: string;
+    pipeline: string;
+    /** Link from a pipeline page to its stack. */
+    deploysTo: string;
+    /** Home page section. */
+    homeIntro: string;
+    open: string;
+  };
   pipeline: {
     title: string;
     stage: string;
@@ -132,6 +163,7 @@ export const UI: Record<Locale, UiStrings> = {
     breadcrumb: "Breadcrumb",
     nav: {
       pipelines: "Pipelines",
+      infrastructure: "Infrastructure",
       projects: "Projects",
       experience: "Experience",
       skills: "Skills",
@@ -259,6 +291,43 @@ export const UI: Record<Locale, UiStrings> = {
       previous: "Smaller tier",
       next: "Larger tier",
     },
+    infra: {
+      title: "Infrastructure catalogue",
+      intro:
+        "The infrastructure each pipeline of the catalogue deploys to, written in Terraform: cloud accounts and projects, networks, clusters, registries, identities, and the GitHub settings the pipeline relies on. Each stack has its own change workflow and tests; the graph, resource inventory, files and explanation below are generated from the repository at build time.",
+      planned:
+        "Planned. The infrastructure for these pipelines is not published yet.",
+      notPublished: "not published yet",
+      stacks: "The stacks",
+      compareIntro:
+        "What each size adds to the infrastructure, and why. A control appears only at the size where it pays for itself.",
+      compareLink: "Compare the sizes",
+      pagerLabel: "Other sizes of this infrastructure",
+      graph: "Change workflow",
+      graphIntro:
+        "The jobs that check, plan and apply this infrastructure, computed from its workflow files. Columns run left to right in execution order.",
+      inventory: "Resource inventory",
+      inventoryIntro:
+        "Every Terraform root (each with its own state), in apply order, and the resource blocks it declares, directly and through the modules it calls. Read from the .tf files at build time. Counts are blocks, not instances: count and for_each create several instances of some of them on apply.",
+      declaredHere: "Declared in this root",
+      remoteModule: "remote module",
+      roots: { one: "root", other: "roots" },
+      resources: { one: "resource block", other: "resource blocks" },
+      dataSources: { one: "data source", other: "data sources" },
+      modules: { one: "module", other: "modules" },
+      filesIntro: "Every file of this stack, exactly as committed.",
+      status: {
+        "statically-validated":
+          "Statically validated (fmt, validate, terraform test with mock providers, TFLint, Trivy, Checkov); not applied to a real account",
+        executed: "Applied to a real account",
+      },
+      clouds: "Providers",
+      pipeline: "Pipeline",
+      deploysTo: "The infrastructure it deploys to",
+      homeIntro:
+        "The Terraform behind the pipelines: what each one deploys to, with its own plan, policy and apply workflow.",
+      open: "Open the infrastructure catalogue",
+    },
     pipeline: {
       title: "Pipeline topology",
       stage: "Stage",
@@ -278,6 +347,7 @@ export const UI: Record<Locale, UiStrings> = {
     breadcrumb: "Fil d’Ariane",
     nav: {
       pipelines: "Pipelines",
+      infrastructure: "Infrastructure",
       projects: "Projets",
       experience: "Expérience",
       skills: "Compétences",
@@ -406,6 +476,43 @@ export const UI: Record<Locale, UiStrings> = {
       notIncluded: "Non inclus",
       previous: "Palier inférieur",
       next: "Palier supérieur",
+    },
+    infra: {
+      title: "Catalogue d'infrastructure",
+      intro:
+        "L'infrastructure sur laquelle déploie chaque pipeline du catalogue, écrite en Terraform : comptes et projets infonuagiques, réseaux, grappes, registres, identités, et les réglages GitHub dont le pipeline dépend. Chaque pile a son propre workflow de changement et ses tests; le graphe, l'inventaire des ressources, les fichiers et l'explication ci-dessous sont générés à partir du dépôt au build.",
+      planned:
+        "Prévu. L'infrastructure de ces pipelines n'est pas encore publiée.",
+      notPublished: "pas encore publiée",
+      stacks: "Les piles",
+      compareIntro:
+        "Ce que chaque taille ajoute à l'infrastructure, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
+      compareLink: "Comparer les tailles",
+      pagerLabel: "Autres tailles de cette infrastructure",
+      graph: "Workflow de changement",
+      graphIntro:
+        "Les tâches qui vérifient, planifient et appliquent cette infrastructure, calculées à partir de ses fichiers de workflow. Les colonnes se lisent de gauche à droite dans l'ordre d'exécution.",
+      inventory: "Inventaire des ressources",
+      inventoryIntro:
+        "Chaque racine Terraform (chacune avec son propre état), dans l'ordre d'application, et les blocs de ressources qu'elle déclare, directement et par les modules qu'elle appelle. Lu dans les fichiers .tf au build. Les nombres comptent des blocs, pas des instances : count et for_each en multiplient certains à l'application.",
+      declaredHere: "Déclarées dans cette racine",
+      remoteModule: "module distant",
+      roots: { one: "racine", other: "racines" },
+      resources: { one: "bloc de ressource", other: "blocs de ressources" },
+      dataSources: { one: "source de données", other: "sources de données" },
+      modules: { one: "module", other: "modules" },
+      filesIntro: "Chaque fichier de cette pile, exactement tel que versionné.",
+      status: {
+        "statically-validated":
+          "Validée statiquement (fmt, validate, terraform test avec fournisseurs simulés, TFLint, Trivy, Checkov); non appliquée à un vrai compte",
+        executed: "Appliquée à un vrai compte",
+      },
+      clouds: "Fournisseurs",
+      pipeline: "Pipeline",
+      deploysTo: "L'infrastructure sur laquelle il déploie",
+      homeIntro:
+        "Le Terraform derrière les pipelines : ce sur quoi chacun déploie, avec son propre workflow de plan, de politiques et d'application.",
+      open: "Ouvrir le catalogue d'infrastructure",
     },
     pipeline: {
       title: "Topologie du pipeline",

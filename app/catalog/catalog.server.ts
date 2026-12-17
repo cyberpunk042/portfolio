@@ -58,7 +58,7 @@ export interface Catalog {
   pipelines: Record<Discipline, Record<Tier, Pipeline>>;
 }
 
-async function readYaml<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S>> {
+export async function readYaml<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S>> {
   const raw: unknown = parse(await readFile(file, "utf8"));
   const result = schema.safeParse(raw);
   if (!result.success) {
@@ -94,7 +94,7 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 /** Entry workflows plus every local reusable workflow they call, in order. */
-function graphOrder(entrypoints: string[], graphs: Map<string, WorkflowGraph>): WorkflowGraph[] {
+function graphOrder(entrypoints: readonly string[], graphs: Map<string, WorkflowGraph>): WorkflowGraph[] {
   const ordered: WorkflowGraph[] = [];
   const seen = new Set<string>();
   const visit = (p: string) => {
@@ -110,18 +110,16 @@ function graphOrder(entrypoints: string[], graphs: Map<string, WorkflowGraph>): 
   return ordered;
 }
 
-async function loadPipeline(discipline: DisciplineFile, tier: Tier): Promise<Pipeline> {
-  const dir = path.join(PIPELINES_ROOT, discipline.id, tier);
+/**
+ * Files and workflow graphs of one example directory (a pipeline or a stack):
+ * every file highlighted, every workflow pinned and parsed, every declared
+ * entrypoint present. Shared by both catalogues so they apply the same rules.
+ */
+export async function loadExampleFiles(
+  dir: string,
+  entrypoints: readonly string[],
+): Promise<{ graphs: WorkflowGraph[]; files: CatalogFile[] }> {
   const rel = path.relative(process.cwd(), dir);
-  const meta = await readYaml(path.join(dir, "catalog.yaml"), pipelineFileSchema);
-
-  if (meta.discipline !== discipline.id || meta.tier !== tier || meta.id !== `${discipline.id}-${tier}`) {
-    throw new Error(`catalog: ${rel}/catalog.yaml id/discipline/tier do not match its directory`);
-  }
-  const known = new Set(discipline.controls.map((c) => c.id));
-  const unknown = meta.controls.filter((c) => !known.has(c));
-  if (unknown.length > 0) throw new Error(`catalog: ${rel} uses undeclared controls: ${unknown.join(", ")}`);
-
   const files = await listFiles(dir);
   const graphs = new Map<string, WorkflowGraph>();
   const rendered: CatalogFile[] = [];
@@ -139,9 +137,29 @@ async function loadPipeline(discipline: DisciplineFile, tier: Tier): Promise<Pip
     rendered.push({ path: file, language, lines: text.split("\n").length, html: await highlight(text, language) });
   }
 
-  for (const entry of meta.entrypoints) {
+  for (const entry of entrypoints) {
     if (!graphs.has(entry)) throw new Error(`catalog: ${rel} entrypoint ${entry} not found`);
   }
+  return { graphs: graphOrder(entrypoints, graphs), files: rendered };
+}
+
+/** Fails the build when an example names a control its discipline does not declare. */
+export function checkControls(rel: string, discipline: DisciplineFile, controls: readonly string[]): void {
+  const known = new Set(discipline.controls.map((c) => c.id));
+  const unknown = controls.filter((c) => !known.has(c));
+  if (unknown.length > 0) throw new Error(`catalog: ${rel} uses undeclared controls: ${unknown.join(", ")}`);
+}
+
+async function loadPipeline(discipline: DisciplineFile, tier: Tier): Promise<Pipeline> {
+  const dir = path.join(PIPELINES_ROOT, discipline.id, tier);
+  const rel = path.relative(process.cwd(), dir);
+  const meta = await readYaml(path.join(dir, "catalog.yaml"), pipelineFileSchema);
+
+  if (meta.discipline !== discipline.id || meta.tier !== tier || meta.id !== `${discipline.id}-${tier}`) {
+    throw new Error(`catalog: ${rel}/catalog.yaml id/discipline/tier do not match its directory`);
+  }
+  checkControls(rel, discipline, meta.controls);
+  const { graphs, files } = await loadExampleFiles(dir, meta.entrypoints);
 
   const repoPath = `catalog/pipelines/${discipline.id}/${tier}`;
   const readme = await renderReadme(
@@ -152,8 +170,8 @@ async function loadPipeline(discipline: DisciplineFile, tier: Tier): Promise<Pip
   return {
     meta,
     readme,
-    graphs: graphOrder(meta.entrypoints, graphs),
-    files: rendered,
+    graphs,
+    files,
     sourceUrl: `${IDENTITY.repo}/tree/main/${repoPath}`,
   };
 }

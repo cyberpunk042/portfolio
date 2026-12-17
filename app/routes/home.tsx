@@ -1,11 +1,11 @@
 import { Link } from "react-router";
-import { catalogIndexView } from "../catalog/view.server";
+import { catalogIndexView, infraHomeView } from "../catalog/view.server";
 import { ProjectCard } from "../components/ProjectCard";
 import { Tags } from "../components/Tags";
 import { pageContext } from "../content/index.server";
 import { formatDate, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
-import { pagePath, pipelinePath } from "../routes.manifest";
+import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/home";
 
 const FEATURED = 3;
@@ -25,6 +25,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         summary: d.summary,
       })),
     },
+    infrastructure: await infraHomeView(locale),
     featured: content.projects.items
       .slice(0, FEATURED)
       .map(({ body: _body, ...summary }) => summary),
@@ -40,7 +41,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { locale, profile, featured, catalog } = loaderData;
+  const { locale, profile, featured, catalog, infrastructure } = loaderData;
   const ui = UI[locale];
   return (
     <>
@@ -107,6 +108,41 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="infra-title">
+        <div className="section__header">
+          <h2 id="infra-title">{ui.infra.title}</h2>
+          <Link to={pagePath("infrastructure", locale)}>{ui.infra.open} →</Link>
+        </div>
+        <p className="prose muted">{ui.infra.homeIntro}</p>
+        <div className="grid grid--3">
+          {infrastructure.map((d) => (
+            <article key={d.id} className="card discipline-card">
+              <h3>
+                <Link to={infrastructurePath(locale, d.id)}>{d.title}</Link>
+              </h3>
+              <p>{d.summary}</p>
+              <ul className="tier-links">
+                {catalog.tiers
+                  .filter((t) => d.tiers.includes(t.id))
+                  .map((t) => (
+                    <li key={t.id}>
+                      <Link
+                        to={infrastructurePath(locale, d.id, t.id)}
+                        className={`tier-link tier-link--${t.id}`}
+                      >
+                        <span className="visually-hidden">
+                          {ui.nav.infrastructure}, {d.title},{" "}
+                        </span>
+                        {t.label}
+                      </Link>
+                    </li>
+                  ))}
               </ul>
             </article>
           ))}

@@ -1,8 +1,8 @@
 import { Link } from "react-router";
-import { PipelineCard } from "../components/PipelineCard";
+import { CatalogCard } from "../components/CatalogCard";
 import { catalogIndexView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
-import { UI } from "../i18n/ui";
+import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/pipelines";
@@ -58,11 +58,13 @@ export default function Pipelines({ loaderData }: Route.ComponentProps) {
           <p className="prose muted">{d.summary}</p>
           <div className="grid grid--3">
             {d.pipelines.map((p) => (
-              <PipelineCard
+              <CatalogCard
                 key={p.tier}
                 {...p}
                 eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
-                locale={locale}
+                detail={`${String(p.controls)} ${ui.controls.toLowerCase()} · ${count(p.jobs, ui.jobs)}`}
+                to={pipelinePath(locale, p.discipline, p.tier)}
+                stackLabel={ui.stack}
               />
             ))}
           </div>
