@@ -238,7 +238,7 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
                         {f.language ?? "text"} · {count(f.lines, ui.lines)}
                       </span>
                     </summary>
-                    <pre className="code" lang="en">
+                    <pre className="code" lang="en" tabIndex={0}>
                       <code dangerouslySetInnerHTML={{ __html: f.html }} />
                     </pre>
                   </details>
