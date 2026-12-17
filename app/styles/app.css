@@ -1345,3 +1345,33 @@ tbody tr:last-child > * {
 .tier-link:hover {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
+
+/* ==========================================================================
+   Reflow at 320 px (UX-8; WCAG 1.4.10)
+   ========================================================================== */
+/* A scroll box must also contain its absolutely positioned descendants
+   (e.g. .visually-hidden labels in table cells); without a positioned
+   ancestor they are laid out against the page and widen it. */
+.table-wrap,
+.code,
+.wf-graph__scroll,
+.site-nav ul {
+  position: relative;
+}
+/* Long paths and identifiers may break anywhere rather than widen the page. */
+.markdown :not(pre) > code,
+.file summary code,
+.facts code,
+.wf-graph__caption code {
+  overflow-wrap: anywhere;
+}
+/* Prose (e.g. a bare URL in a README) breaks long words only when needed. */
+.markdown {
+  overflow-wrap: break-word;
+}
+.file summary {
+  flex-wrap: wrap;
+}
+.file summary code {
+  min-width: 0;
+}
