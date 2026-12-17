@@ -1,7 +1,20 @@
 # One Argo CD Application per apps/<service>/overlays/<environment> directory.
-# Adding a service or an environment is a directory in Git, not a ticket to the
-# platform team. Each environment's Argo CD instance only matches its own
-# overlays (see the path filter), so production never syncs staging changes.
+# Adding an environment's overlay for a service is a directory in Git; the
+# service itself is declared once, in the platform's services.yaml (its ECR
+# repository, namespace and deploy permission). Each environment's Argo CD
+# only matches its own overlays (see the path filter), so production never
+# syncs staging changes.
+#
+# This is the production ApplicationSet that the platform's Terraform applies
+# (infrastructure/devops/enterprise, envs/production/gitops). It is shown
+# here so the repository layout and the Applications it produces can be read
+# in one place. Argo CD runs as the EKS managed capability, which means:
+#   - repoURL goes through the account's CodeConnections connection, so no
+#     Git credential is stored in the cluster;
+#   - the destination is the registered cluster's name: the capability does
+#     not support https://kubernetes.default.svc;
+#   - no CreateNamespace: namespaces belong to the platform, and Argo CD can
+#     only edit inside <service>-<environment>.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -12,7 +25,7 @@ spec:
   goTemplateOptions: ["missingkey=error"]
   generators:
     - git:
-        repoURL: https://github.com/OWNER/platform-deployments.git
+        repoURL: https://codeconnections.ca-central-1.amazonaws.com/git-http/123456789012/ca-central-1/CONNECTION-ID/OWNER/platform-deployments.git
         revision: main
         directories:
           - path: apps/*/overlays/production
@@ -24,18 +37,16 @@ spec:
     spec:
       project: production
       source:
-        repoURL: https://github.com/OWNER/platform-deployments.git
+        repoURL: https://codeconnections.ca-central-1.amazonaws.com/git-http/123456789012/ca-central-1/CONNECTION-ID/OWNER/platform-deployments.git
         targetRevision: main
         path: '{{ .path.path }}'
       destination:
-        server: https://kubernetes.default.svc
+        name: in-cluster
         namespace: '{{ index .path.segments 1 }}-production'
       syncPolicy:
         automated:
           prune: true
           selfHeal: true # drift is reverted to what Git says
-        syncOptions:
-          - CreateNamespace=true
         retry:
           limit: 3
           backoff: { duration: 30s, factor: 2, maxDuration: 5m }

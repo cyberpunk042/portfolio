@@ -139,13 +139,19 @@ apps/<service>/overlays/<env>/       namespace, replicas, images: [app-image →
 argocd/applicationset.yaml           one Application per apps/*/overlays/production
 ```
 
-- **Adding a service or an environment** means adding a directory, not filing a platform ticket.
+- **Adding an overlay** is a directory in Git. A new **service** is also declared once on the platform side (its ECR repository, its namespace and Argo CD's permission to deploy there); in the [infrastructure stack](../../../infrastructure/devops/enterprise/README.md) that is one line in `services.yaml`.
 - **Per-environment Argo CD instances** only match their own overlays, so the production instance never reads staging paths.
 - **`selfHeal: true`** reverts manual drift back to what Git says.
+- **Argo CD as the EKS managed capability** shapes the ApplicationSet:
+  - `repoURL` goes through an AWS CodeConnections connection, so no Git credential is stored in the cluster;
+  - the destination is the registered cluster's **name** (`in-cluster`), because the capability does not support `https://kubernetes.default.svc`;
+  - there is no `CreateNamespace`: namespaces belong to the platform, and Argo CD can only edit inside `<service>-<environment>`.
+
+  The infrastructure stack applies this ApplicationSet (one per environment); the file here shows what it produces.
 
 Validated locally:
 - Both overlays build with kustomize v5.8.3 and pass `kubeconform -strict` against the Kubernetes 1.36 schemas.
-- The ApplicationSet passes against its CRD schema from the community CRD catalogue. A negative check (a misspelled field) fails as expected.
+- The ApplicationSet passes `kubeconform -strict` (v0.8.0) against its CRD schema from the community CRD catalogue. A negative check (a misspelled field) fails as expected.
 
 ---
 
@@ -156,7 +162,7 @@ Validated locally:
 | CI as a path into clusters | CI has **no** Kubernetes credentials. Clusters pull from Git. |
 | Over-broad Git write access | GitHub App token: one repository, `contents: write`, one hour. The App's private key is a secret on the environments that use it. |
 | Token left on disk | GitOps checkouts use `persist-credentials: false`; git gets the token through `gh auth setup-git` (a credential helper), so `.git/config` never contains it. zizmor in *auditor* mode reports no findings. |
-| Who can change production | Only `promote.yml`'s `promote` job, behind required reviewers with self-review prevented. Protect the GitOps repository's `production` paths with a ruleset (only the App may push; humans go through PRs). |
+| Who can change production | Only `promote.yml`'s `promote` job, behind required reviewers with self-review prevented. Protect the GitOps repository's `main` with a ruleset: only the App may push; humans go through PRs (the infrastructure stack's `shared/github` does this). |
 | Supply chain | SHA-pinned actions; kustomize installed from its release with a pinned SHA-256; provenance on every image; Dependabot with a 7-day cooldown. |
 | Injection | Workflow inputs reach shell only through `env:`; service names and digests are validated with strict regexes before use. |
 
@@ -185,7 +191,9 @@ Validated locally:
 5. **Environments**:
    - `staging`: branch policy `main`.
    - `production`: branch policy `main`, required reviewers (a change-approver team), *Prevent self-review*.
-6. **Argo CD**: one instance (or project) per environment, plus an ApplicationSet like the example per environment.
+6. **Argo CD**: one instance per environment, plus an ApplicationSet like the example per environment.
+
+All of the above, except the App's private key, as Terraform: [DevOps · Enterprise infrastructure](../../../infrastructure/devops/enterprise/README.md). It sets up separate AWS accounts, private EKS clusters with Argo CD as a managed capability, the rulesets, the environments and the variables.
 
 ---
 

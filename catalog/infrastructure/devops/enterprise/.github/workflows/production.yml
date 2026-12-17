@@ -1,0 +1,103 @@
+# Production infrastructure change: ticketed, outside freezes, approved.
+#
+#   validate             ticket format; change window (skipped only for an
+#                        emergency)
+#   production-platform  plan → change approver reviews the plan → change
+#                        window checked again → apply that plan
+#   production-gitops    the same, on the production runner in the VPC
+#
+# Run it from main after the change has been applied to staging by
+# terraform.yml. The approver reviews the plan in the run's job summary;
+# the change ticket is recorded in the run, in the deployment and in the
+# AWS session name (CloudTrail).
+name: production
+
+on:
+  workflow_dispatch:
+    inputs:
+      change-ticket:
+        description: Change ticket (CHG + 7 digits)
+        type: string
+        required: true
+      roots:
+        description: Roots to change
+        type: choice
+        options: [platform-and-gitops, platform, gitops]
+        default: platform-and-gitops
+      emergency:
+        description: Emergency change (ignores freezes; approval still required)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One production change at a time, never cancelled halfway.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Ticket and change window
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run production changes from main: what is applied must be what was reviewed and merged."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Change ticket
+        env:
+          TICKET: ${{ inputs.change-ticket }}
+          EMERGENCY: ${{ inputs.emergency }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          [[ "$TICKET" =~ ^CHG[0-9]{7}$ ]] || { echo "::error::change-ticket must be CHG followed by 7 digits"; exit 1; }
+          {
+            echo "### Production change ${TICKET}"
+            echo "- Requested by: ${ACTOR}"
+            echo "- Emergency: ${EMERGENCY}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Change window
+        if: ${{ !inputs.emergency }}
+        run: scripts/check-change-window.sh change-freezes.tsv
+
+  production-platform:
+    if: inputs.roots != 'gitops'
+    needs: validate
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with:
+      id: production-platform
+      root: envs/production/platform
+      scope: production
+      apply: true
+      change-ticket: ${{ inputs.change-ticket }}
+      check-freeze: ${{ !inputs.emergency }}
+
+  production-gitops:
+    if: always() && !failure() && !cancelled() && inputs.roots != 'platform'
+    needs: [validate, production-platform]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with:
+      id: production-gitops
+      root: envs/production/gitops
+      scope: production
+      vpc: true
+      apply: true
+      change-ticket: ${{ inputs.change-ticket }}
+      check-freeze: ${{ !inputs.emergency }}

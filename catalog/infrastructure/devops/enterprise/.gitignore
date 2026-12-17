@@ -1,0 +1,17 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+plan.json
+plan.txt
+crash.log
+# Each root's terraform.tfvars is committed: non-secret settings (Identity
+# Center group IDs, App IDs), reviewed like code. Anything else stays local,
+# including bootstrap's backend file, which names the accounts.
+*.tfvars
+!terraform.tfvars
+*.s3.tfbackend
+# Lock files belong to root modules (bootstrap, shared/*, envs/*/*), not to
+# reusable modules.
+modules/**/.terraform.lock.hcl

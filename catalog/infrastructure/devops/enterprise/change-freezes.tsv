@@ -1,0 +1,6 @@
+# Production change freezes for infrastructure. One per line, tab-separated,
+# times in UTC: start (ISO 8601)	end (ISO 8601, exclusive)	reason
+# Keep it identical to the application's calendar (deploy/change-freezes.tsv
+# of the monorepo): a freeze covers both.
+2026-12-18T22:00:00Z	2027-01-05T13:00:00Z	Year-end freeze
+2027-03-31T00:00:00Z	2027-04-01T12:00:00Z	Fiscal quarter close
