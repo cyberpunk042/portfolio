@@ -1,0 +1,27 @@
+id: devops
+title: { en: DevOps, fr: DevOps }
+summary:
+  en: The infrastructure each DevOps pipeline deploys to, from one Cloud Run service to multi-account Kubernetes run by GitOps, and the workflow that changes it.
+  fr: L'infrastructure sur laquelle déploie chaque pipeline DevOps, d'un service Cloud Run unique jusqu'à du Kubernetes multicomptes piloté par GitOps, et le workflow qui la modifie.
+controls:
+  - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
+  - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
+  - { id: immutable-trust, label: { en: "Trust bound to immutable repository IDs", fr: "Confiance liée aux ID immuables du dépôt" } }
+  - { id: split-identities, label: { en: "Separate plan and apply identities", fr: "Identités distinctes pour plan et apply" } }
+  - { id: bounded-iam-admin, label: { en: "IAM administration limited to listed roles", fr: "Administration IAM limitée aux rôles listés" } }
+  - { id: static-checks, label: { en: "fmt, validate, TFLint and misconfiguration scan", fr: "fmt, validate, TFLint et analyse de mauvaises configurations" } }
+  - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
+  - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
+  - { id: deletion-protection, label: { en: "Deletion protection on stateful resources", fr: "Protection contre la suppression des ressources à état" } }
+  - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }
+  - { id: state-per-environment, label: { en: "One state per environment", fr: "Un état par environnement" } }
+  - { id: reviewed-plan, label: { en: "The reviewed plan is the one applied", fr: "Le plan relu est celui qui est appliqué" } }
+  - { id: apply-approval, label: { en: "Approval before production apply", fr: "Approbation avant l'apply en production" } }
+  - { id: github-as-code, label: { en: "GitHub environments and rulesets as code", fr: "Environnements et règles GitHub en code" } }
+  - { id: no-secrets-in-state, label: { en: "No secret in state or plan", fr: "Aucun secret dans l'état ni le plan" } }
+  - { id: second-scanner, label: { en: "Second misconfiguration engine", fr: "Second moteur d'analyse de configuration" } }
+  - { id: account-isolation, label: { en: "One cloud account per environment", fr: "Un compte infonuagique par environnement" } }
+  - { id: policy-as-code, label: { en: "Policy as code on the plan", fr: "Politiques en code sur le plan" } }
+  - { id: merge-queue, label: { en: "Merge queue", fr: "File de fusion" } }
+  - { id: change-control, label: { en: "Change-controlled production applies", fr: "Apply en production sous contrôle du changement" } }
+  - { id: drift-detection, label: { en: "Nightly drift detection", fr: "Détection nocturne des dérives" } }

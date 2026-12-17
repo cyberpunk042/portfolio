@@ -4,6 +4,7 @@
 #   quality    ─┐
 #   catalog    ─┤
 #   catalog-ml ─┤
+#   catalog-iac─┤
 #   secrets    ─┼─► security-gate (single required check) ─► deploy (main only)
 #   sast       ─┤                                              ▲
 #   sca        ─┘                                              │
@@ -12,6 +13,10 @@
 # catalog / catalog-ml check the example pipelines the site publishes: they
 # are never executed as workflows here, so they are linted (actionlint,
 # ShellCheck, zizmor) and the MLOps examples' Python code is tested.
+# catalog-iac does the same for the Terraform examples: fmt, validate,
+# `terraform test` against mock providers, TFLint, Trivy, Checkov (the
+# examples' pinned image, by digest) and policy tests.
+# Nothing is planned or applied: no cloud credentials exist in this repository.
 #
 # secrets / sast / sca are the reusable workflows from
 # catalog/pipelines/devsecops/enterprise, used unchanged (a unit test fails
@@ -123,6 +128,21 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest
 
+  catalog-iac:
+    name: Catalogue IaC (fmt · validate · test · TFLint · Trivy · Checkov)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned, checksum-verified IaC tools
+        run: scripts/install-iac-tools.sh >> "$GITHUB_PATH"
+      - name: Check every Terraform example
+        run: scripts/lint-iac.sh
+
   secrets:
     name: Secrets
     uses: ./.github/workflows/_secrets.yml
@@ -159,7 +179,7 @@ jobs:
   security-gate:
     name: security-gate
     if: always()
-    needs: [quality, catalog, catalog-ml, secrets, sast, sca]
+    needs: [quality, catalog, catalog-ml, catalog-iac, secrets, sast, sca]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

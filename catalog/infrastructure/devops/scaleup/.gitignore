@@ -1,0 +1,11 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+crash.log
+*.tfvars
+!*.tfvars.example
+# Lock files belong to root modules (bootstrap, global, envs/*), not to
+# reusable modules.
+modules/**/.terraform.lock.hcl

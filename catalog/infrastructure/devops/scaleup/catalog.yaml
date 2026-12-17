@@ -1,0 +1,41 @@
+id: devops-scaleup
+discipline: devops
+tier: scaleup
+pipeline: devops-scaleup
+title:
+  en: Two EKS environments and their gates, as code
+  fr: Deux environnements EKS et leurs barrières, en code
+summary:
+  en: The AWS and GitHub side of the Scale-up pipeline in its own repository — ECR, a VPC and an EKS Auto Mode cluster per environment, namespace-scoped deploy roles, and the application repository's environments, reviewers, variables and ruleset. Each root has its own state; pull requests plan read-only, and on main the saved plan is applied behind a GitHub environment, with a reviewer for production. A permissions boundary keeps every role Terraform creates below the roles that create them.
+  fr: Le côté AWS et GitHub du pipeline Scale-up, dans son propre dépôt — ECR, un VPC et une grappe EKS en mode Auto par environnement, des rôles de déploiement limités à un espace de noms, et les environnements, approbateurs, variables et règles du dépôt applicatif. Chaque racine a son propre état ; les pull requests planifient en lecture seule, et sur main le plan enregistré est appliqué derrière un environnement GitHub, avec un approbateur pour la production. Une limite de permissions garde chaque rôle créé par Terraform sous les rôles qui le créent.
+tool: terraform
+clouds: [aws, github]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+  - .github/workflows/_root.yml
+roots:
+  - bootstrap
+  - global
+  - envs/staging/platform
+  - envs/staging/cluster
+  - envs/production/platform
+  - envs/production/cluster
+stack: [Terraform 1.17, aws provider 6.75, github provider 6.13, kubernetes provider 3.6, EKS Auto Mode, ECR, S3 state with KMS, IAM permissions boundary, GitHub Apps, TFLint, Trivy, Checkov]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - split-identities
+  - bounded-iam-admin
+  - static-checks
+  - unit-tests
+  - plan-on-pr
+  - deletion-protection
+  - pipeline-contract
+  - state-per-environment
+  - reviewed-plan
+  - apply-approval
+  - github-as-code
+  - no-secrets-in-state
+  - second-scanner
