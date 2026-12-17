@@ -34,3 +34,14 @@ controls:
   - { id: configuration-history, label: { en: "Configuration history of every resource (AWS Config)", fr: "Historique de configuration de chaque ressource (AWS Config)" } }
   - { id: vulnerability-scanning, label: { en: "Continuous vulnerability scanning of images, instances and functions (Inspector)", fr: "Analyse continue des vulnérabilités des images, instances et fonctions (Inspector)" } }
   - { id: unused-access-analysis, label: { en: "Unused roles, keys and permissions reported", fr: "Rôles, clés et permissions inutilisés signalés" } }
+  - { id: no-management-credentials, label: { en: "CI never holds management-account credentials", fr: "La CI ne détient jamais d'identifiants du compte de gestion" } }
+  - { id: delegated-administration, label: { en: "Security services run from a delegated security account, within a delegation policy", fr: "Services de sécurité exploités depuis un compte de sécurité délégué, dans les limites d'une politique de délégation" } }
+  - { id: code-owner-review, label: { en: "Two reviews, one by a code owner, on the security repository", fr: "Deux relectures, dont une par un propriétaire du code, sur le dépôt de sécurité" } }
+  - { id: org-ruleset, label: { en: "Organisation ruleset on every default branch: central security workflow and CodeQL required", fr: "Règles d'organisation sur chaque branche par défaut : workflow de sécurité central et CodeQL requis" } }
+  - { id: actions-allowlist, label: { en: "Actions allow-listed and pinned by SHA; read-only workflow token", fr: "Actions sur liste blanche et épinglées par SHA; jeton de workflow en lecture seule" } }
+  - { id: central-log-archive, label: { en: "Organisation trail and Config history in a separate log-archive account", fr: "Piste d'organisation et historique Config dans un compte d'archivage distinct" } }
+  - { id: organization-detection, label: { en: "Every existing and new account enrolled in detection automatically", fr: "Chaque compte existant et nouveau inscrit automatiquement à la détection" } }
+  - { id: guardrail-policies, label: { en: "SCPs no account can lift protect the security baseline", fr: "Des SCP qu'aucun compte ne peut lever protègent la base de sécurité" } }
+  - { id: data-perimeter, label: { en: "Data perimeter around the organisation (RCP)", fr: "Périmètre de données autour de l'organisation (RCP)" } }
+  - { id: region-restriction, label: { en: "One region, plus global services", fr: "Une seule région, plus les services globaux" } }
+  - { id: centralized-root, label: { en: "No root credentials in member accounts", fr: "Aucun identifiant root dans les comptes membres" } }

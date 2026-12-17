@@ -1,0 +1,9 @@
+# Who must approve a change, by path (this repository's ruleset requires a
+# code owner's review). Replace ORG and the team names with yours.
+*                  @ORG/security-team
+# Guardrails over every account and every repository: two teams.
+/organization/     @ORG/security-team @ORG/platform-team
+/github/           @ORG/security-team @ORG/platform-team
+# The roles CI runs as and the gates that protect them.
+/bootstrap/        @ORG/security-team @ORG/platform-team
+/.github/          @ORG/security-team @ORG/platform-team

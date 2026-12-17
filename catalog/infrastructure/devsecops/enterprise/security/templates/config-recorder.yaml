@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS Config in one member account, delivering to the organisation's log
+  archive. Deployed to every member account by the config-recorder StackSet
+  (security/config.tf); the management account is recorded by bootstrap
+  with the same settings (bootstrap/management.tf).
+
+Parameters:
+  RecorderRoleName:
+    Type: String
+    Description: >-
+      Name of the recorder's role. The history bucket and the log key admit
+      this name, in an account of the organisation, and nothing else.
+  BucketName:
+    Type: String
+    Description: The organisation's Config history bucket, in the log-archive account.
+  KeyArn:
+    Type: String
+    Description: The log-archive key that encrypts the history.
+
+Resources:
+  # A role, not AWS Config's service-linked role: only a role can be named
+  # in an organisation-wide bucket policy (AWS Config Developer Guide,
+  # "Permissions for the Amazon S3 Bucket"). Its name is protected by the
+  # protect-security-baseline SCP.
+  RecorderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RecorderRoleName
+      Description: AWS Config recorder, delivering to the organisation's log archive.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWS_ConfigRole
+      Policies:
+        - PolicyName: delivery
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: OwnPrefix
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:PutObjectAcl
+                Resource: !Sub arn:${AWS::Partition}:s3:::${BucketName}/AWSLogs/${AWS::AccountId}/Config/*
+                Condition:
+                  StringEquals:
+                    s3:x-amz-acl: bucket-owner-full-control
+              - Sid: BucketChecks
+                Effect: Allow
+                Action:
+                  - s3:GetBucketAcl
+                  - s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${BucketName}
+              - Sid: LogKey
+                Effect: Allow
+                Action:
+                  - kms:Decrypt
+                  - kms:GenerateDataKey
+                Resource: !Ref KeyArn
+
+  # Every supported resource type, including ones AWS adds later, and the
+  # global ones (IAM): this is the account's only recorder, in its only
+  # region.
+  Recorder:
+    Type: AWS::Config::ConfigurationRecorder
+    Properties:
+      Name: default
+      RoleARN: !GetAtt RecorderRole.Arn
+      RecordingGroup:
+        AllSupported: true
+        IncludeGlobalResourceTypes: true
+      RecordingMode:
+        RecordingFrequency: CONTINUOUS
+
+  # CloudFormation starts the recorder once its delivery channel exists.
+  DeliveryChannel:
+    Type: AWS::Config::DeliveryChannel
+    Properties:
+      Name: default
+      S3BucketName: !Ref BucketName
+      S3KmsKeyArn: !Ref KeyArn
+      ConfigSnapshotDeliveryProperties:
+        DeliveryFrequency: TwentyFour_Hours
+    DependsOn: Recorder

@@ -336,6 +336,8 @@ Edit `account/terraform.tfvars`: the `alert_emails`, the `security_contact` and 
 - Findings across every account and region in one place: delegated administrators for Security Hub, GuardDuty, Inspector and Access Analyzer.
 - Rules for every repository, not one: organisation rulesets.
 
+All four are in [Enterprise](../enterprise/README.md).
+
 ## 10. Validation and known limitations
 
 | Check | Result |
