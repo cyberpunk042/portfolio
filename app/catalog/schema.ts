@@ -17,7 +17,13 @@ export const tiersFileSchema = z
     tiers: z
       .array(
         z
-          .object({ id: z.enum(TIERS), label: localized, team: localized, summary: localized })
+          .object({
+            id: z.enum(TIERS),
+            headcount: z.string().min(1),
+            label: localized,
+            team: localized,
+            summary: localized,
+          })
           .strict(),
       )
       .length(TIERS.length),

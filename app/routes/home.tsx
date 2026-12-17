@@ -1,20 +1,30 @@
 import { Link } from "react-router";
+import { catalogIndexView } from "../catalog/view.server";
 import { ProjectCard } from "../components/ProjectCard";
 import { Tags } from "../components/Tags";
 import { pageContext } from "../content/index.server";
 import { formatDate, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
-import { pagePath } from "../routes.manifest";
+import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/home";
 
 const FEATURED = 3;
 
-export function loader({ request }: Route.LoaderArgs) {
+export async function loader({ request }: Route.LoaderArgs) {
   const { locale, content, seo } = pageContext(request);
+  const catalog = await catalogIndexView(locale);
   return {
     locale,
     seo,
     profile: content.profile,
+    catalog: {
+      tiers: catalog.tiers.map((t) => ({ id: t.id, label: t.label })),
+      disciplines: catalog.disciplines.map((d) => ({
+        id: d.id,
+        title: d.title,
+        summary: d.summary,
+      })),
+    },
     featured: content.projects.items
       .slice(0, FEATURED)
       .map(({ body: _body, ...summary }) => summary),
@@ -30,7 +40,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { locale, profile, featured } = loaderData;
+  const { locale, profile, featured, catalog } = loaderData;
   const ui = UI[locale];
   return (
     <>
@@ -50,9 +60,12 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         ) : null}
         <p className="actions">
           <Link
-            to={pagePath("projects", locale)}
+            to={pagePath("pipelines", locale)}
             className="button button--primary"
           >
+            {ui.home.ctaCatalog}
+          </Link>
+          <Link to={pagePath("projects", locale)} className="button">
             {ui.home.ctaProjects}
           </Link>
           <Link to={pagePath("contact", locale)} className="button">
@@ -65,6 +78,39 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         {profile.summary.map((p) => (
           <p key={p}>{p}</p>
         ))}
+      </section>
+
+      <section className="section" aria-labelledby="catalog-title">
+        <div className="section__header">
+          <h2 id="catalog-title">{ui.catalog.title}</h2>
+          <Link to={pagePath("pipelines", locale)}>
+            {ui.home.openCatalog} →
+          </Link>
+        </div>
+        <p className="prose muted">{ui.home.catalogIntro}</p>
+        <div className="grid grid--3">
+          {catalog.disciplines.map((d) => (
+            <article key={d.id} className="card discipline-card">
+              <h3>
+                <Link to={pipelinePath(locale, d.id)}>{d.title}</Link>
+              </h3>
+              <p>{d.summary}</p>
+              <ul className="tier-links">
+                {catalog.tiers.map((t) => (
+                  <li key={t.id}>
+                    <Link
+                      to={pipelinePath(locale, d.id, t.id)}
+                      className={`tier-link tier-link--${t.id}`}
+                    >
+                      <span className="visually-hidden">{d.title}, </span>
+                      {t.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="section" aria-labelledby="highlights-title">

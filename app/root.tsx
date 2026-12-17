@@ -10,6 +10,7 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import { SiteFooter } from "./components/SiteFooter";
+import { Breadcrumbs } from "./components/Breadcrumbs";
 import { SiteHeader } from "./components/SiteHeader";
 import { useLocale } from "./i18n/use-locale";
 import stylesheet from "./styles/app.css?url";
@@ -62,6 +63,7 @@ function Chrome({ children }: { children: ReactNode }) {
         {ui.skipToContent}
       </a>
       <SiteHeader />
+      <Breadcrumbs />
       <main id="main" className="container" tabIndex={-1}>
         {children}
       </main>

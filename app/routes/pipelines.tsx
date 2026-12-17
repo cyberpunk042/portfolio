@@ -53,7 +53,7 @@ export default function Pipelines({ loaderData }: Route.ComponentProps) {
         >
           <div className="section__header">
             <h2 id={`discipline-${d.id}`}>{d.title}</h2>
-            <Link to={pipelinePath(locale, d.id)}>{ui.compare} →</Link>
+            <Link to={pipelinePath(locale, d.id)}>{ui.compareLink} →</Link>
           </div>
           <p className="prose muted">{d.summary}</p>
           <div className="grid grid--3">

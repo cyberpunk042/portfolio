@@ -10,6 +10,8 @@ const pick = (value: Localized, locale: Locale) => value[locale];
 
 export interface TierView {
   id: Tier;
+  /** Language-neutral size range, e.g. "15–150" (engineers). */
+  headcount: string;
   label: string;
   team: string;
   summary: string;
@@ -41,7 +43,7 @@ function card(p: Pipeline, locale: Locale): PipelineCardView {
 
 async function tiersView(locale: Locale): Promise<TierView[]> {
   const { tiers } = await getCatalog();
-  return tiers.map((t) => ({ id: t.id, label: pick(t.label, locale), team: pick(t.team, locale), summary: pick(t.summary, locale) }));
+  return tiers.map((t) => ({ id: t.id, headcount: t.headcount, label: pick(t.label, locale), team: pick(t.team, locale), summary: pick(t.summary, locale) }));
 }
 
 export async function catalogIndexView(locale: Locale) {
@@ -84,6 +86,11 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
   const labels = new Map(d.controls.map((c) => [c.id, pick(c.label, locale)]));
   return {
     discipline: { id: discipline, title: pick(d.title, locale) },
+    /** Every discipline and tier, for the catalogue switcher (UX-2). */
+    switcher: {
+      disciplines: DISCIPLINES.map((id) => ({ id, title: pick(catalog.disciplines[id].title, locale) })),
+      tiers: tiers.map((t) => ({ id: t.id, label: t.label, headcount: t.headcount })),
+    },
     tier: tiers[index] as TierView,
     previousTier: index > 0 ? (tiers[index - 1] ?? null) : null,
     nextTier: index < TIERS.length - 1 ? (tiers[index + 1] ?? null) : null,

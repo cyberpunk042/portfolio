@@ -49,11 +49,12 @@ export async function renderReadme(source: string, blobBase: string): Promise<Re
     if (lang === "mermaid") {
       // GitHub renders Mermaid; the site draws its own graph from the YAML,
       // so the diagram source is kept available but collapsed.
-      return `<details class="diagram-source"><summary>Diagram source (Mermaid)</summary><pre class="code"><code>${md.utils.escapeHtml(token.content)}</code></pre></details>\n`;
+      return `<details class="diagram-source"><summary>Diagram source (Mermaid)</summary><pre class="code" tabindex="0"><code>${md.utils.escapeHtml(token.content)}</code></pre></details>\n`;
     }
     const body = highlighted.get(`${lang}\u0000${token.content}`) ?? md.utils.escapeHtml(token.content);
     const label = lang ? ` data-lang="${md.utils.escapeHtml(lang)}"` : "";
-    return `<pre class="code"${label}><code>${body}</code></pre>\n`;
+    // Focusable so keyboard users can scroll long lines (WCAG 2.1.1; UX-10).
+    return `<pre class="code" tabindex="0"${label}><code>${body}</code></pre>\n`;
   };
 
   // The page already renders the title: drop the README's first H1.

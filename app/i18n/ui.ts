@@ -22,6 +22,7 @@ export interface UiStrings {
   htmlLang: string;
   skipToContent: string;
   primaryNav: string;
+  breadcrumb: string;
   nav: Record<Exclude<PageKey, "home">, string>;
   homeLabel: string;
   switchLocale: { label: string; short: string; ariaLabel: string };
@@ -33,6 +34,9 @@ export interface UiStrings {
     coreStack: string;
     featured: string;
     allProjects: string;
+    catalogIntro: string;
+    openCatalog: string;
+    ctaCatalog: string;
     ctaProjects: string;
     ctaContact: string;
   };
@@ -40,7 +44,6 @@ export interface UiStrings {
     openSource: string;
     professional: string;
     readMore: string;
-    back: string;
     status: string;
     links: string;
     stack: string;
@@ -72,9 +75,13 @@ export interface UiStrings {
     team: string;
     open: string;
     compare: string;
+    compareLink: string;
+    /** Accessible name of the end-of-page pager on a pipeline page. */
+    pagerLabel: string;
+    backToTop: string;
+    threePipelines: string;
     compareIntro: string;
     control: string;
-    allPipelines: string;
     onThisPage: string;
     overview: string;
     graph: string;
@@ -83,6 +90,9 @@ export interface UiStrings {
     readmeLanguageNote: string;
     files: string;
     filesIntro: string;
+    rootFiles: string;
+    engineers: string;
+    fileCount: Plural;
     source: string;
     status: Record<"statically-validated" | "executed", string>;
     stack: string;
@@ -119,6 +129,7 @@ export const UI: Record<Locale, UiStrings> = {
     htmlLang: "en-CA",
     skipToContent: "Skip to content",
     primaryNav: "Primary",
+    breadcrumb: "Breadcrumb",
     nav: {
       pipelines: "Pipelines",
       projects: "Projects",
@@ -153,14 +164,17 @@ export const UI: Record<Locale, UiStrings> = {
       coreStack: "Core stack",
       featured: "Featured work",
       allProjects: "All projects",
-      ctaProjects: "See the work",
+      catalogIntro:
+        "Nine reference CI/CD pipelines: DevOps, DevSecOps and MLOps, each written for three company sizes. Real GitHub Actions code, with its job graph and a full explanation.",
+      openCatalog: "Open the catalogue",
+      ctaCatalog: "Explore the pipeline catalogue",
+      ctaProjects: "See projects",
       ctaContact: "Get in touch",
     },
     projects: {
       openSource: "Open source",
       professional: "Professional work",
       readMore: "Read the write-up",
-      back: "All projects",
       status: "Status",
       links: "Links",
       stack: "Stack",
@@ -203,10 +217,13 @@ export const UI: Record<Locale, UiStrings> = {
       team: "Team",
       open: "Open the pipeline",
       compare: "Controls by company size",
+      compareLink: "Compare the 3 sizes",
+      pagerLabel: "Other sizes of this pipeline",
+      backToTop: "Back to top",
+      threePipelines: "The three pipelines",
       compareIntro:
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
-      allPipelines: "All pipelines",
       onThisPage: "On this page",
       overview: "Overview",
       graph: "Pipeline graph",
@@ -216,6 +233,9 @@ export const UI: Record<Locale, UiStrings> = {
       readmeLanguageNote: "",
       files: "Files",
       filesIntro: "Every file of this pipeline, exactly as committed.",
+      rootFiles: "Repository root",
+      engineers: "Engineers",
+      fileCount: { one: "file", other: "files" },
       source: "View on GitHub",
       status: {
         "statically-validated":
@@ -255,6 +275,7 @@ export const UI: Record<Locale, UiStrings> = {
     htmlLang: "fr-CA",
     skipToContent: "Aller au contenu",
     primaryNav: "Principale",
+    breadcrumb: "Fil d’Ariane",
     nav: {
       pipelines: "Pipelines",
       projects: "Projets",
@@ -289,14 +310,17 @@ export const UI: Record<Locale, UiStrings> = {
       coreStack: "Technologies principales",
       featured: "Réalisations choisies",
       allProjects: "Tous les projets",
-      ctaProjects: "Voir les réalisations",
+      catalogIntro:
+        "Neuf pipelines CI/CD de référence : DevOps, DevSecOps et MLOps, chacun écrit pour trois tailles d'entreprise. Du vrai code GitHub Actions, avec son graphe de jobs et une explication complète.",
+      openCatalog: "Ouvrir le catalogue",
+      ctaCatalog: "Explorer le catalogue de pipelines",
+      ctaProjects: "Voir les projets",
       ctaContact: "Me joindre",
     },
     projects: {
       openSource: "Code source ouvert",
       professional: "Mandats professionnels",
       readMore: "Lire le résumé",
-      back: "Tous les projets",
       status: "État",
       links: "Liens",
       stack: "Technologies",
@@ -339,10 +363,13 @@ export const UI: Record<Locale, UiStrings> = {
       team: "Équipe",
       open: "Ouvrir le pipeline",
       compare: "Contrôles selon la taille d'entreprise",
+      compareLink: "Comparer les 3 tailles",
+      pagerLabel: "Autres tailles de ce pipeline",
+      backToTop: "Retour en haut",
+      threePipelines: "Les trois pipelines",
       compareIntro:
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",
-      allPipelines: "Tous les pipelines",
       onThisPage: "Sur cette page",
       overview: "Aperçu",
       graph: "Graphe du pipeline",
@@ -354,6 +381,9 @@ export const UI: Record<Locale, UiStrings> = {
       files: "Fichiers",
       filesIntro:
         "Chaque fichier de ce pipeline, exactement tel que versionné.",
+      rootFiles: "Racine du dépôt",
+      engineers: "Ingénieurs",
+      fileCount: { one: "fichier", other: "fichiers" },
       source: "Voir sur GitHub",
       status: {
         "statically-validated":

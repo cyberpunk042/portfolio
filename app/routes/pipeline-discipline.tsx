@@ -5,6 +5,7 @@ import { disciplineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
+import { breadcrumbTrail } from "../lib/breadcrumbs";
 import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/pipeline-discipline";
 
@@ -15,7 +16,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw new Response(null, { status: 404, statusText: "Not Found" });
   }
-  return { locale, seo, ...(await disciplineView(params.discipline, locale)) };
+  const view = await disciplineView(params.discipline, locale);
+  return {
+    locale,
+    seo,
+    ...view,
+    breadcrumbs: breadcrumbTrail(
+      locale,
+      [{ label: UI[locale].nav.pipelines, to: pagePath("pipelines", locale) }],
+      view.title,
+    ),
+  };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -37,24 +48,10 @@ export default function PipelineDiscipline({
   const ui = UI[locale].catalog;
   return (
     <section className="page">
-      <p className="breadcrumb">
-        <Link to={pagePath("pipelines", locale)}>← {ui.allPipelines}</Link>
-      </p>
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
 
-      <div className="grid grid--3 section">
-        {pipelines.map((p) => (
-          <PipelineCard
-            key={p.tier}
-            {...p}
-            eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
-            locale={locale}
-          />
-        ))}
-      </div>
-
-      <section className="section" aria-labelledby="compare-title">
+      <section className="section">
         <h2 id="compare-title">{ui.compare}</h2>
         <p className="muted prose">{ui.compareIntro}</p>
         <div
@@ -99,6 +96,20 @@ export default function PipelineDiscipline({
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="pipelines-title">
+        <h2 id="pipelines-title">{ui.threePipelines}</h2>
+        <div className="grid grid--3">
+          {pipelines.map((p) => (
+            <PipelineCard
+              key={p.tier}
+              {...p}
+              eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
+              locale={locale}
+            />
+          ))}
         </div>
       </section>
     </section>

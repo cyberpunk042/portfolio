@@ -4,6 +4,8 @@
    performance, CSP): system UI stack + system monospace.
    ========================================================================== */
 :root {
+  /* Height of the sticky header; anchor targets and the sticky rail clear it. */
+  --header-offset: 4.1rem;
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -26,6 +28,12 @@
   --info-soft: rgb(96 165 250 / 0.12);
   --warning: #fbbf24;
   --warning-soft: rgb(251 191 36 / 0.12);
+  /* Text drawn on the *-soft tints (badges, pills, brand mark). Equal to the
+     base colours in the dark theme, darker in the light theme so that text
+     on a tint keeps at least 4.5:1 (WCAG 1.4.3; UX-9). */
+  --accent-on-soft: var(--accent);
+  --info-on-soft: var(--info);
+  --warning-on-soft: var(--warning);
 
   --radius: 10px;
   --radius-sm: 6px;
@@ -60,6 +68,9 @@
     --info-soft: rgb(29 78 216 / 0.08);
     --warning: #a16207;
     --warning-soft: rgb(161 98 7 / 0.1);
+    --accent-on-soft: #166534; /* >= 5.66:1 on every green tint */
+    --info-on-soft: #1d4ed8; /* >= 5.40:1 on every blue tint */
+    --warning-on-soft: #854d0e; /* >= 5.46:1 on every amber tint */
     color-scheme: light;
   }
 }
@@ -162,11 +173,11 @@ a:hover {
   top: var(--space-4);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
+/* No document-wide `scroll-behavior: smooth` (UX-12): React Router's
+   <ScrollRestoration> resets the page with window.scrollTo(0, 0), which
+   inherits it, so every client-side navigation from deep in a long page
+   replayed a 1.5 s scroll animation back to the top. In-page jumps are
+   instant; the sticky table of contents shows where they landed. */
 
 /* ==========================================================================
    Header / footer
@@ -203,7 +214,7 @@ a:hover {
   height: 2.25rem;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-on-soft);
   font-family: var(--font-mono);
   font-size: 0.8rem;
   letter-spacing: 0.04em;
@@ -237,20 +248,82 @@ a:hover {
   text-decoration-color: var(--accent);
   text-decoration-thickness: 2px;
 }
+.site-nav {
+  margin-left: auto;
+}
 .locale-switch {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
   font-family: var(--font-mono);
-  font-size: 0.8rem !important;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-decoration: none;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.15rem 0.5rem;
+  padding: 0 0.5rem;
+}
+.locale-switch:hover {
+  color: var(--text);
 }
 
+/* Small screens (UX-7): row 1 = name + language, row 2 = one scrollable row
+   of links. Nothing hidden behind a menu, no wrapping. */
 @media (max-width: 40rem) {
-  .brand__name {
-    display: none;
-  }
   .site-header {
     position: static;
+  }
+  .site-header__inner {
+    gap: 0 var(--space-3);
+    padding-top: var(--space-2);
+    min-height: 0;
+  }
+  .locale-switch {
+    margin-left: auto;
+  }
+  .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0 calc(-1 * var(--space-5));
+    min-width: 0;
+  }
+  .site-nav ul {
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+    overflow-x: auto;
+    padding: 0 var(--space-5);
+    scrollbar-width: none;
+  }
+  .site-nav ul::-webkit-scrollbar {
+    display: none;
+  }
+  /* Edge fades show that the row scrolls, on the side(s) with more links. */
+  .site-nav ul[data-fade="end"] {
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  .site-nav ul[data-fade="start"] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+  }
+  .site-nav ul[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 2.5rem,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  .site-nav li {
+    flex: none;
+  }
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
   }
 }
 
@@ -275,6 +348,9 @@ a:hover {
    ========================================================================== */
 .page {
   padding-top: var(--space-7);
+}
+.breadcrumbs + main .page {
+  padding-top: var(--space-5);
 }
 .page__header {
   margin-bottom: var(--space-5);
@@ -311,8 +387,48 @@ a:hover {
   text-transform: none;
 }
 
-.breadcrumb {
-  font-size: 0.95rem;
+/* Breadcrumb trail (layout, before <main>). Separators are drawn with borders,
+   not characters, so assistive technology does not announce them. */
+.breadcrumbs {
+  padding-top: var(--space-5);
+  font-size: 0.9rem;
+}
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.breadcrumbs li {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.breadcrumbs li + li::before {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 0.75em 0 0.6em;
+  border-top: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
+  transform: rotate(45deg);
+}
+.breadcrumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--text-muted);
+}
+.breadcrumbs a:hover {
+  color: var(--accent);
+}
+.breadcrumbs [aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .grid {
@@ -459,11 +575,11 @@ a:hover {
   border: 1px solid currentColor;
 }
 .badge--open-source {
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
 }
 .badge--professional {
-  color: var(--info);
+  color: var(--info-on-soft);
   background: var(--info-soft);
 }
 
@@ -715,7 +831,7 @@ tbody tr:last-child > * {
 .pipeline__index {
   font-family: var(--font-mono);
   font-size: 0.78rem;
-  color: var(--accent);
+  color: var(--accent-on-soft);
 }
 .pipeline__trusted {
   color: var(--text-muted);
@@ -779,15 +895,15 @@ tbody tr:last-child > * {
 }
 
 .badge--tier-startup {
-  color: var(--accent);
+  color: var(--accent-on-soft);
   background: var(--accent-soft);
 }
 .badge--tier-scaleup {
-  color: var(--info);
+  color: var(--info-on-soft);
   background: var(--info-soft);
 }
 .badge--tier-enterprise {
-  color: var(--warning);
+  color: var(--warning-on-soft);
   background: var(--warning-soft);
 }
 
@@ -825,26 +941,12 @@ tbody tr:last-child > * {
 }
 .control-matrix__tier a {
   display: block;
+  /* The column headers are this page's way into each pipeline. */
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
 }
 .control-matrix__tier .muted {
   font-weight: 400;
-}
-
-.toc ul,
-.toc ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  list-style: none;
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  font-size: 0.92rem;
-}
-.toc--readme ol {
-  margin-bottom: var(--space-5);
 }
 
 .checklist {
@@ -865,11 +967,63 @@ tbody tr:last-child > * {
   font-weight: 700;
 }
 
-.tier-nav {
+/* End-of-page pager (UX-11) */
+.pager {
+  margin-top: var(--space-7);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.pager__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 40rem) {
+  .pager__list {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pager__item--next {
+    grid-column: 2;
+    text-align: right;
+  }
+}
+.pager__link {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  text-decoration: none;
+}
+.pager__link:hover {
+  border-color: var(--accent);
+}
+.pager__direction {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.pager__title {
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.pager__detail {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.pager__extra {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
 }
 
 /* Job graph */
@@ -990,10 +1144,20 @@ tbody tr:last-child > * {
 }
 
 /* Files */
-.file-index {
-  columns: 2 20rem;
-  padding-left: 1.25rem;
-  font-size: 0.9rem;
+.file-group + .file-group {
+  margin-top: var(--space-6);
+}
+.file-group__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 1rem;
+}
+.file-group__title .muted {
+  font-size: 0.85rem;
+  font-weight: 400;
 }
 .file {
   margin-top: var(--space-3);
@@ -1025,4 +1189,250 @@ tbody tr:last-child > * {
 .diagram-source summary {
   cursor: pointer;
   color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Anchor targets clear the sticky header (UX-3; WCAG 2.4.11)
+   ========================================================================== */
+[id] {
+  scroll-margin-top: calc(var(--header-offset) + var(--space-4));
+}
+@media (max-width: 40rem) {
+  :root {
+    --header-offset: 0rem; /* the header is static on small screens */
+  }
+}
+
+/* ==========================================================================
+   Pipeline page: content + sticky rail (UX-2, UX-3)
+   ========================================================================== */
+.pipeline-layout {
+  display: grid;
+  gap: var(--space-5);
+}
+.pipeline-layout__main {
+  min-width: 0; /* lets wide graphs and code scroll inside their own boxes */
+}
+.pipeline-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+.rail__title {
+  margin: 0 0 var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+@media (min-width: 64rem) {
+  .pipeline-layout {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    align-items: start;
+    gap: var(--space-7);
+  }
+  .pipeline-rail {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--header-offset) + var(--space-4));
+    max-height: calc(100vh - var(--header-offset) - var(--space-6));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .pipeline-layout__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* Catalogue switcher: discipline x company size */
+.switcher table {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 0.3rem;
+  margin: -0.3rem;
+  font-size: 0.8rem;
+}
+/* Reset the global data-table look: this is a navigation grid. */
+.switcher th,
+.switcher td {
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.switcher th {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.switcher th[scope="col"] {
+  font-size: 0.72rem;
+  text-align: center;
+}
+.switcher th[scope="row"] {
+  padding-right: var(--space-2);
+  text-align: left;
+  color: var(--text);
+}
+.switcher td {
+  text-align: center;
+}
+.switcher td.switcher__unit {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: left;
+}
+.switcher__cell {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: auto;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 0.4rem;
+  background: var(--bg-sunken);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.switcher__cell:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.switcher__cell[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* On this page */
+.page-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-toc a {
+  display: block;
+  padding: 0.3rem 0.75rem;
+  border-left: 2px solid var(--border);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.page-toc ol ol a {
+  padding-left: 1.5rem;
+  font-size: 0.8125rem;
+}
+.page-toc a:hover,
+.page-toc .page-toc__ancestor {
+  color: var(--text);
+}
+.page-toc a[aria-current="location"] {
+  border-left-color: var(--accent);
+  font-weight: 600;
+  color: var(--accent);
+}
+@media (max-width: 63.99rem) {
+  /* Small screens: the four top-level sections only, as a compact row. */
+  .page-toc ol ol {
+    display: none;
+  }
+  .page-toc > ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .page-toc a {
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+}
+
+/* Home: catalogue entry points (UX-6) */
+.discipline-card {
+  display: flex;
+  flex-direction: column;
+}
+.discipline-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.discipline-card h3 a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.tier-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: auto 0 0;
+  padding: var(--space-3) 0 0;
+  list-style: none;
+}
+.tier-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.tier-link--startup {
+  color: var(--accent-on-soft);
+}
+.tier-link--scaleup {
+  color: var(--info-on-soft);
+}
+.tier-link--enterprise {
+  color: var(--warning-on-soft);
+}
+.tier-link:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+/* ==========================================================================
+   Reflow at 320 px (UX-8; WCAG 1.4.10)
+   ========================================================================== */
+/* A scroll box must also contain its absolutely positioned descendants
+   (e.g. .visually-hidden labels in table cells); without a positioned
+   ancestor they are laid out against the page and widen it. */
+.table-wrap,
+.code,
+.wf-graph__scroll,
+.site-nav ul {
+  position: relative;
+}
+/* Long paths and identifiers may break anywhere rather than widen the page. */
+.markdown :not(pre) > code,
+.file summary code,
+.facts code,
+.wf-graph__caption code {
+  overflow-wrap: anywhere;
+}
+/* Prose (e.g. a bare URL in a README) breaks long words only when needed. */
+.markdown {
+  overflow-wrap: break-word;
+}
+.file summary {
+  flex-wrap: wrap;
+}
+.file summary code {
+  min-width: 0;
 }

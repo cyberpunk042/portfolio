@@ -3,6 +3,7 @@ import { Blocks } from "../components/Blocks";
 import { Tags } from "../components/Tags";
 import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
+import { breadcrumbTrail } from "../lib/breadcrumbs";
 import { pageMeta } from "../lib/seo";
 import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/project";
@@ -15,7 +16,16 @@ export function loader({ request, params }: Route.LoaderArgs) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw new Response(null, { status: 404, statusText: "Not Found" });
   }
-  return { locale, seo, project };
+  return {
+    locale,
+    seo,
+    project,
+    breadcrumbs: breadcrumbTrail(
+      locale,
+      [{ label: UI[locale].nav.projects, to: pagePath("projects", locale) }],
+      project.title,
+    ),
+  };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -36,9 +46,6 @@ export default function ProjectPage({ loaderData }: Route.ComponentProps) {
   const ui = UI[locale];
   return (
     <article className="page">
-      <p className="breadcrumb">
-        <Link to={pagePath("projects", locale)}>← {ui.projects.back}</Link>
-      </p>
       <header className="page__header">
         <p className="eyebrow">
           <span className={`badge badge--${project.kind}`}>
