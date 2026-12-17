@@ -91,8 +91,11 @@ jobs:
       - name: Helm upgrade (rollback on failure)
         run: |
           set -euo pipefail
+          # No --create-namespace: the namespace belongs to the platform
+          # (Pod Security, quotas, network policy), and the deploy role is
+          # scoped to it, so it could not create one anyway.
           helm upgrade --install "$RELEASE" deploy/helm/app \
-            --namespace "$NAMESPACE" --create-namespace \
+            --namespace "$NAMESPACE" \
             --values "deploy/helm/values-${ENVIRONMENT}.yaml" \
             --set-string image.repository="$IMAGE_REPOSITORY" \
             --set-string image.digest="$IMAGE_DIGEST" \

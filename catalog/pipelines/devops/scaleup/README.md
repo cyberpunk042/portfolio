@@ -163,6 +163,8 @@ Example trust policy for the production deploy role:
      - `deploy-staging`: EKS access to the staging cluster only;
      - `deploy-production`: EKS access to the production cluster only.
    - Map each deploy role to a namespace-scoped Kubernetes role with an EKS access entry.
+   - Create the `app` namespace on each cluster; the deploy role is scoped to it and cannot create namespaces.
+   - All of the above, as Terraform: [DevOps · Scale-up infrastructure](../../../infrastructure/devops/scaleup/README.md).
 2. **GitHub environments** (*Settings → Environments*):
    - `staging`: deployment branch policy `main`.
    - `production`: deployment branch policy `main`, **required reviewers**, *Prevent self-review*.
