@@ -1,6 +1,6 @@
-import { Link } from "react-router";
 import { CatalogSwitcher } from "../components/CatalogSwitcher";
 import { PageToc } from "../components/PageToc";
+import { PipelinePager } from "../components/PipelinePager";
 import { PipelineGraph } from "../components/PipelineGraph";
 import { Tags } from "../components/Tags";
 import { fileAnchor, groupFiles } from "../catalog/files";
@@ -166,20 +166,6 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
                 <li key={c}>{c}</li>
               ))}
             </ul>
-            <p className="tier-nav">
-              {previousTier ? (
-                <Link to={pipelinePath(locale, discipline.id, previousTier.id)}>
-                  ← {ui.previous}: {previousTier.label}
-                </Link>
-              ) : (
-                <span />
-              )}
-              {nextTier ? (
-                <Link to={pipelinePath(locale, discipline.id, nextTier.id)}>
-                  {ui.next}: {nextTier.label} →
-                </Link>
-              ) : null}
-            </p>
           </section>
 
           <section id="graph" className="section" aria-labelledby="graph-title">
@@ -246,6 +232,35 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
               </div>
             ))}
           </section>
+
+          <PipelinePager
+            label={ui.pagerLabel}
+            previousLabel={ui.previous}
+            nextLabel={ui.next}
+            previous={
+              previousTier
+                ? {
+                    to: pipelinePath(locale, discipline.id, previousTier.id),
+                    label: previousTier.label,
+                    detail: previousTier.team,
+                  }
+                : null
+            }
+            next={
+              nextTier
+                ? {
+                    to: pipelinePath(locale, discipline.id, nextTier.id),
+                    label: nextTier.label,
+                    detail: nextTier.team,
+                  }
+                : null
+            }
+            compare={{
+              to: pipelinePath(locale, discipline.id),
+              label: ui.compareLink,
+            }}
+            backToTop={ui.backToTop}
+          />
         </div>
       </div>
     </article>

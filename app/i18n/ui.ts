@@ -76,6 +76,9 @@ export interface UiStrings {
     open: string;
     compare: string;
     compareLink: string;
+    /** Accessible name of the end-of-page pager on a pipeline page. */
+    pagerLabel: string;
+    backToTop: string;
     threePipelines: string;
     compareIntro: string;
     control: string;
@@ -215,6 +218,8 @@ export const UI: Record<Locale, UiStrings> = {
       open: "Open the pipeline",
       compare: "Controls by company size",
       compareLink: "Compare the 3 sizes",
+      pagerLabel: "Other sizes of this pipeline",
+      backToTop: "Back to top",
       threePipelines: "The three pipelines",
       compareIntro:
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
@@ -359,6 +364,8 @@ export const UI: Record<Locale, UiStrings> = {
       open: "Ouvrir le pipeline",
       compare: "Contrôles selon la taille d'entreprise",
       compareLink: "Comparer les 3 tailles",
+      pagerLabel: "Autres tailles de ce pipeline",
+      backToTop: "Retour en haut",
       threePipelines: "Les trois pipelines",
       compareIntro:
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
