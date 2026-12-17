@@ -1,0 +1,12 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+plan.txt
+crash.log
+*.tfvars
+# Committed on purpose: non-secret settings of the account baseline, reviewed
+# like code.
+!account/terraform.tfvars
+!*.tfvars.example

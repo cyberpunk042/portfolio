@@ -1,0 +1,31 @@
+# Copy to terraform.tfvars (ignored by git) or pass with -var. Identifiers,
+# not secrets; the administrator applying bootstrap provides them (README §6.3).
+account_id   = "111122223333"
+region       = "ca-central-1"
+state_bucket = "tfstate-security-111122223333"
+
+# gh api repos/OWNER/REPO --jq '{owner: .owner.login, name: .name, owner_id: .owner.id, id: .id}'
+security_repository = {
+  owner    = "example-org"
+  name     = "security-infra"
+  owner_id = 1000001
+  id       = 3000003
+}
+
+app_repository = {
+  owner    = "example-org"
+  name     = "example-app"
+  owner_id = 1000001
+  id       = 2000002
+}
+
+# gh api orgs/OWNER/teams/TEAM --jq .id
+security_reviewers = { teams = [4000004] }
+
+# The Apps' "Client ID" (Settings → Developer settings → GitHub Apps).
+github_apps = {
+  plan_client_id  = "Iv23liEXAMPLEplan00"
+  apply_client_id = "Iv23liEXAMPLEapply0"
+}
+
+# subject_format = "legacy" # repositories created before 2026-07-15 that did not opt in

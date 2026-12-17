@@ -1,0 +1,42 @@
+id: devsecops-startup
+discipline: devsecops
+tier: startup
+pipeline: devsecops-startup
+title:
+  en: An AWS account baseline and the repository's security gates, as code
+  fr: La base de sécurité d'un compte AWS et les barrières du dépôt, en code
+summary:
+  en: >-
+    What the Startup security pipeline leaves to settings, and the account it protects — Dependabot alerts and security updates, a main ruleset that requires security-gate from GitHub Actions only, and an AWS baseline: a multi-region CloudTrail signed and encrypted, GuardDuty with every protection plan explicit, IAM Access Analyzer, public sharing blocked, encrypted volumes and IMDSv2 by default, a security contact, a budget, and high-severity findings e-mailed. Its apply identity can reach only those services and cannot create any IAM principal.
+  fr: >-
+    Ce que le pipeline de sécurité Startup laisse aux réglages, et le compte qu'il protège — alertes et mises à jour de sécurité Dependabot, une règle sur main qui exige security-gate de GitHub Actions seulement, et une base AWS : CloudTrail multirégion signé et chiffré, GuardDuty avec chaque plan de protection explicite, IAM Access Analyzer, partage public bloqué, volumes chiffrés et IMDSv2 par défaut, un contact de sécurité, un budget, et les constats graves envoyés par courriel. Son identité d'apply n'atteint que ces services et ne peut créer aucun principal IAM.
+tool: terraform
+clouds: [aws, github]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+roots:
+  - infra/bootstrap
+  - infra
+stack: [Terraform 1.17, aws provider 6.75, github provider 6.13, CloudTrail, GuardDuty, IAM Access Analyzer, KMS, EventBridge, SNS, AWS Budgets, S3 state with KMS, GitHub rulesets, Dependabot, TFLint, Trivy]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - split-identities
+  - least-privilege-apply
+  - static-checks
+  - unit-tests
+  - plan-on-pr
+  - github-as-code
+  - required-security-gate
+  - dependency-alerts
+  - audit-trail
+  - threat-detection
+  - external-access-analysis
+  - findings-alerting
+  - public-sharing-blocked
+  - secure-compute-defaults
+  - spend-signal
+  - deletion-protection
+  - no-secrets-in-state

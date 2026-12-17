@@ -1,0 +1,36 @@
+id: devsecops
+title: { en: DevSecOps, fr: DevSecOps }
+summary:
+  en: The security settings each DevSecOps pipeline relies on, and the cloud estate it protects, from one account's baseline to organisation-wide guardrails, as code and changed through the same reviewed workflow.
+  fr: Les réglages de sécurité dont dépend chaque pipeline DevSecOps, et l'environnement infonuagique qu'il protège, de la base d'un compte jusqu'aux garde-fous de toute l'organisation, en code et modifiés par le même workflow relu.
+controls:
+  - { id: remote-state, label: { en: "Remote state with locking, encrypted with a customer-managed key", fr: "État distant verrouillé, chiffré par une clé gérée par le client" } }
+  - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
+  - { id: immutable-trust, label: { en: "Trust bound to immutable repository IDs", fr: "Confiance liée aux ID immuables du dépôt" } }
+  - { id: split-identities, label: { en: "Separate plan and apply identities", fr: "Identités distinctes pour plan et apply" } }
+  - { id: least-privilege-apply, label: { en: "Apply identity limited to the baseline's services; no IAM principal creation", fr: "Identité d'apply limitée aux services de la base; aucune création de principal IAM" } }
+  - { id: static-checks, label: { en: "fmt, validate, TFLint and misconfiguration scan", fr: "fmt, validate, TFLint et analyse de mauvaises configurations" } }
+  - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
+  - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
+  - { id: github-as-code, label: { en: "Repository security settings and ruleset as code", fr: "Réglages de sécurité et règles du dépôt en code" } }
+  - { id: required-security-gate, label: { en: "Security gate required on main, from GitHub Actions only", fr: "Barrière de sécurité requise sur main, par GitHub Actions seulement" } }
+  - { id: dependency-alerts, label: { en: "Dependabot alerts and security updates", fr: "Alertes et mises à jour de sécurité Dependabot" } }
+  - { id: audit-trail, label: { en: "Multi-region audit trail, signed and encrypted", fr: "Piste d'audit multirégion, signée et chiffrée" } }
+  - { id: threat-detection, label: { en: "Threat detection (GuardDuty)", fr: "Détection des menaces (GuardDuty)" } }
+  - { id: external-access-analysis, label: { en: "External access analysis (IAM Access Analyzer)", fr: "Analyse des accès externes (IAM Access Analyzer)" } }
+  - { id: findings-alerting, label: { en: "High-severity findings and root use reach a person", fr: "Les constats graves et l'usage de root parviennent à une personne" } }
+  - { id: public-sharing-blocked, label: { en: "Public sharing blocked account-wide (S3, snapshots, AMIs)", fr: "Partage public bloqué pour tout le compte (S3, instantanés, AMI)" } }
+  - { id: secure-compute-defaults, label: { en: "Encrypted volumes and IMDSv2 by default", fr: "Volumes chiffrés et IMDSv2 par défaut" } }
+  - { id: spend-signal, label: { en: "Budget alerts as a compromise signal", fr: "Alertes budgétaires comme signal de compromission" } }
+  - { id: deletion-protection, label: { en: "Deletion protection on logs, keys and state", fr: "Protection contre la suppression des journaux, clés et états" } }
+  - { id: no-secrets-in-state, label: { en: "No secret in state or plan", fr: "Aucun secret dans l'état ni le plan" } }
+  - { id: state-per-scope, label: { en: "One state and one apply identity per scope", fr: "Un état et une identité d'apply par périmètre" } }
+  - { id: reviewed-plan, label: { en: "The reviewed plan is the one applied", fr: "Le plan relu est celui qui est appliqué" } }
+  - { id: apply-approval, label: { en: "A security reviewer approves every apply", fr: "Un relecteur sécurité approuve chaque apply" } }
+  - { id: second-scanner, label: { en: "Second misconfiguration engine", fr: "Second moteur d'analyse de configuration" } }
+  - { id: code-scanning-gate, label: { en: "Code scanning results required on main; high alerts block the merge", fr: "Résultats d'analyse de code requis sur main; les alertes graves bloquent la fusion" } }
+  - { id: tamper-proof-logs, label: { en: "Audit trail archived under S3 Object Lock", fr: "Piste d'audit archivée sous S3 Object Lock" } }
+  - { id: posture-standards, label: { en: "Continuous checks against AWS best practices and CIS (Security Hub)", fr: "Vérification continue des bonnes pratiques AWS et du CIS (Security Hub)" } }
+  - { id: configuration-history, label: { en: "Configuration history of every resource (AWS Config)", fr: "Historique de configuration de chaque ressource (AWS Config)" } }
+  - { id: vulnerability-scanning, label: { en: "Continuous vulnerability scanning of images, instances and functions (Inspector)", fr: "Analyse continue des vulnérabilités des images, instances et fonctions (Inspector)" } }
+  - { id: unused-access-analysis, label: { en: "Unused roles, keys and permissions reported", fr: "Rôles, clés et permissions inutilisés signalés" } }
