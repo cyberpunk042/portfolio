@@ -1,0 +1,75 @@
+id: devsecops-enterprise
+discipline: devsecops
+tier: enterprise
+pipeline: devsecops-enterprise
+title:
+  en: Organisation-wide detection, a log archive nobody can edit, and guardrails no account can lift, as code
+  fr: Détection pour toute l'organisation, une archive de journaux que personne ne peut modifier et des garde-fous qu'aucun compte ne peut lever, en code
+summary:
+  en: >-
+    The AWS organisation and the GitHub organisation, secured from a dedicated security repository whose CI never holds management-account credentials. A security account,
+    delegated administrator of GuardDuty, Security Hub (central configuration, FSBP and CIS 3.0), Inspector, Access Analyzer, AWS Config and StackSets, enrols every existing and
+    new account. Every API call goes to an organisation trail and every configuration change to a log-archive account, under an Object Lock COMPLIANCE archive. SCPs keep any
+    account from switching the security services off, creating IAM users or leaving the home region; an RCP draws a data perimeter around the organisation; an EC2 declarative
+    policy blocks public AMIs and snapshots. On GitHub, actions are allow-listed and pinned by SHA, and every default branch requires the central security workflow and CodeQL
+    results.
+  fr: >-
+    L'organisation AWS et l'organisation GitHub, sécurisées depuis un dépôt de sécurité dédié dont la CI ne détient jamais d'identifiants du compte de gestion. Un compte de
+    sécurité, administrateur délégué de GuardDuty, Security Hub (configuration centrale, FSBP et CIS 3.0), Inspector, Access Analyzer, AWS Config et StackSets, inscrit chaque
+    compte existant et nouveau. Chaque appel d'API part vers une piste d'organisation et chaque changement de configuration vers un compte d'archivage, sous une archive Object
+    Lock en mode COMPLIANCE. Des SCP empêchent tout compte de désactiver les services de sécurité, de créer des utilisateurs IAM ou de quitter la région d'attache; une RCP trace
+    un périmètre de données autour de l'organisation; une politique déclarative EC2 bloque les AMI et instantanés publics. Sur GitHub, les actions sont sur liste blanche et
+    épinglées par SHA, et chaque branche par défaut exige le workflow de sécurité central et les résultats CodeQL.
+tool: terraform
+clouds: [aws, github]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+  - .github/workflows/_root.yml
+roots:
+  - bootstrap
+  - log-archive
+  - security
+  - organization
+  - github
+stack: [Terraform 1.17, aws provider 6.75, github provider 6.13, AWS Organizations, SCPs, RCPs, EC2 declarative policies, CloudTrail organisation trail, S3 Object Lock, AWS Config, CloudFormation StackSets, Security Hub CSPM, GuardDuty, Inspector, IAM Access Analyzer, KMS, EventBridge, SNS, GitHub organisation rulesets, GitHub Apps, TFLint, Trivy, Checkov]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - split-identities
+  - least-privilege-apply
+  - state-per-scope
+  - no-management-credentials
+  - delegated-administration
+  - static-checks
+  - second-scanner
+  - unit-tests
+  - plan-on-pr
+  - reviewed-plan
+  - apply-approval
+  - code-owner-review
+  - github-as-code
+  - org-ruleset
+  - actions-allowlist
+  - code-scanning-gate
+  - dependency-alerts
+  - audit-trail
+  - central-log-archive
+  - tamper-proof-logs
+  - configuration-history
+  - organization-detection
+  - posture-standards
+  - threat-detection
+  - vulnerability-scanning
+  - external-access-analysis
+  - unused-access-analysis
+  - findings-alerting
+  - guardrail-policies
+  - data-perimeter
+  - region-restriction
+  - centralized-root
+  - public-sharing-blocked
+  - secure-compute-defaults
+  - deletion-protection
+  - no-secrets-in-state

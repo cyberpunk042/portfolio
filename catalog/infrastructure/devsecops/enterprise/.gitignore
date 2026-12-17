@@ -1,0 +1,14 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+plan.txt
+crash.log
+*.tfvars
+# Committed on purpose: non-secret settings, reviewed like code.
+!log-archive/terraform.tfvars
+!security/terraform.tfvars
+!organization/terraform.tfvars
+!github/terraform.tfvars
+!*.tfvars.example
