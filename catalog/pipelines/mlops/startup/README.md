@@ -46,7 +46,7 @@ A pull request that changes `params.yaml`, the training code **or the data** sho
 
 - `astral-sh/setup-uv` installs uv **0.13.16** and caches its package store, keyed on `uv.lock`.
 - `uv sync --locked` fails if [`uv.lock`](./uv.lock) doesn't match [`pyproject.toml`](./pyproject.toml), so nobody gets silently different library versions. The Python interpreter comes from `requires-python` (3.13).
-- `ruff check`, `ruff format --check` and `pytest` (11 tests covering the data contract, the metric gate and the API, including input validation).
+- `ruff check`, `ruff format --check` and `pytest` (13 tests covering the data contract, the metric gate and the API, including input validation and the prediction log).
 
 ### 3.2 `data` — the data contract
 
@@ -124,6 +124,7 @@ Verified locally:
 | Dependency drift | `uv.lock` + `--locked` everywhere; Dependabot `uv` ecosystem with a 7-day cooldown |
 | Pickle deserialization | `joblib` (pickle) is only ever loaded from CI's own training artifact, baked into the image at build time; the API never accepts model files. [Enterprise](../enterprise/README.md) adds model signing. |
 | Input abuse | Pydantic validation with ranges and enums; invalid input → 422 (smoke-tested) |
+| Prediction log | One JSON line per prediction on stdout: features, probability, model version. The request has no customer identifier, so the log has none. Rejected requests are not logged. The [infrastructure](../../../infrastructure/mlops/startup/README.md) routes these lines to a partitioned BigQuery dataset with a retention limit |
 | Runtime | Non-root user, no build tools in the final stage, works with a read-only root filesystem |
 
 ---
@@ -141,9 +142,8 @@ Verified locally:
 
 ## 6. One-time setup
 
-1. Google Cloud: Artifact Registry repository, deploy and runtime service accounts, and a Workload Identity provider restricted to this repository and `main`. The commands are in [DevOps — Startup §6.1](../../devops/startup/README.md#61-google-cloud).
-2. Create the Cloud Run service once (`no_traffic` needs an existing service).
-3. Ruleset on `main`: require PR review and the `Lint & tests`, `Data contract` and `Train, evaluate, gate` checks.
+1. Google Cloud: Artifact Registry repository, deploy and runtime service accounts, a Workload Identity provider restricted to this repository and `main`, the Cloud Run service (`no_traffic` needs an existing one) and the prediction-log dataset. All of it is Terraform in [MLOps · Startup infrastructure](../../../infrastructure/mlops/startup/README.md); its `github_variables` output is the list of repository variables, under these names.
+2. Ruleset on `main`: require PR review and the `Lint & tests`, `Data contract` and `Train, evaluate, gate` checks.
 
 ---
 
@@ -184,7 +184,7 @@ Verified locally:
 **Validated:**
 
 - `actionlint`, `shellcheck` and `zizmor` (no findings), with all actions SHA-pinned.
-- `uv lock` / `uv sync --locked` with uv 0.13.16 resolution, `ruff check` and `ruff format --check` clean, and **11/11 pytest** tests passing.
+- `uv lock` / `uv sync --locked` with uv 0.13.16 resolution, `ruff check` and `ruff format --check` clean, and **13/13 pytest** tests passing.
 - The whole chain executed locally: synthetic data → contract → train → evaluate → gate (pass, and both block cases) → model card → uvicorn → smoke test.
 - The serving image was built and run read-only, and the smoke test passed against it.
 

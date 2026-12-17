@@ -1,0 +1,17 @@
+id: mlops
+title: { en: MLOps, fr: MLOps }
+summary:
+  en: The infrastructure each MLOps pipeline trains, registers and serves models on, from one Cloud Run service with a prediction log to a model registry and environments per project, and the workflow that changes it.
+  fr: L'infrastructure sur laquelle chaque pipeline MLOps entraîne, enregistre et sert ses modèles, d'un service Cloud Run unique avec journal de prédictions jusqu'à un registre de modèles et un projet par environnement, et le workflow qui la modifie.
+controls:
+  - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
+  - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
+  - { id: immutable-trust, label: { en: "Trust bound to immutable repository IDs", fr: "Confiance liée aux ID immuables du dépôt" } }
+  - { id: split-identities, label: { en: "Separate plan and apply identities", fr: "Identités distinctes pour plan et apply" } }
+  - { id: bounded-iam-admin, label: { en: "IAM administration limited to listed roles", fr: "Administration IAM limitée aux rôles listés" } }
+  - { id: static-checks, label: { en: "fmt, validate, TFLint and misconfiguration scan", fr: "fmt, validate, TFLint et analyse de mauvaises configurations" } }
+  - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
+  - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
+  - { id: deletion-protection, label: { en: "Deletion protection on stateful resources", fr: "Protection contre la suppression des ressources à état" } }
+  - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }
+  - { id: prediction-log, label: { en: "Every prediction logged to a partitioned dataset with retention", fr: "Chaque prédiction journalisée dans un jeu de données partitionné avec conservation" } }

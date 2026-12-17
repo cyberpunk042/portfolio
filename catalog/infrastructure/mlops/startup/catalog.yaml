@@ -1,0 +1,40 @@
+id: mlops-startup
+discipline: mlops
+tier: startup
+pipeline: mlops-startup
+title:
+  en: A model service, its keyless delivery and its prediction log, as code
+  fr: Un service de modèle, sa livraison sans clé et son journal de prédictions, en code
+summary:
+  en: >-
+    Everything the MLOps Startup pipeline needs on Google Cloud: an Artifact Registry repository for images that carry their
+    model, the Cloud Run service sized for it, deploy and runtime identities, and Workload Identity Federation bound to the
+    repository's numeric ID. From the first day the model serves, every prediction it makes is routed to a partitioned
+    BigQuery dataset with a retention limit, so "what did the model see, and what did it answer?" always has an answer.
+  fr: >-
+    Tout ce dont le pipeline MLOps Startup a besoin sur Google Cloud : un dépôt Artifact Registry pour des images qui
+    portent leur modèle, le service Cloud Run dimensionné pour lui, des identités de déploiement et d'exécution, et une
+    fédération d'identité liée à l'ID numérique du dépôt. Dès le premier jour de service, chaque prédiction est acheminée
+    vers un jeu de données BigQuery partitionné avec une durée de conservation, pour qu'on puisse toujours répondre à
+    « qu'a vu le modèle, et qu'a-t-il répondu ? ».
+tool: terraform
+clouds: [gcp]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+roots:
+  - infra/bootstrap
+  - infra
+stack: [Terraform 1.17, google provider 8.12, Cloud Run, Artifact Registry, BigQuery, Cloud Logging sink, Workload Identity Federation, GCS state, TFLint, Trivy]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - split-identities
+  - bounded-iam-admin
+  - static-checks
+  - unit-tests
+  - plan-on-pr
+  - deletion-protection
+  - pipeline-contract
+  - prediction-log

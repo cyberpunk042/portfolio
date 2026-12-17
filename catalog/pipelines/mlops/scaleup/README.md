@@ -59,7 +59,7 @@ flowchart LR
 
 ### 3.1 `quality` (`ml-ci.yml`)
 
-As in Startup: `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`. There are **15 tests**. Two test files are new:
+As in Startup: `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`. There are **17 tests**, including the prediction log, which works as in Startup. Two test files are new:
 
 | Test | What it proves |
 |---|---|
@@ -284,7 +284,7 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 **Validated:**
 
 - `actionlint` (including the reusable-workflow contracts of `ml-ci.yml` and `_deploy.yml`), `shellcheck`, and `zizmor` with no findings after the cache-poisoning fix described in §3.4.
-- `uv lock` / `uv sync --locked` (uv 0.13.16; DVC 3.67.1, mlflow-skinny 3.18.1, skops 0.16.0, scikit-learn 1.10.0), `ruff` clean, **15/15 pytest** tests, including the registry lifecycle against a real MLflow 3.18.1 server.
+- `uv lock` / `uv sync --locked` (uv 0.13.16; DVC 3.67.1, mlflow-skinny 3.18.1, skops 0.16.0, scikit-learn 1.10.0), `ruff` clean, **17/17 pytest** tests, including the registry lifecycle against a real MLflow 3.18.1 server.
 - DVC end to end with local storage standing in for GCS:
   - `import-url`, `push`, `repro` (validate → train → evaluate, `dvc.lock` written), `params diff`;
   - `update` on a changed source;
