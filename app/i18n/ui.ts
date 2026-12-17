@@ -34,6 +34,9 @@ export interface UiStrings {
     coreStack: string;
     featured: string;
     allProjects: string;
+    catalogIntro: string;
+    openCatalog: string;
+    ctaCatalog: string;
     ctaProjects: string;
     ctaContact: string;
   };
@@ -158,7 +161,11 @@ export const UI: Record<Locale, UiStrings> = {
       coreStack: "Core stack",
       featured: "Featured work",
       allProjects: "All projects",
-      ctaProjects: "See the work",
+      catalogIntro:
+        "Nine reference CI/CD pipelines: DevOps, DevSecOps and MLOps, each written for three company sizes. Real GitHub Actions code, with its job graph and a full explanation.",
+      openCatalog: "Open the catalogue",
+      ctaCatalog: "Explore the pipeline catalogue",
+      ctaProjects: "See projects",
       ctaContact: "Get in touch",
     },
     projects: {
@@ -298,7 +305,11 @@ export const UI: Record<Locale, UiStrings> = {
       coreStack: "Technologies principales",
       featured: "Réalisations choisies",
       allProjects: "Tous les projets",
-      ctaProjects: "Voir les réalisations",
+      catalogIntro:
+        "Neuf pipelines CI/CD de référence : DevOps, DevSecOps et MLOps, chacun écrit pour trois tailles d'entreprise. Du vrai code GitHub Actions, avec son graphe de jobs et une explication complète.",
+      openCatalog: "Ouvrir le catalogue",
+      ctaCatalog: "Explorer le catalogue de pipelines",
+      ctaProjects: "Voir les projets",
       ctaContact: "Me joindre",
     },
     projects: {
