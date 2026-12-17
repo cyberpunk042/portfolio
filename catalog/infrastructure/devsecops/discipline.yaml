@@ -24,3 +24,13 @@ controls:
   - { id: spend-signal, label: { en: "Budget alerts as a compromise signal", fr: "Alertes budgétaires comme signal de compromission" } }
   - { id: deletion-protection, label: { en: "Deletion protection on logs, keys and state", fr: "Protection contre la suppression des journaux, clés et états" } }
   - { id: no-secrets-in-state, label: { en: "No secret in state or plan", fr: "Aucun secret dans l'état ni le plan" } }
+  - { id: state-per-scope, label: { en: "One state and one apply identity per scope", fr: "Un état et une identité d'apply par périmètre" } }
+  - { id: reviewed-plan, label: { en: "The reviewed plan is the one applied", fr: "Le plan relu est celui qui est appliqué" } }
+  - { id: apply-approval, label: { en: "A security reviewer approves every apply", fr: "Un relecteur sécurité approuve chaque apply" } }
+  - { id: second-scanner, label: { en: "Second misconfiguration engine", fr: "Second moteur d'analyse de configuration" } }
+  - { id: code-scanning-gate, label: { en: "Code scanning results required on main; high alerts block the merge", fr: "Résultats d'analyse de code requis sur main; les alertes graves bloquent la fusion" } }
+  - { id: tamper-proof-logs, label: { en: "Audit trail archived under S3 Object Lock", fr: "Piste d'audit archivée sous S3 Object Lock" } }
+  - { id: posture-standards, label: { en: "Continuous checks against AWS best practices and CIS (Security Hub)", fr: "Vérification continue des bonnes pratiques AWS et du CIS (Security Hub)" } }
+  - { id: configuration-history, label: { en: "Configuration history of every resource (AWS Config)", fr: "Historique de configuration de chaque ressource (AWS Config)" } }
+  - { id: vulnerability-scanning, label: { en: "Continuous vulnerability scanning of images, instances and functions (Inspector)", fr: "Analyse continue des vulnérabilités des images, instances et fonctions (Inspector)" } }
+  - { id: unused-access-analysis, label: { en: "Unused roles, keys and permissions reported", fr: "Rôles, clés et permissions inutilisés signalés" } }

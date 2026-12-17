@@ -297,6 +297,8 @@ Edit `infra/terraform.tfvars`: the `alert_emails`, the `security_contact` and `m
 - You have **GitHub Code Security**: require code-scanning results on `main`.
 - You have a **second account**, or need **guardrails nobody in the account can lift**: AWS Organizations and SCPs, which is the Enterprise tier.
 
+The first four are in [Scale-up](../scaleup/README.md).
+
 ## 10. Validation and known limitations
 
 | Check | Result |

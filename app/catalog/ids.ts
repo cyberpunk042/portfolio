@@ -22,7 +22,7 @@ export function isTier(value: string | undefined): value is Tier {
  */
 export const INFRA_STACKS: Readonly<Record<Discipline, readonly Tier[]>> = {
   devops: ["startup", "scaleup", "enterprise"],
-  devsecops: ["startup"],
+  devsecops: ["startup", "scaleup"],
   mlops: [],
 };
 
