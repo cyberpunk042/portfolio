@@ -1,0 +1,10 @@
+# Who must approve a change, by path (the infra ruleset requires a code
+# owner's review). Replace ORG and the team names with yours.
+*                         @ORG/platform-team
+# The roles CI runs as and the gates that protect them.
+/bootstrap/               @ORG/platform-team @ORG/security-team
+/modules/account-baseline/ @ORG/platform-team @ORG/security-team
+/policy/                  @ORG/platform-team @ORG/security-team
+/.github/                 @ORG/platform-team @ORG/security-team
+# Production settings.
+/envs/production/         @ORG/platform-team @ORG/change-approvers

@@ -1,0 +1,12 @@
+# The services of the application monorepo (services/<name>/ there), one
+# entry each. This file is read by three roots:
+#
+#   shared/registry       an ECR repository named after the service
+#   envs/<env>/platform   Argo CD may deploy to namespace <service>-<env>
+#   envs/<env>/gitops     that namespace, Pod Security "restricted"
+#
+# Adding a service is a pull request here; removing one is too, after its
+# images and deployments are gone (ECR refuses to delete a repository that
+# still holds images).
+services:
+  - web
