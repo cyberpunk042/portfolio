@@ -173,11 +173,11 @@ a:hover {
   top: var(--space-4);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
+/* No document-wide `scroll-behavior: smooth` (UX-12): React Router's
+   <ScrollRestoration> resets the page with window.scrollTo(0, 0), which
+   inherits it, so every client-side navigation from deep in a long page
+   replayed a 1.5 s scroll animation back to the top. In-page jumps are
+   instant; the sticky table of contents shows where they landed. */
 
 /* ==========================================================================
    Header / footer
