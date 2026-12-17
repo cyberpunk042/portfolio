@@ -6,8 +6,10 @@
  * Fails the build (throws) on: schema violations, unknown control ids,
  * missing entrypoints, broken `needs:` graphs, and unpinned actions.
  */
-import { readdir, readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { parse } from "yaml";
 import type { z } from "zod";
 import { IDENTITY } from "../content/identity";
@@ -28,6 +30,8 @@ import {
   type TiersFile,
 } from "./schema";
 import { unpinnedActions } from "./pinning";
+
+const execFileAsync = promisify(execFile);
 
 export const CATALOG_ROOT = path.resolve("catalog");
 const PIPELINES_ROOT = path.join(CATALOG_ROOT, "pipelines");
@@ -64,12 +68,24 @@ async function readYaml<S extends z.ZodType>(file: string, schema: S): Promise<z
   return result.data;
 }
 
+/**
+ * Files of an example as git sees them: tracked plus new untracked files,
+ * minus anything ignored (.gitignore). Walking the directory instead would
+ * publish whatever the build machine left there (caches, virtualenvs).
+ */
 async function listFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-  return entries
-    .filter((e) => e.isFile())
-    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
-    .filter((rel) => !METADATA_FILES.has(rel))
+  const { stdout } = await execFileAsync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."],
+    { cwd: dir, maxBuffer: 16 * 1024 * 1024 },
+  );
+  const deleted = new Set(
+    (await execFileAsync("git", ["ls-files", "-z", "--deleted", "--", "."], { cwd: dir })).stdout
+      .split("\0")
+      .filter(Boolean),
+  );
+  return [...new Set(stdout.split("\0").filter(Boolean))]
+    .filter((rel) => !deleted.has(rel) && !METADATA_FILES.has(rel))
     .sort((a, b) => {
       const wa = a.startsWith(".github/workflows/") ? 0 : 1;
       const wb = b.startsWith(".github/workflows/") ? 0 : 1;
