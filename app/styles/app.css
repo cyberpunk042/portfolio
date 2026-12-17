@@ -239,20 +239,82 @@ a:hover {
   text-decoration-color: var(--accent);
   text-decoration-thickness: 2px;
 }
+.site-nav {
+  margin-left: auto;
+}
 .locale-switch {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
   font-family: var(--font-mono);
-  font-size: 0.8rem !important;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-decoration: none;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.15rem 0.5rem;
+  padding: 0 0.5rem;
+}
+.locale-switch:hover {
+  color: var(--text);
 }
 
+/* Small screens (UX-7): row 1 = name + language, row 2 = one scrollable row
+   of links. Nothing hidden behind a menu, no wrapping. */
 @media (max-width: 40rem) {
-  .brand__name {
-    display: none;
-  }
   .site-header {
     position: static;
+  }
+  .site-header__inner {
+    gap: 0 var(--space-3);
+    padding-top: var(--space-2);
+    min-height: 0;
+  }
+  .locale-switch {
+    margin-left: auto;
+  }
+  .site-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0 calc(-1 * var(--space-5));
+    min-width: 0;
+  }
+  .site-nav ul {
+    flex-wrap: nowrap;
+    gap: var(--space-5);
+    overflow-x: auto;
+    padding: 0 var(--space-5);
+    scrollbar-width: none;
+  }
+  .site-nav ul::-webkit-scrollbar {
+    display: none;
+  }
+  /* Edge fades show that the row scrolls, on the side(s) with more links. */
+  .site-nav ul[data-fade="end"] {
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  .site-nav ul[data-fade="start"] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+  }
+  .site-nav ul[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 2.5rem,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  .site-nav li {
+    flex: none;
+  }
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
   }
 }
 
