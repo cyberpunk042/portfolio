@@ -51,18 +51,7 @@ export default function PipelineDiscipline({
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
 
-      <div className="grid grid--3 section">
-        {pipelines.map((p) => (
-          <PipelineCard
-            key={p.tier}
-            {...p}
-            eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
-            locale={locale}
-          />
-        ))}
-      </div>
-
-      <section className="section" aria-labelledby="compare-title">
+      <section className="section">
         <h2 id="compare-title">{ui.compare}</h2>
         <p className="muted prose">{ui.compareIntro}</p>
         <div
@@ -107,6 +96,20 @@ export default function PipelineDiscipline({
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="pipelines-title">
+        <h2 id="pipelines-title">{ui.threePipelines}</h2>
+        <div className="grid grid--3">
+          {pipelines.map((p) => (
+            <PipelineCard
+              key={p.tier}
+              {...p}
+              eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
+              locale={locale}
+            />
+          ))}
         </div>
       </section>
     </section>

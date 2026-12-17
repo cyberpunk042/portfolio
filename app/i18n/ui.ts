@@ -72,6 +72,8 @@ export interface UiStrings {
     team: string;
     open: string;
     compare: string;
+    compareLink: string;
+    threePipelines: string;
     compareIntro: string;
     control: string;
     onThisPage: string;
@@ -205,6 +207,8 @@ export const UI: Record<Locale, UiStrings> = {
       team: "Team",
       open: "Open the pipeline",
       compare: "Controls by company size",
+      compareLink: "Compare the 3 sizes",
+      threePipelines: "The three pipelines",
       compareIntro:
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
@@ -343,6 +347,8 @@ export const UI: Record<Locale, UiStrings> = {
       team: "Équipe",
       open: "Ouvrir le pipeline",
       compare: "Contrôles selon la taille d'entreprise",
+      compareLink: "Comparer les 3 tailles",
+      threePipelines: "Les trois pipelines",
       compareIntro:
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",

@@ -870,6 +870,9 @@ tbody tr:last-child > * {
 }
 .control-matrix__tier a {
   display: block;
+  /* The column headers are this page's way into each pipeline. */
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
 }
 .control-matrix__tier .muted {
   font-weight: 400;
