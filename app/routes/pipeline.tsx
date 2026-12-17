@@ -3,6 +3,7 @@ import { CatalogSwitcher } from "../components/CatalogSwitcher";
 import { PageToc } from "../components/PageToc";
 import { PipelineGraph } from "../components/PipelineGraph";
 import { Tags } from "../components/Tags";
+import { fileAnchor, groupFiles } from "../catalog/files";
 import { isDiscipline, isTier } from "../catalog/ids";
 import { pipelineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
@@ -55,13 +56,6 @@ export function meta({ loaderData }: Route.MetaArgs) {
   });
 }
 
-function fileAnchor(path: string): string {
-  return `file-${path
-    .replace(/[^a-z0-9]+/gi, "-")
-    .replace(/^-|-$/g, "")
-    .toLowerCase()}`;
-}
-
 export default function PipelinePage({ loaderData }: Route.ComponentProps) {
   const {
     locale,
@@ -81,6 +75,9 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
     sourceUrl,
   } = loaderData;
   const ui = UI[locale].catalog;
+  const fileGroups = groupFiles(files);
+  const groupAnchor = (folder: string | null) =>
+    `files-${fileAnchor(folder ?? "root").slice("file-".length)}`;
 
   return (
     <article className="page pipeline-page">
@@ -100,6 +97,7 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
           <CatalogSwitcher
             locale={locale}
             caption={ui.title}
+            unit={ui.engineers}
             disciplines={switcher.disciplines}
             tiers={switcher.tiers}
             current={{ discipline: discipline.id, tier: tier.id }}
@@ -117,7 +115,14 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
                   label: h.text,
                 })),
               },
-              { id: "files", label: `${ui.files} (${files.length})` },
+              {
+                id: "files",
+                label: `${ui.files} (${files.length})`,
+                children: fileGroups.map((group) => ({
+                  id: groupAnchor(group.folder),
+                  label: group.folder ? `${group.folder}/` : ui.rootFiles,
+                })),
+              },
             ]}
           />
         </div>
@@ -208,33 +213,37 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
           <section id="files" className="section" aria-labelledby="files-title">
             <h2 id="files-title">{ui.files}</h2>
             <p className="muted">{ui.filesIntro}</p>
-            <ul className="file-index">
-              {files.map((f) => (
-                <li key={f.path}>
-                  <a href={`#${fileAnchor(f.path)}`}>
-                    <code>{f.path}</code>
-                  </a>{" "}
-                  <span className="muted">{count(f.lines, ui.lines)}</span>
-                </li>
-              ))}
-            </ul>
-            {files.map((f, i) => (
-              <details
-                key={f.path}
-                id={fileAnchor(f.path)}
-                className="file"
-                open={i === 0}
-              >
-                <summary>
-                  <code>{f.path}</code>
+            {fileGroups.map((group) => (
+              <div key={group.folder ?? ""} className="file-group">
+                <h3
+                  id={groupAnchor(group.folder)}
+                  className="file-group__title"
+                >
+                  <code>
+                    {group.folder ? `${group.folder}/` : ui.rootFiles}
+                  </code>
                   <span className="muted">
-                    {f.language ?? "text"} · {count(f.lines, ui.lines)}
+                    {count(group.files.length, ui.fileCount)}
                   </span>
-                </summary>
-                <pre className="code" lang="en">
-                  <code dangerouslySetInnerHTML={{ __html: f.html }} />
-                </pre>
-              </details>
+                </h3>
+                {group.files.map((f) => (
+                  <details
+                    key={f.path}
+                    id={fileAnchor(f.path)}
+                    className="file"
+                  >
+                    <summary>
+                      <code>{f.path}</code>
+                      <span className="muted">
+                        {f.language ?? "text"} · {count(f.lines, ui.lines)}
+                      </span>
+                    </summary>
+                    <pre className="code" lang="en">
+                      <code dangerouslySetInnerHTML={{ __html: f.html }} />
+                    </pre>
+                  </details>
+                ))}
+              </div>
             ))}
           </section>
         </div>

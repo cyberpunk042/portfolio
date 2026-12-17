@@ -5,8 +5,10 @@ import { pipelinePath } from "../routes.manifest";
 interface Props {
   locale: Locale;
   caption: string;
+  /** Unit of the column headers ("Engineers"). */
+  unit: string;
   disciplines: readonly { id: string; title: string }[];
-  tiers: readonly { id: string; label: string }[];
+  tiers: readonly { id: string; label: string; headcount: string }[];
   current: { discipline: string; tier: string };
 }
 
@@ -18,6 +20,7 @@ interface Props {
 export function CatalogSwitcher({
   locale,
   caption,
+  unit,
   disciplines,
   tiers,
   current,
@@ -30,10 +33,13 @@ export function CatalogSwitcher({
       <table>
         <thead>
           <tr>
-            <td />
+            <td className="switcher__unit">{unit}</td>
+            {/* Size ranges fit in both languages; the tier name stays in the
+                accessible name of the header and of every cell. */}
             {tiers.map((t) => (
-              <th key={t.id} scope="col">
-                {t.label}
+              <th key={t.id} scope="col" title={t.label}>
+                <span className="visually-hidden">{t.label}, </span>
+                {t.headcount}
               </th>
             ))}
           </tr>

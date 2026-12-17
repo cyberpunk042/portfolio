@@ -36,6 +36,15 @@ function useActiveSection(ids: readonly string[]): string | null {
         if (el.getBoundingClientRect().top - line <= 0) current = el.id;
         else break;
       }
+      // At the very bottom the last headings can never reach the reading
+      // line: the last one in view is what the reader is looking at.
+      const doc = document.documentElement;
+      if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+        const inView = targets.filter(
+          (el) => el.getBoundingClientRect().top < window.innerHeight,
+        );
+        current = inView.at(-1)?.id ?? current;
+      }
       setActive(current);
     };
     const onScroll = () => {

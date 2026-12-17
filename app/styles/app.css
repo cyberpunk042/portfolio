@@ -1018,10 +1018,20 @@ tbody tr:last-child > * {
 }
 
 /* Files */
-.file-index {
-  columns: 2 20rem;
-  padding-left: 1.25rem;
-  font-size: 0.9rem;
+.file-group + .file-group {
+  margin-top: var(--space-6);
+}
+.file-group__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 1rem;
+}
+.file-group__title .muted {
+  font-size: 0.85rem;
+  font-weight: 400;
 }
 .file {
   margin-top: var(--space-3);
@@ -1155,6 +1165,11 @@ tbody tr:last-child > * {
 }
 .switcher td {
   text-align: center;
+}
+.switcher td.switcher__unit {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: left;
 }
 .switcher__cell {
   display: block;

@@ -82,6 +82,9 @@ export interface UiStrings {
     readmeLanguageNote: string;
     files: string;
     filesIntro: string;
+    rootFiles: string;
+    engineers: string;
+    fileCount: Plural;
     source: string;
     status: Record<"statically-validated" | "executed", string>;
     stack: string;
@@ -214,6 +217,9 @@ export const UI: Record<Locale, UiStrings> = {
       readmeLanguageNote: "",
       files: "Files",
       filesIntro: "Every file of this pipeline, exactly as committed.",
+      rootFiles: "Repository root",
+      engineers: "Engineers",
+      fileCount: { one: "file", other: "files" },
       source: "View on GitHub",
       status: {
         "statically-validated":
@@ -351,6 +357,9 @@ export const UI: Record<Locale, UiStrings> = {
       files: "Fichiers",
       filesIntro:
         "Chaque fichier de ce pipeline, exactement tel que versionné.",
+      rootFiles: "Racine du dépôt",
+      engineers: "Ingénieurs",
+      fileCount: { one: "fichier", other: "fichiers" },
       source: "Voir sur GitHub",
       status: {
         "statically-validated":
