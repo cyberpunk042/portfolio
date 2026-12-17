@@ -1,5 +1,10 @@
 # One repository for the application image. The pipeline pushes one tag per
 # commit on main (the SHA) and deploys by digest, so tags never move.
+# Accepted: the AWS-managed key (aws/ecr) rather than a customer-managed
+# one. Who may pull or push is decided by IAM, not by the key; images are
+# built from the repository's source and hold no secrets. A customer key
+# would add a key policy to maintain and no access control.
+#trivy:ignore:AWS-0033
 resource "aws_ecr_repository" "app" {
   name                 = var.ecr_repository_name
   image_tag_mutability = "IMMUTABLE"

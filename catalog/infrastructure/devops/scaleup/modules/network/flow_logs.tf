@@ -1,5 +1,6 @@
 # Every accepted and rejected flow, encrypted, kept for incident response.
 resource "aws_cloudwatch_log_group" "flow_logs" {
+  #checkov:skip=CKV_AWS_338:Operational logs, 90 days by default (var.flow_log_retention_days). Long-term retention is the log archive's job (DevSecOps Scale-up).
   name              = "/vpc/${var.name}/flow-logs"
   retention_in_days = var.flow_log_retention_days
   kms_key_id        = var.kms_key_arn

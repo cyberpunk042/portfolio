@@ -77,12 +77,22 @@ mock_data "aws_partition" {
 
 mock_data "aws_availability_zones" {
   defaults = {
-    names = ["ca-central-1a", "ca-central-1b", "ca-central-1d"]
+    names    = ["ca-central-1a", "ca-central-1b", "ca-central-1d"]
+    zone_ids = ["cac1-az1", "cac1-az2", "cac1-az4"]
   }
 }
 
 mock_data "aws_iam_policy_document" {
   defaults = {
     json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+  }
+}
+
+mock_data "aws_eks_cluster" {
+  defaults = {
+    endpoint = "https://MOCK.gr7.ca-central-1.eks.amazonaws.com"
+    certificate_authority = [{
+      data = "bW9jaw==" # base64("mock"): the provider block decodes it
+    }]
   }
 }

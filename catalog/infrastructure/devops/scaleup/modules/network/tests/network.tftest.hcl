@@ -68,3 +68,23 @@ run "flow_logs_capture_everything_encrypted" {
     error_message = "The flow-log group must be encrypted with the platform key."
   }
 }
+
+run "zones_are_pinned_by_id" {
+  assert {
+    condition     = aws_subnet.private[*].availability_zone_id == ["cac1-az1", "cac1-az2", "cac1-az4"]
+    error_message = "Subnets are placed by zone ID, in the order given."
+  }
+}
+
+run "an_unavailable_zone_fails_the_plan" {
+  command = plan
+
+  override_data {
+    target = data.aws_availability_zones.selected
+    values = {
+      zone_ids = ["cac1-az1", "cac1-az2"]
+    }
+  }
+
+  expect_failures = [data.aws_availability_zones.selected]
+}

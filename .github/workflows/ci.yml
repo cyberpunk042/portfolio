@@ -14,7 +14,8 @@
 # are never executed as workflows here, so they are linted (actionlint,
 # ShellCheck, zizmor) and the MLOps examples' Python code is tested.
 # catalog-iac does the same for the Terraform examples: fmt, validate,
-# `terraform test` against mock providers, TFLint, Trivy and policy tests.
+# `terraform test` against mock providers, TFLint, Trivy, Checkov (the
+# examples' pinned image, by digest) and policy tests.
 # Nothing is planned or applied: no cloud credentials exist in this repository.
 #
 # secrets / sast / sca are the reusable workflows from
@@ -128,7 +129,7 @@ jobs:
       - run: uv run --locked pytest
 
   catalog-iac:
-    name: Catalogue IaC (fmt · validate · test · TFLint · Trivy)
+    name: Catalogue IaC (fmt · validate · test · TFLint · Trivy · Checkov)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

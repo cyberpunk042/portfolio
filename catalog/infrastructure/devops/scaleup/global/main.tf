@@ -8,8 +8,8 @@ module "build_role" {
   repository               = var.app_repository
   subject_format           = var.subject_format
   subject_contexts         = ["ref:refs/heads/main"]
-  oidc_provider_arn        = var.oidc_provider_arn
-  permissions_boundary_arn = var.permissions_boundary_arn
+  oidc_provider_arn        = local.oidc_provider_arn
+  permissions_boundary_arn = local.permissions_boundary_arn
 
   policy_json = jsonencode({
     Version = "2012-10-17"

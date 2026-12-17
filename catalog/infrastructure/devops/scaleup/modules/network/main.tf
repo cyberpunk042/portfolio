@@ -1,14 +1,27 @@
-data "aws_availability_zones" "available" {
+# Zones are chosen by ID, not by name: names (ca-central-1a) map to
+# different physical zones in each account, IDs (cac1-az1) do not, and an
+# explicit list cannot grow when AWS opens a new zone. The lookup only
+# proves the listed zones exist and are available in this region.
+data "aws_availability_zones" "selected" {
   state = "available"
 
   filter {
-    name   = "opt-in-status"
-    values = ["opt-in-not-required"]
+    name   = "zone-id"
+    values = var.availability_zone_ids
+  }
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.zone_ids) == length(var.availability_zone_ids)
+      error_message = "Some of availability_zone_ids are not available in this region."
+    }
   }
 }
 
 locals {
-  azs = slice(data.aws_availability_zones.available.names, 0, 3)
+  # In the order given (it decides which CIDR goes to which zone); the
+  # postcondition above guarantees nothing is dropped.
+  azs = [for id in var.availability_zone_ids : id if contains(data.aws_availability_zones.selected.zone_ids, id)]
 
   # /16 → private /20s at 10.x.0.0, 10.x.16.0, 10.x.32.0 and public /24s
   # carved from the top of the range (10.x.240.0, …).
@@ -46,7 +59,7 @@ resource "aws_subnet" "public" {
   count = length(local.azs)
 
   vpc_id                  = aws_vpc.this.id
-  availability_zone       = local.azs[count.index]
+  availability_zone_id    = local.azs[count.index]
   cidr_block              = local.public_cidrs[count.index]
   map_public_ip_on_launch = false
 
@@ -60,9 +73,9 @@ resource "aws_subnet" "public" {
 resource "aws_subnet" "private" {
   count = length(local.azs)
 
-  vpc_id            = aws_vpc.this.id
-  availability_zone = local.azs[count.index]
-  cidr_block        = local.private_cidrs[count.index]
+  vpc_id               = aws_vpc.this.id
+  availability_zone_id = local.azs[count.index]
+  cidr_block           = local.private_cidrs[count.index]
 
   tags = {
     Name                                        = "${var.name}-private-${local.azs[count.index]}"

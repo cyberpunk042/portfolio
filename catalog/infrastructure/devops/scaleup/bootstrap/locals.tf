@@ -16,5 +16,7 @@ locals {
 
   # Roles created by the apply roles live under this path and must carry the
   # platform boundary; the Terraform roles themselves live under /terraform/.
+  # The other roots rebuild these ARNs from the account ID: the names in
+  # boundary.tf and roles.tf are a contract.
   platform_role_arns = "arn:${local.partition}:iam::${local.account_id}:role/platform/*"
 }

@@ -12,7 +12,10 @@ variables {
   admin_principal_arns     = ["arn:aws:iam::111122223333:role/terraform/terraform-apply-staging"]
   viewer_principal_arns    = ["arn:aws:iam::111122223333:role/terraform/terraform-plan"]
   deployers = {
-    "arn:aws:iam::111122223333:role/platform/deploy-staging" = ["app"]
+    app = {
+      principal_arn = "arn:aws:iam::111122223333:role/platform/deploy-staging"
+      namespaces    = ["app"]
+    }
   }
 }
 
@@ -35,24 +38,24 @@ run "secrets_and_logs_are_encrypted" {
   }
 
   assert {
-    condition     = contains(aws_eks_cluster.this.enabled_cluster_log_types, "audit") && aws_cloudwatch_log_group.cluster.kms_key_id == var.kms_key_arn
-    error_message = "Audit logs must be enabled and their group encrypted."
+    condition     = length(aws_eks_cluster.this.enabled_cluster_log_types) == 5 && aws_cloudwatch_log_group.cluster.kms_key_id == var.kms_key_arn
+    error_message = "All five control-plane log types, in an encrypted group."
   }
 }
 
 run "deployers_are_namespace_scoped" {
   assert {
-    condition     = aws_eks_access_policy_association.deployer["arn:aws:iam::111122223333:role/platform/deploy-staging"].access_scope[0].type == "namespace"
+    condition     = aws_eks_access_policy_association.deployer["app"].access_scope[0].type == "namespace"
     error_message = "A deployer's access must be namespace-scoped."
   }
 
   assert {
-    condition     = aws_eks_access_policy_association.deployer["arn:aws:iam::111122223333:role/platform/deploy-staging"].access_scope[0].namespaces == toset(["app"])
+    condition     = aws_eks_access_policy_association.deployer["app"].access_scope[0].namespaces == toset(["app"])
     error_message = "A deployer edits its own namespaces only."
   }
 
   assert {
-    condition     = endswith(aws_eks_access_policy_association.deployer["arn:aws:iam::111122223333:role/platform/deploy-staging"].policy_arn, "/AmazonEKSEditPolicy")
+    condition     = endswith(aws_eks_access_policy_association.deployer["app"].policy_arn, "/AmazonEKSEditPolicy")
     error_message = "Deployers get Edit, never Admin or ClusterAdmin."
   }
 }

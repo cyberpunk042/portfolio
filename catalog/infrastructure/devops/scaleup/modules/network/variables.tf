@@ -1,3 +1,14 @@
+variable "availability_zone_ids" {
+  description = "Three availability zone IDs (not names) of the region. Default: ca-central-1."
+  type        = list(string)
+  default     = ["cac1-az1", "cac1-az2", "cac1-az4"]
+
+  validation {
+    condition     = length(var.availability_zone_ids) == 3 && length(distinct(var.availability_zone_ids)) == 3
+    error_message = "Give three distinct zone IDs."
+  }
+}
+
 variable "cidr_block" {
   description = "VPC CIDR. A /16 leaves room for three /20 private and three /24 public subnets and future growth."
   type        = string

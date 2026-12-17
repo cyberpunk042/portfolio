@@ -9,8 +9,11 @@ variable "deletion_protection" {
 }
 
 variable "deployers" {
-  description = "IAM principal ARN → namespaces it may edit (EKS access policy AmazonEKSEditPolicy, namespace scope)."
-  type        = map(list(string))
+  description = "Deploy identities (AmazonEKSEditPolicy, namespace scope), keyed by a static name: the principal ARN may be unknown until apply, a for_each key may not."
+  type = map(object({
+    principal_arn = string
+    namespaces    = list(string)
+  }))
 }
 
 variable "kms_key_arn" {

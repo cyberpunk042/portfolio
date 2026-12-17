@@ -11,6 +11,8 @@
 #                       providers, so no cloud account or credentials
 #   TFLint              with each .tflint.hcl found in the example
 #   Trivy config        misconfigurations; exceptions are inline and justified
+#   Checkov             when the example's own workflow runs it (CHECKOV_IMAGE):
+#                       that pinned image through Docker, else `checkov` on PATH
 #   conftest verify     unit tests of the example's Rego policies, if any
 #
 # The workflows inside each example are linted by scripts/lint-catalog.sh.
@@ -74,6 +76,24 @@ for example in "${examples[@]}"; do
 
   trivy config --quiet --skip-version-check --exit-code 1 \
     --skip-dirs '**/.terraform' "$example" || ok=false
+
+  # The same image, by digest, as the example's workflow. Without Docker
+  # (local runs), a `checkov` of the same version on PATH.
+  checkov_image="$(grep -rhoE 'CHECKOV_IMAGE: "[^"]+"' "$example/.github/workflows" 2>/dev/null | sed -n '1s/.*: "\(.*\)"/\1/p' || true)"
+  if [[ -n "$checkov_image" ]]; then
+    checkov_args=(--directory . --framework terraform --skip-path '\.terraform' --skip-download --quiet --compact)
+    if docker info >/dev/null 2>&1; then
+      docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/$example:/repo" -w /repo \
+        "$checkov_image" "${checkov_args[@]}" || ok=false
+    elif command -v checkov >/dev/null; then
+      want="${checkov_image#*:}" && want="${want%@*}"
+      [[ "$(checkov --version)" == "$want" ]] || echo "warning: checkov $(checkov --version) on PATH, the example pins ${want}" >&2
+      (cd "$example" && checkov "${checkov_args[@]}") || ok=false
+    else
+      echo "missing tool: docker or checkov (required by ${name})" >&2
+      ok=false
+    fi
+  fi
 
   while IFS= read -r policy_dir; do
     conftest verify --no-color --policy "$policy_dir" || ok=false

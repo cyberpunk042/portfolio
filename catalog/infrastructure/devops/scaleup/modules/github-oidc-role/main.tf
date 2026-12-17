@@ -40,6 +40,7 @@ locals {
 }
 
 resource "aws_iam_role" "this" {
+  #checkov:skip=CKV_AWS_393:False positive on GitHub's immutable subject format (repo:OWNER@ID/REPO@ID:...), which Checkov 3.4.15 does not parse. Subjects are exact, without wildcards (validated, tested).
   name                 = var.name
   path                 = var.path
   description          = var.description

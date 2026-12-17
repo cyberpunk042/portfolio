@@ -7,7 +7,16 @@ import {
   id = var.state_bucket
 }
 
+# Accepted: no S3 server access logs. They need a second bucket, arrive
+# best-effort, and would repeat what CloudTrail already records: every state
+# read is a kms:Decrypt event (see the encryption below), every bucket
+# setting change a management event. DevSecOps · Scale-up adds S3 data
+# events to an organization trail.
+#trivy:ignore:AWS-0089
 resource "aws_s3_bucket" "state" {
+  #checkov:skip=CKV_AWS_18:Server access logs not used; CloudTrail records every state read (kms:Decrypt) and setting change. See above.
+  #checkov:skip=CKV2_AWS_62:No consumer for object events; state writes are already visible as workflow runs and CloudTrail events.
+  #checkov:skip=CKV_AWS_144:No cross-region copy: the state describes resources in this region only; versioning covers bad writes.
   bucket = var.state_bucket
 
   # Losing this bucket loses track of every resource.
@@ -18,11 +27,26 @@ resource "aws_s3_bucket" "state" {
 
 # State files contain resource attributes, some of them sensitive. A
 # customer-managed key adds a second permission (kms:Decrypt) to read them
-# and a CloudTrail record of every decryption.
+# and, without a Bucket Key, a CloudTrail record of every read.
 resource "aws_kms_key" "state" {
   description             = "Terraform state (${var.state_bucket})"
   enable_key_rotation     = true
   deletion_window_in_days = 30
+
+  # Written out rather than left to the default, so a review sees it: the
+  # account's IAM policies decide who uses the key (the Terraform roles,
+  # administrators), and the platform boundary forbids disabling,
+  # scheduling deletion of, or re-writing the policy of this key.
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountIamPolicies"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${local.partition}:iam::${local.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
 
   lifecycle {
     prevent_destroy = true
@@ -42,8 +66,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
       sse_algorithm     = "aws:kms"
       kms_master_key_id = aws_kms_key.state.arn
     }
-    # One data key per bucket instead of one KMS call per object.
-    bucket_key_enabled = true
+    # No S3 Bucket Key: every read of a state file is then its own
+    # kms:Decrypt call, recorded by CloudTrail (management event, kept 90
+    # days at no cost). State traffic is small; the audit trail is the point.
+    bucket_key_enabled = false
   }
 }
 

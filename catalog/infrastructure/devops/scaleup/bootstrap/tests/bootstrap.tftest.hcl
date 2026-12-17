@@ -17,6 +17,12 @@ override_resource {
 
 variables {
   state_bucket = "acme-tfstate"
+  app_repository = {
+    owner    = "acme"
+    name     = "web"
+    owner_id = 1111
+    id       = 2222
+  }
   infra_repository = {
     owner    = "acme"
     name     = "infra"
@@ -28,10 +34,10 @@ variables {
   }
 }
 
-run "plan_role_trusts_pull_requests_only" {
+run "plan_role_trusts_pull_requests_and_main" {
   assert {
-    condition     = module.plan_role.subjects == ["repo:acme@1111/infra@3333:pull_request"]
-    error_message = "terraform-plan must trust pull requests of the infra repository and nothing else."
+    condition     = module.plan_role.subjects == ["repo:acme@1111/infra@3333:pull_request", "repo:acme@1111/infra@3333:ref:refs/heads/main"]
+    error_message = "terraform-plan trusts pull requests and main of the infra repository, nothing else."
   }
 }
 
@@ -119,4 +125,16 @@ run "no_reviewers_is_refused" {
   }
 
   expect_failures = [var.production_reviewers]
+}
+
+run "names_match_what_the_other_roots_derive" {
+  assert {
+    condition     = aws_iam_policy.boundary.name == "platform-boundary" && aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com"
+    error_message = "global/ and envs/ rebuild the boundary and OIDC provider ARNs from these names."
+  }
+
+  assert {
+    condition     = alltrue([for scope, role in module.apply_role : role.name == "terraform-apply-${scope}"]) && module.plan_role.name == "terraform-plan"
+    error_message = "envs/ rebuild the Terraform role ARNs from these names."
+  }
 }

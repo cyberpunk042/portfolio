@@ -11,8 +11,6 @@ variables {
     owner_id = 1111
     id       = 2222
   }
-  oidc_provider_arn        = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"
-  permissions_boundary_arn = "arn:aws:iam::111122223333:policy/platform-boundary"
 }
 
 run "pipeline_contract_is_complete" {

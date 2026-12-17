@@ -20,6 +20,15 @@ locals {
 # below are what it is for.
 #trivy:ignore:AWS-0057
 resource "aws_iam_policy" "boundary" {
+  #checkov:skip=CKV_AWS_62:Permissions boundary: the Allow is a ceiling and grants nothing; the denies are the control.
+  #checkov:skip=CKV_AWS_63:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV_AWS_286:Permissions boundary: see CKV_AWS_62. Escalation paths are what the denies close.
+  #checkov:skip=CKV_AWS_287:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV_AWS_288:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV_AWS_289:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV_AWS_290:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV_AWS_355:Permissions boundary: see CKV_AWS_62.
+  #checkov:skip=CKV2_AWS_40:Permissions boundary: see CKV_AWS_62. IAM writes are denied outside /platform/.
   name        = local.boundary_name
   description = "Ceiling for roles created by Terraform and for the Terraform roles."
 

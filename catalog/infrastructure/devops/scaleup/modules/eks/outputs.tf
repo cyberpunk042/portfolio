@@ -12,3 +12,8 @@ output "name" {
   description = "Cluster name (EKS_CLUSTER)."
   value       = aws_eks_cluster.this.name
 }
+
+output "admin_access" {
+  description = "Cluster-admin principals → access policy ARN."
+  value       = { for arn, a in aws_eks_access_policy_association.admin : arn => a.policy_arn }
+}

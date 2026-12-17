@@ -1,6 +1,7 @@
 # The identities GitHub Actions uses to run Terraform in this repository.
 #
 #   terraform-plan            pull requests     read-only, plus the lock files
+#                             and main
 #   terraform-apply-<scope>   environment:infra-<scope> only, so only a job
 #                             that passed that environment's gates (branch
 #                             `main`, reviewers for production) gets one
@@ -16,12 +17,14 @@ locals {
 module "plan_role" {
   source = "../modules/github-oidc-role"
 
-  name                     = "terraform-plan"
-  description              = "Terraform plan for pull requests of ${var.infra_repository.owner}/${var.infra_repository.name}."
-  path                     = local.terraform_path
-  repository               = var.infra_repository
-  subject_format           = var.subject_format
-  subject_contexts         = ["pull_request"]
+  name           = "terraform-plan"
+  description    = "Terraform plan for pull requests of ${var.infra_repository.owner}/${var.infra_repository.name}."
+  path           = local.terraform_path
+  repository     = var.infra_repository
+  subject_format = var.subject_format
+  # Pull requests, and main: on main the plan is made here, read-only, and
+  # the apply job applies that saved plan once the environment approves.
+  subject_contexts         = ["pull_request", "ref:refs/heads/main"]
   oidc_provider_arn        = aws_iam_openid_connect_provider.github.arn
   permissions_boundary_arn = aws_iam_policy.boundary.arn
 

@@ -30,16 +30,6 @@ variable "image_retention_count" {
   }
 }
 
-variable "oidc_provider_arn" {
-  description = "GitHub OIDC provider of the account (bootstrap output; AWS_OIDC_PROVIDER_ARN)."
-  type        = string
-}
-
-variable "permissions_boundary_arn" {
-  description = "Platform permissions boundary (bootstrap output; AWS_BOUNDARY_ARN)."
-  type        = string
-}
-
 variable "region" {
   description = "AWS region."
   type        = string
@@ -53,7 +43,7 @@ variable "required_check" {
 }
 
 variable "subject_format" {
-  description = "Format of the application repository's OIDC `sub` claim: \"immutable\" or \"legacy\"."
+  description = "Format of the application repository's OIDC `sub` claim: \"immutable\" or \"legacy\" (OIDC_SUBJECT_FORMAT)."
   type        = string
   default     = "immutable"
 }
