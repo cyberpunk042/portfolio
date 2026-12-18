@@ -6,8 +6,16 @@ title:
   en: Separate accounts, private clusters, GitOps and change control, as code
   fr: Comptes séparés, grappes privées, GitOps et contrôle du changement, en code
 summary:
-  en: The AWS, GitHub and Kubernetes side of the Enterprise pipeline — a shared-services account and one account per environment, reached from GitHub through hub roles; one ECR repository per service; in each environment a private EKS Auto Mode cluster, Argo CD as an EKS managed capability reading Git through CodeConnections, and a CodeBuild-hosted runner inside the VPC; the monorepo's merge queue and the GitOps repository's rules. Every plan is checked against policies as code, production is applied only with a ticket, outside freezes and after approval, and drift is reported every night.
-  fr: Le côté AWS, GitHub et Kubernetes du pipeline Enterprise — un compte de services partagés et un compte par environnement, atteints depuis GitHub par des rôles pivots ; un dépôt ECR par service ; dans chaque environnement une grappe EKS privée en mode Auto, Argo CD en capacité gérée d'EKS lisant Git par CodeConnections, et un exécuteur hébergé par CodeBuild dans le VPC ; la file de fusion du monodépôt et les règles du dépôt GitOps. Chaque plan est vérifié par des politiques en code, la production n'est appliquée qu'avec un billet, hors des périodes de gel et après approbation, et les dérives sont signalées chaque nuit.
+  en: >-
+    The AWS, GitHub and Kubernetes side of the Enterprise pipeline: a shared-services account and one account per
+    environment, each with a private EKS Auto Mode cluster, Argo CD as an EKS managed capability and a runner inside the
+    VPC. Every plan is checked against policies as code; production is applied only with a ticket, outside freezes and
+    after approval, and drift is reported every night.
+  fr: >-
+    Le côté AWS, GitHub et Kubernetes du pipeline Enterprise : un compte de services partagés et un compte par
+    environnement, chacun avec une grappe EKS privée en mode Auto, Argo CD en capacité gérée d'EKS et un exécuteur dans
+    le VPC. Chaque plan est vérifié par des politiques en code ; la production n'est appliquée qu'avec un billet, hors
+    des périodes de gel et après approbation, et les dérives sont signalées chaque nuit.
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

@@ -15,7 +15,11 @@ import {
 import { getInfrastructure } from "../app/catalog/infrastructure.server";
 import { renderReadme } from "../app/catalog/markdown.server";
 import { unpinnedActions } from "../app/catalog/pinning";
-import { workflowSchema } from "../app/catalog/schema";
+import {
+  pipelineFileSchema,
+  SUMMARY_MAX_WORDS,
+  workflowSchema,
+} from "../app/catalog/schema";
 import { LOCALES, type Locale } from "../app/content/types";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -370,5 +374,21 @@ describe("infrastructure catalogue", () => {
         .filter((id) => !used.has(id));
       expect(unused, d).toEqual([]);
     }
+  });
+});
+
+describe("card summaries (UX-17)", () => {
+  it("rejects a summary over the word limit", () => {
+    const base = parse(
+      readFileSync("catalog/pipelines/devops/startup/catalog.yaml", "utf8"),
+    ) as Record<string, unknown>;
+    const long = Array.from({ length: SUMMARY_MAX_WORDS.en + 1 }, () => "word");
+    expect(
+      pipelineFileSchema.safeParse({
+        ...base,
+        summary: { en: long.join(" "), fr: "court" },
+      }).success,
+    ).toBe(false);
+    expect(pipelineFileSchema.safeParse(base).success).toBe(true);
   });
 });

@@ -7,16 +7,16 @@ title:
   fr: Un compte AWS audité et vérifié en continu, et une barrière d'analyse de code, en code
 summary:
   en: >-
-    A dedicated security repository that the security team reviews and approves. It manages the AWS account: a CloudTrail archive under S3 Object Lock, AWS Config history,
-    Security Hub against AWS best practices and CIS 3.0, GuardDuty with Runtime Monitoring, Inspector on images, instances and functions, external and unused-access analysis, and new
-    High and Critical findings e-mailed. It also manages the application repository's gate: security-gate and CodeQL results required, high alerts blocking the merge, with no bypass.
-    Every apply is the reviewed plan, approved by a security reviewer; no Terraform role can create an IAM principal, delete a log or shorten a lock.
+    A dedicated security repository that the security team reviews and approves. It manages the AWS account: a
+    CloudTrail archive under S3 Object Lock, AWS Config, Security Hub, GuardDuty, Inspector, access analysis, and new
+    High and Critical findings e-mailed. It also sets the application repository's gate: security-gate and CodeQL
+    results required, with no bypass. No Terraform role can create an IAM principal, delete a log or shorten a lock.
   fr: >-
-    Un dépôt de sécurité dédié, relu et approuvé par l'équipe sécurité. Il gère le compte AWS : archive CloudTrail sous S3 Object Lock, historique AWS Config, Security Hub selon
-    les bonnes pratiques AWS et le CIS 3.0, GuardDuty avec Runtime Monitoring, Inspector sur les images, instances et fonctions, analyse des accès externes et inutilisés, et
-    les nouveaux constats graves et critiques envoyés par courriel. Il gère aussi la barrière du dépôt applicatif : security-gate et résultats CodeQL requis, alertes graves
-    bloquant la fusion, sans contournement. Chaque apply est le plan relu, approuvé par un relecteur sécurité; aucun rôle Terraform ne peut créer de principal IAM, supprimer un
-    journal ni raccourcir un verrou.
+    Un dépôt de sécurité dédié, relu et approuvé par l'équipe sécurité. Il gère le compte AWS : archive CloudTrail sous
+    S3 Object Lock, AWS Config, Security Hub, GuardDuty, Inspector, analyse des accès, et les nouveaux constats graves
+    et critiques envoyés par courriel. Il pose aussi la barrière du dépôt applicatif : security-gate et résultats CodeQL
+    requis, sans contournement. Aucun rôle Terraform ne peut créer de principal IAM, supprimer un journal ni raccourcir
+    un verrou.
 tool: terraform
 clouds: [aws, github]
 status: statically-validated
