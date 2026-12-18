@@ -1096,6 +1096,7 @@ tbody tr:last-child > * {
   font-size: 0.9rem;
 }
 .wf-graph__list summary {
+  min-height: 1.5rem; /* 24 px target (WCAG 2.5.8; UX-21) */
   cursor: pointer;
   color: var(--text-muted);
 }
@@ -1207,6 +1208,7 @@ tbody tr:last-child > * {
   font-size: 0.9rem;
 }
 .diagram-source summary {
+  min-height: 1.5rem; /* 24 px target (WCAG 2.5.8; UX-21) */
   cursor: pointer;
   color: var(--text-muted);
 }
