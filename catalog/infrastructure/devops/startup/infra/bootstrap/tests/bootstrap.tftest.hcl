@@ -113,6 +113,15 @@ run "state_bucket_is_protected" {
   }
 }
 
+run "storage_access_is_audited" {
+  assert {
+    condition = google_project_iam_audit_config.storage.project == "acme-web" && google_project_iam_audit_config.storage.service == "storage.googleapis.com" && toset([
+      for c in google_project_iam_audit_config.storage.audit_log_config : c.log_type
+    ]) == toset(["ADMIN_READ", "DATA_READ", "DATA_WRITE"])
+    error_message = "Every read and write of the state is recorded (Cloud Audit Logs, Data Access), in place of a usage-log bucket."
+  }
+}
+
 run "rejects_names_in_place_of_ids" {
   command = plan
 
