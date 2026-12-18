@@ -1,5 +1,19 @@
 # DevSecOps · Enterprise — organisation-wide detection, a log archive nobody can edit, and guardrails no account can lift, as code
 
+**What this is.** The Terraform code, owned by the security team, that extends security to every account of an AWS organisation and every repository of a GitHub organisation: one log archive nobody can edit, threat detection and posture checks enrolled in every account automatically, organisation-wide rules that no account administrator can lift, and a minimum standard for every repository. It builds on [DevSecOps · Scale-up](../scaleup/README.md), which did the same for one account and one repository.
+
+**The problem it solves.** With many accounts and many teams, security cannot depend on each team turning things on. A new account may have no logging; an administrator of a compromised account could switch detection off or delete the evidence; data could be shared with outsiders; and one repository without code scanning is a gap in every audit. The security team also needs one place to see every finding, not one per account.
+
+**How it works**, in five steps:
+
+1. **Dedicated accounts.** A *log-archive* account holds the evidence; a *security* account runs the security services for everyone. The organisation's management account, which can do anything, is touched only by an administrator, never by CI.
+2. **One archive nobody can edit.** Every API call of every account, and every account's configuration history, go to the log-archive account. The audit logs are under Object Lock in compliance mode: not even the root user can delete them before they expire.
+3. **Detection everywhere, from one place.** The security account administers GuardDuty, Security Hub, Inspector, Access Analyzer and AWS Config for the whole organisation. Existing and new accounts are enrolled automatically, and high and critical findings are emailed to the security team.
+4. **Rules no account can lift.** Organisation policies stop anyone, even an account's administrator, from disabling these services, touching the logs, leaving the organisation, creating IAM users or using another region. A data perimeter blocks access from outside the organisation, and public sharing of machine images and disk snapshots is blocked.
+5. **A floor for every repository.** In GitHub, only allow-listed actions pinned to a commit may run, workflow tokens are read-only by default, and every default branch must pass the central security workflow and CodeQL.
+
+**What you need:** an AWS organisation with a log-archive and a security account, an administrator with management-account access for the bootstrap, GitHub Enterprise Cloud with Code Security, a central security-workflow repository, and a test organisational unit to roll the rules out gradually (§6.6). **What you get:** evidence for every account that no account administrator can destroy, every finding in one place, controls that a compromised account cannot switch off, and the same minimum in every repository.
+
 The infrastructure behind the [DevSecOps · Enterprise pipeline](../../../pipelines/devsecops/enterprise/README.md). The pipeline gates every change in every repository. This stack does the same for the estate those changes run in, across the whole AWS organisation and the whole GitHub organisation:
 
 - **One log archive for the organisation**, in its own account:
@@ -22,6 +36,61 @@ It grows out of [DevSecOps · Scale-up](../scaleup/README.md): what that stack d
 > - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against nineteen deliberate regressions ([§10](#10-validation-and-known-limitations)).
 >
 > It has not been applied to a real organisation from this repository. [§10](#10-validation-and-known-limitations) lists what could not be verified and what to watch on a first apply.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| See exactly what the organisation policies deny | §3.4 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| AWS (Amazon Web Services) organisation, management account, OU (organisational unit; plural OUs) | An organisation groups many AWS accounts. Its management account controls them all. OUs are folders of accounts that policies can be attached to. |
+| Delegated administrator | An account allowed to run a security service for the whole organisation in place of the management account. Here, the security account. |
+| IAM (Identity and Access Management) role, ARN (Amazon Resource Name), role chaining | A role is an identity with fixed permissions, assumed for a short time; an ARN is a resource's unique name. Role chaining: from one role, assuming another in a different account. |
+| SCP (service control policy; plural SCPs) | An organisation policy that caps what anyone in an account may do, administrators included. |
+| RCP (resource control policy; plural RCPs), data perimeter | An organisation policy that caps who may access the organisation's resources. Used here to refuse access from outside the organisation. |
+| EC2 (Elastic Compute Cloud) declarative policy | An organisation policy that EC2 itself enforces, here blocking public sharing of machine images and disk snapshots. |
+| CloudTrail, organisation trail, S3 (Simple Storage Service) Object Lock COMPLIANCE (compliance) mode | CloudTrail records every API call; an organisation trail does so for every account. Object Lock in compliance mode makes S3 refuse deletion until the date, for everyone, root included. |
+| AWS Config, StackSet, aggregator | Config records every resource's configuration history. A StackSet installs the Config recorder in every account; the aggregator shows them all in one place. |
+| Security Hub CSPM (cloud security posture management), central configuration | AWS's service that scores accounts against standards and gathers every finding; central configuration sets it once for the organisation. |
+| GuardDuty, Amazon Inspector, IAM Access Analyzer | Threat detection; vulnerability rescanning of deployed images, machines and functions; and reports of access shared outside the organisation or never used. |
+| EventBridge, SNS (Simple Notification Service), SQS (Simple Queue Service) | EventBridge routes findings by rules and SNS emails them. SQS is a queue service, one of those the data perimeter covers. |
+| KMS (Key Management Service), TLS (Transport Layer Security) | KMS holds encryption keys, here the log key; TLS encrypts connections. |
+| S3, ACL (access control list; plural ACLs) | S3 stores the logs; ACLs are an older permission system, disabled. |
+| Amazon ECR (Elastic Container Registry), ECS (Elastic Container Service), EKS (Elastic Kubernetes Service), EBS (Elastic Block Store) | AWS's image registry, container services and disks, covered by the detection and the policies. |
+| FSBP (AWS Foundational Security Best Practices), CIS (Center for Internet Security) benchmark | The two standards Security Hub checks every account against. |
+| AI (artificial intelligence) opt-out policy | Another organisation policy type, which the security account is deliberately not allowed to manage. |
+| Control Tower control (CT.EC2.PV.7) | An AWS Control Tower control, cited in §10 as the source of the snapshot-blocking syntax. |
+| HCL (HashiCorp Configuration Language) | The language Terraform files are written in; the policies are written in it rather than as separate JSON files (§8). |
+| SIEM (security information and event management) | A tool that collects and correlates security logs, mentioned as a next step. |
+| GitHub Enterprise Cloud, organisation ruleset, `GITHUB_TOKEN` | GitHub's top plan, which allows rules over every repository of the organisation. `GITHUB_TOKEN` is the token each workflow run receives; read-only by default here. |
+| Pinned to a commit SHA (Secure Hash Algorithm) | An action identified by the fingerprint of one exact commit, which cannot be moved, instead of a version name. |
+| GitHub App | An app installed with chosen permissions; Terraform uses one to change the GitHub organisation's settings. |
 
 ## 1. Who this is for
 

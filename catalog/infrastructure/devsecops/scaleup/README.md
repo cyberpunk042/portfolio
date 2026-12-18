@@ -1,5 +1,18 @@
 # DevSecOps · Scale-up — an audited, continuously checked AWS account and a code-scanning gate, as code
 
+**What this is.** The Terraform code, kept in a repository owned by the security team, that makes one AWS account auditable and continuously checked, and that makes the [DevSecOps · Scale-up pipeline](../../../pipelines/devsecops/scaleup/README.md)'s results block merges in the application repository. It builds on [DevSecOps · Startup](../startup/README.md) and keeps everything that stack does.
+
+**The problem it solves.** With several teams and the first audits (SOC 2, ISO 27001), "we have logs" is no longer enough. Auditors ask for logs nobody can delete, a history of how every resource was configured, a score against a published security standard, and proof that the security settings can only be changed after review. The pipeline's code-scanning results also need to actually block merges, and that rule must not be something an application team can switch off.
+
+**How it works**, in four steps:
+
+1. **A separate repository, a security reviewer.** Changes are pull requests in the security repository. Each shows a read-only plan. After merge, each part is planned again, and that saved plan is applied only once a security reviewer who did not start the run approves it.
+2. **Logs that cannot be deleted.** Every API call in every region is archived in a bucket with Object Lock, which refuses deletion for a year. In the default mode no Terraform role can lift it but an account administrator still can; the stricter mode and why it is not the default are in §8. AWS Config records the configuration history of every resource.
+3. **Continuous checks and one alert route.** Security Hub scores the account against two published standards. GuardDuty watches for threats, now also inside running containers and machines; Inspector rescans deployed images and machines as new vulnerabilities are published; Access Analyzer reports what is shared outside the account and access nobody has used for 90 days. High and critical findings from all of them, and any use of the root login, are emailed to the security team.
+4. **The gate in the application repository.** A ruleset named `security`, with no exceptions, requires `security-gate` and blocks merges on high CodeQL alerts. It sits alongside the DevOps team's own `main` rules without replacing them.
+
+**What you need:** one AWS account, GitHub Code Security on the application repository, a security repository with a security reviewer, two GitHub Apps (§6.2), and an administrator for the bootstrap. **What you get:** audit evidence without buying a SIEM, every serious finding in one place and one inbox, and security settings that only the security team can change, after review.
+
 The infrastructure behind the [DevSecOps · Scale-up pipeline](../../../pipelines/devsecops/scaleup/README.md). The pipeline scans code, dependencies, workflows and images on every change. This stack does three things:
 
 - It makes the AWS account **auditable and continuously checked**:
@@ -20,6 +33,57 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 > - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against twelve deliberate regressions ([§10](#10-validation-and-known-limitations)).
 >
 > It has not been applied to a real account from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| SOC 2 (System and Organization Controls 2), ISO (International Organization for Standardization) 27001 | Two common security audits and certifications. |
+| SIEM (security information and event management) | A paid tool that collects and correlates security logs; this stack gives audit evidence without one. |
+| AWS (Amazon Web Services), root user | Amazon's cloud, and the account's master login, which should almost never be used. |
+| IAM (Identity and Access Management) role, ARN (Amazon Resource Name) | A role is an identity with fixed permissions that a trusted party assumes for a short time. An ARN is the unique name of an AWS resource. |
+| CloudTrail, S3 (Simple Storage Service) Object Lock | CloudTrail records every API call. Object Lock makes S3 refuse to delete or overwrite the logs until a date: in GOVERNANCE (governance) mode an account administrator can still lift it, in COMPLIANCE (compliance) mode nobody can. |
+| AWS Config | A service that records every change to every resource's configuration. |
+| Security Hub CSPM (cloud security posture management) | AWS's service that scores the account against standards and gathers the findings of the other services. |
+| FSBP (AWS Foundational Security Best Practices), CIS (Center for Internet Security) benchmark | The two standards Security Hub checks the account against here: AWS's own, and CIS AWS Foundations v3.0.0. |
+| GuardDuty, Runtime Monitoring | AWS's threat detection; Runtime Monitoring adds an agent that watches inside running containers and machines. |
+| Amazon Inspector, CVEs (Common Vulnerabilities and Exposures) | Inspector rescans deployed images, machines and functions whenever a new vulnerability (CVE) is published. |
+| IAM Access Analyzer | Reports resources shared outside the account and, as a paid option, permissions unused for 90 days. |
+| EventBridge, SNS (Simple Notification Service) | EventBridge routes findings by rules; SNS emails them. |
+| Amazon ECR (Elastic Container Registry), EC2 (Elastic Compute Cloud), AMI (Amazon Machine Image), ECS (Elastic Container Service), EBS (Elastic Block Store), Lambda | AWS's image registry, virtual machines and their images, container service, disks, and functions: the things Inspector and GuardDuty watch. |
+| KMS (Key Management Service), TLS (Transport Layer Security) | KMS holds the encryption keys; TLS encrypts connections, and the buckets refuse anything without it. |
+| IMDSv2 (Instance Metadata Service version 2) | The safer way for a virtual machine to read its own credentials, required by default. |
+| Ruleset, CodeQL, code scanning | A ruleset is a set of GitHub rules on a branch. CodeQL is GitHub's code scanner; code scanning results can be required to merge. |
+| GitHub environment | `infra-account` and `infra-github`: the gates an apply must pass, with a security reviewer. |
+| GitHub App | An app installed on chosen repositories with chosen permissions; one reads GitHub settings for plans, one changes them for applies. |
+| ADRs (architecture decision records) | Short documents recording a design decision and its reason; one place to note why a control was disabled. |
 
 ## 1. Who this is for
 
