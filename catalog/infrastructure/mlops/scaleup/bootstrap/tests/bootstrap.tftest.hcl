@@ -116,6 +116,17 @@ run "ml_identities_are_scoped_to_branch_or_environment" {
   }
 }
 
+run "storage_access_is_audited" {
+  command = plan
+
+  assert {
+    condition = google_project_iam_audit_config.storage.project == "acme-ml-shared" && google_project_iam_audit_config.storage.service == "storage.googleapis.com" && toset([
+      for c in google_project_iam_audit_config.storage.audit_log_config : c.log_type
+    ]) == toset(["ADMIN_READ", "DATA_READ", "DATA_WRITE"])
+    error_message = "Every read and write in the shared project's buckets (state, DVC, MLflow artifacts) is recorded, in place of usage-log buckets."
+  }
+}
+
 run "no_ci_identity_administers_iam" {
   command = plan
 

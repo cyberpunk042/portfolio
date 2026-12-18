@@ -12,7 +12,7 @@ import {
 # unreadable. The Enterprise tier uses CMEK.
 #trivy:ignore:GCP-0066
 resource "google_storage_bucket" "state" {
-  #checkov:skip=CKV_GCP_62:Access logs for the state bucket are Cloud Audit Logs (Data Access for Cloud Storage), enabled at project or organisation level rather than as a usage-log bucket.
+  #checkov:skip=CKV_GCP_62:Access to this bucket is recorded by Cloud Audit Logs (Data Access for Cloud Storage), which bootstrap/audit.tf enables for the shared project; Google recommends them over usage-log buckets.
   project  = var.projects.shared
   name     = var.state_bucket
   location = var.region

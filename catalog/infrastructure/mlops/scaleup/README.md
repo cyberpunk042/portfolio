@@ -6,7 +6,7 @@ The infrastructure behind the [MLOps · Scale-up pipeline](../../../pipelines/ml
 
 It lives in its **own repository**, next to the ML repository, with its own reviewers.
 
-> **Status: statically validated.** It has been formatted and validated against the real `hashicorp/google` 8.12, `hashicorp/google-beta` 8.12, `hashicorp/random` 3.9 and `integrations/github` 6.13 schemas. It has been linted with TFLint and scanned with Trivy and Checkov. It is unit-tested with `terraform test` against mock providers: 29 tests across 4 roots and 1 module ([§10](#10-validation-and-known-limitations)). It has not been applied to a real Google Cloud organization from this repository.
+> **Status: statically validated.** It has been formatted and validated against the real `hashicorp/google` 8.12, `hashicorp/google-beta` 8.12, `hashicorp/random` 3.9 and `integrations/github` 6.13 schemas. It has been linted with TFLint and scanned with Trivy and Checkov. It is unit-tested with `terraform test` against mock providers: 30 tests across 4 roots and 1 module ([§10](#10-validation-and-known-limitations)). It has not been applied to a real Google Cloud organization from this repository.
 
 ## 1. Who this is for
 
@@ -101,6 +101,7 @@ The rule of this root: **anything that decides who can do what at project level 
 | `deploy-staging`, `deploy-production` | [`identities.tf`](./bootstrap/identities.tf) | Each lives in **its environment's project** and is bound to `environment:<env>` of the ML repository. The pipeline passes no project to `gcloud`, which takes the service account's |
 | `<prefix>-<env>-run`, `mlflow-server` | [`identities.tf`](./bootstrap/identities.tf) | Runtime identities. The model services read nothing (the model is in the image). MLflow gets `roles/cloudsql.client`, the only project-level grant to a runtime |
 | `actAs` | [`identities.tf`](./bootstrap/identities.tf) | `serviceAccountUser` on exactly one account each: `tf-apply-global` → `mlflow-server`; `tf-apply-<env>` and `deploy-<env>` → that environment's runtime |
+| Storage access records | [`audit.tf`](./bootstrap/audit.tf) | Cloud Audit Logs, Data Access (`ADMIN_READ`, `DATA_READ`, `DATA_WRITE`) for Cloud Storage in the shared project: every read and write of the state, the DVC remote and MLflow's artifacts is recorded, by identity. Google [recommends](https://cloud.google.com/storage/docs/access-logs) these over per-bucket usage logs. The resource is authoritative for Cloud Storage's audit configuration in that project: an existing one set by hand is replaced |
 | Cloud Run service agents | [`agents.tf`](./bootstrap/agents.tf) | `google_project_service_identity` (google-beta). The staging and production agents must pull images from the shared registry, and Google creates an agent only on a project's first deployment. Creating them here lets `global` grant them access before any service exists |
 | GitHub | [`github.tf`](./bootstrap/github.tf) | This repository's `infra-global`, `infra-staging`, `infra-production` environments, each limited to `main`. Production has reviewers and *prevent self-review*, with no admin bypass. It also sets the variables every root reads and a ruleset requiring `terraform-ok` |
 
@@ -154,6 +155,7 @@ The module creates the following:
 | MLflow | Reached only with a Google ID token for one of two identities (Cloud Run IAM). There is no MLflow password, and none to leak |
 | Database | Only Cloud SQL connectors can connect. They need `roles/cloudsql.client` (held only by `mlflow-server`) and present a client certificate; no network is authorized |
 | Training data | Add-only for `ml-trainer`. Versioning and soft delete protect even an administrator's mistake for 7 days |
+| Who read which data, model or state | Cloud Audit Logs (Data Access) on every bucket of the shared project, with the caller's identity |
 | Images | Immutable tags, deployed by digest. The same digest goes to staging, then production |
 | Infrastructure changes | Pull requests plan read-only. On `main`, each root is planned again, and **that saved plan** is applied behind its `infra-<scope>` environment. Production waits for a reviewer, and Terraform refuses the plan if the state moved |
 | GitHub access from CI | Two GitHub Apps: a **read-only** one for plans (a pull request can edit the workflow) and a writer whose key exists only in the `infra-*` environments |
@@ -266,7 +268,8 @@ After this run the ML repository has its variables, environments and ruleset, an
 | Add-only DVC remote | DVC stores data under its content hash and never needs to rewrite an object; a compromised `main` job cannot erase the lineage of a registered model | `dvc gc --cloud` is an administrator's task |
 | PostgreSQL 17, not the newest major | A version Cloud SQL supports for years; upgrades are planned, not automatic | Checkov's "latest version" check is skipped inline |
 | Plans with `-lock=false` | The plan identity can read the state but not write the lock object; the apply takes the lock and refuses a stale plan | Two plans can run at once, which is harmless: they write nothing |
-| Google-managed keys for the registry, buckets and datasets | Access is decided by IAM; the data holds no secrets; customer-managed keys bring rotation and separation of duties that this tier has no one to own | Recorded inline for Trivy (GCP-0066) and Checkov (CKV_GCP_62, 81, 84) |
+| Google-managed keys for the registry, buckets and datasets | Access is decided by IAM; the data holds no secrets; customer-managed keys bring rotation and separation of duties that this tier has no one to own | Recorded inline for Trivy (GCP-0066) and Checkov (CKV_GCP_81, 84) |
+| Cloud Audit Logs (Data Access) for the buckets, not usage-log buckets | Google's recommendation: continuous, per-identity, queryable in Cloud Logging; usage logs arrive hourly with no completeness guarantee and mainly serve public buckets, and none is public here | Data Access log volume beyond the free allotment (DVC and MLflow traffic, state reads). Checkov CKV_GCP_62 is skipped inline with this reason; Semgrep's `gcp-cloud-storage-logging` rule looks only for a usage-log bucket, so its alerts are dismissed with it |
 | Two GitHub Apps, tokens not narrowed in the workflow | `actions/create-github-app-token` v3.4.0 has no input for the Variables permission; narrowing to the others would drop it. The Apps' own permissions are the control (recorded inline for zizmor) | Two Apps to create and rotate |
 
 ---
@@ -291,13 +294,14 @@ Move to Enterprise when:
 | `terraform validate` (4 roots, 1 module; google 8.12.0, google-beta 8.12.0, random 3.9.1, github 6.13.0; Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, Google ruleset 0.41.0) | No issues |
 | Trivy 0.77 `config` | No findings. Accepted inline with reasons: GCP-0017 (database public IP, §8) and GCP-0066 on three buckets (Google-managed keys) |
-| Checkov 3.4.15 | 69 passed, 0 failed, 10 skipped inline with reasons: CKV_GCP_60 and 79 (database), CKV_GCP_62 ×3 (buckets), CKV_GCP_84 ×2 (registries), CKV_GCP_81 ×2 (one module skip, counted per environment), and CKV_GCP_125. CKV_GCP_125 asks for one exact `assertion.sub ==` in the provider's condition, which a pool shared by every identity of two repositories cannot have; this stack binds exact subjects per identity instead |
-| `terraform test` | 29 passed: bootstrap 12, global 8, module serving 6, staging 1, production 2 |
+| Checkov 3.4.15 | 69 passed, 0 failed, 10 skipped inline with reasons: CKV_GCP_60 and 79 (database), CKV_GCP_62 ×3 (buckets; access is recorded by Cloud Audit Logs, `bootstrap/audit.tf`), CKV_GCP_84 ×2 (registries), CKV_GCP_81 ×2 (one module skip, counted per environment), and CKV_GCP_125. CKV_GCP_125 asks for one exact `assertion.sub ==` in the provider's condition, which a pool shared by every identity of two repositories cannot have; this stack binds exact subjects per identity instead |
+| `terraform test` | 30 passed: bootstrap 13, global 8, module serving 6, staging 1, production 2 |
 | actionlint, zizmor | Clean; one accepted inline (`github-app`, §8) |
 
 The tests cover:
 - exact subjects in both formats, and the 127-byte limit;
 - the exact role list of every apply identity, and the absence of IAM administration;
+- Data Access audit logs for Cloud Storage in the shared project;
 - the state conditions, per prefix and away from `storage.admin`;
 - that the password is in neither the state nor the plan;
 - connector-only, client-certificate-only access to the database and its logging flags;
@@ -307,13 +311,14 @@ The tests cover:
 - environment gates and reviewers;
 - that the variables are exactly the pipeline's.
 
-**Mutation tests.** Six deliberate regressions were run against the tests, and each one failed a test:
+**Mutation tests.** Seven deliberate regressions were run against the tests, and each one failed a test:
 - binding `deploy-<env>` to `main` instead of its environment;
 - binding `tf-apply-<scope>` to `main` instead of its environment;
 - giving the trainer `objectAdmin` on the DVC bucket;
 - giving the deployer `run.admin` instead of `run.developer`;
 - relaxing the database to `ENCRYPTED_ONLY`;
-- turning off `log_statement`.
+- turning off `log_statement`;
+- a missing audit log type, tried with `DATA_READ` and `ADMIN_READ`.
 
 The scanners also changed the design. The database now requires client certificates and logs host names, error verbosity, DDL and durations. The flags are written out one by one, so reviewers and scanners read the same thing.
 
@@ -332,7 +337,7 @@ The scanners also changed the design. The database now requires client certifica
 | [`.github/workflows/_root.yml`](./.github/workflows/_root.yml) | Plan one root; apply the saved plan behind `infra-<scope>` |
 | [`bootstrap/main.tf`](./bootstrap/main.tf) | Workload Identity pool and provider |
 | [`bootstrap/identities.tf`](./bootstrap/identities.tf) | Every service account, trust and project-level grant |
-| [`bootstrap/state.tf`](./bootstrap/state.tf), [`services.tf`](./bootstrap/services.tf), [`agents.tf`](./bootstrap/agents.tf) | State bucket (adopted), APIs, Cloud Run service agents |
+| [`bootstrap/state.tf`](./bootstrap/state.tf), [`services.tf`](./bootstrap/services.tf), [`agents.tf`](./bootstrap/agents.tf), [`audit.tf`](./bootstrap/audit.tf) | State bucket (adopted), APIs, Cloud Run service agents, storage audit logs |
 | [`bootstrap/github.tf`](./bootstrap/github.tf) | This repository's environments, variables and ruleset |
 | [`global/main.tf`](./global/main.tf) | MLflow: Cloud SQL, password, secret, artifacts bucket, Cloud Run, invokers |
 | [`global/registry.tf`](./global/registry.tf), [`global/data.tf`](./global/data.tf) | Serving-image registry and GHCR cache; DVC remote |
@@ -352,5 +357,6 @@ The design follows current Google Cloud, GitHub, Terraform and MLflow documentat
 - [Deploying container images to Cloud Run](https://cloud.google.com/run/docs/deploying), including images from other projects
 - [Artifact Registry remote repositories](https://cloud.google.com/artifact-registry/docs/repositories/remote-overview)
 - [Routing logs to BigQuery](https://cloud.google.com/logging/docs/export/bigquery)
+- [Cloud Storage usage logs and storage logs](https://cloud.google.com/storage/docs/access-logs): "In most cases, Cloud Audit Logs is the recommended method"
 - [Terraform write-only arguments](https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only)
 - [MLflow's official images](https://github.com/mlflow/mlflow/pkgs/container/mlflow)

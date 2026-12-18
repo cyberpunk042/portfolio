@@ -63,6 +63,8 @@ This root is the one of [DevOps · Startup](../../devops/startup/README.md#31-in
 - Created once with `gcloud`, because it must exist before `terraform init`. An `import` block adopts it on the first apply.
 - Versioned, with uniform access and enforced public-access prevention. `deletion_policy = "PREVENT"` and `prevent_destroy` mean neither Google nor Terraform will delete it.
 
+**Access records** ([`audit.tf`](./infra/bootstrap/audit.tf)). Cloud Audit Logs, Data Access (`ADMIN_READ`, `DATA_READ`, `DATA_WRITE`) for Cloud Storage in this project: every read and write of the state is recorded, by identity. Google [recommends](https://cloud.google.com/storage/docs/access-logs) these over per-bucket usage logs, which arrive hourly with no completeness guarantee and mainly serve buckets open to `allUsers`. It changes the project's IAM policy, so it lives in bootstrap. The resource is authoritative for Cloud Storage's audit configuration in the project: an existing one set by hand is replaced.
+
 **Workload Identity pool and provider** ([`main.tf`](./infra/bootstrap/main.tf)).
 - The provider accepts only tokens whose `repository_owner_id` and `repository_id` are this repository's **numeric IDs**. That holds for both the legacy and the [immutable](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) `sub` formats, and it survives a rename.
 - The mapping builds `attribute.repository_ref = repository_id@ref`. One principal set can therefore mean "this repository **and** the `main` branch".
@@ -177,6 +179,7 @@ A change in `mean_probability` or `monthly_share` with the same `model_version` 
 | The prediction log growing without limit, or kept forever | Partition expiration on the dataset |
 | The log sink writing elsewhere | It has its own identity, granted on one dataset |
 | Losing or corrupting the state | Versioned bucket, deletion prevented in Google and in Terraform |
+| Reading the state unnoticed | Cloud Audit Logs record every object read and write, with the caller's identity |
 | Deleting the service or the prediction history by accident | `deletion_protection` on the service; `prevent_destroy` and no `delete_contents_on_destroy` on the dataset |
 
 **Residual risks, stated.**
@@ -276,6 +279,7 @@ Require a pull request with one approval, the pipeline's `Lint & tests`, `Data c
 | Bootstrap separate and manual | CI applies it | CI must not hold the power to change its own permissions |
 | Re-plan and apply in one job on `main` | Apply a saved plan after an approval | One environment, and the reviewer read the PR's plan. [Scale-up](../scaleup/README.md) applies the saved plan |
 | Google-managed encryption | Customer-managed keys | No key to lose or rotate at this size. The inline `#trivy:ignore:GCP-0066` on the state bucket records it; the dataset holds no identifiers |
+| Cloud Audit Logs (Data Access) for the state bucket | A usage-log bucket | Google's recommendation: continuous, per-identity and queryable in Cloud Logging. The cost is Data Access log volume beyond the free allotment, here the workflow's state reads and writes. Semgrep's `gcp-cloud-storage-logging` rule looks only for a usage-log bucket, so it still flags the state bucket; that alert is dismissed with this reason |
 
 ## 9. When to move to the next tier
 
@@ -294,8 +298,8 @@ Move to [Scale-up](../scaleup/README.md) when:
 | `terraform validate` (both roots, google 8.12.0, Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, Google ruleset 0.41) | No issues |
 | Trivy 0.77 `config` | No findings; one accepted and justified inline (GCP-0066, state bucket CMEK) |
-| `terraform test` | bootstrap 7/7, `infra` 10/10. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, `tf-apply`'s exact roles, state protection, registry settings, service shape and memory, the sink's filter, destination, partitioning and identity, the dataset grant, retention and protection, and that the outputs are exactly the pipeline's variables |
-| Mutation check | 7 deliberate regressions (filter without the `event` clause, date-sharded tables, a shared writer identity, `dataOwner` for the sink, `delete_contents_on_destroy`, 512 MiB memory, `bigquery.admin` for `tf-apply`): each fails a test |
+| `terraform test` | bootstrap 8/8, `infra` 10/10. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, `tf-apply`'s exact roles, state protection, Data Access audit logs for Cloud Storage, registry settings, service shape and memory, the sink's filter, destination, partitioning and identity, the dataset grant, retention and protection, and that the outputs are exactly the pipeline's variables |
+| Mutation check | 8 deliberate regressions (filter without the `event` clause, date-sharded tables, a shared writer identity, `dataOwner` for the sink, `delete_contents_on_destroy`, 512 MiB memory, `bigquery.admin` for `tf-apply`, a missing audit log type, tried with `DATA_READ` and `ADMIN_READ`): each fails a test |
 | Pipeline side | The prediction line is tested in the pipeline (`test_each_prediction_is_logged_as_one_json_line`, `test_rejected_input_is_not_logged`); 13/13 tests pass |
 | actionlint, zizmor | Clean |
 
@@ -313,6 +317,7 @@ Move to [Scale-up](../scaleup/README.md) when:
 | [`infra/bootstrap/state.tf`](./infra/bootstrap/state.tf) | State bucket, adopted with an `import` block |
 | [`infra/bootstrap/main.tf`](./infra/bootstrap/main.tf) | Workload Identity pool and provider, `tf-plan`, `tf-apply` |
 | [`infra/bootstrap/services.tf`](./infra/bootstrap/services.tf) | Required APIs |
+| [`infra/bootstrap/audit.tf`](./infra/bootstrap/audit.tf) | Cloud Audit Logs (Data Access) for Cloud Storage |
 | [`infra/bootstrap/tests/bootstrap.tftest.hcl`](./infra/bootstrap/tests/bootstrap.tftest.hcl) | Bootstrap unit tests |
 | [`infra/main.tf`](./infra/main.tf) | Cloud Run service and public invoker |
 | [`infra/iam.tf`](./infra/iam.tf) | Runtime and deployer identities |

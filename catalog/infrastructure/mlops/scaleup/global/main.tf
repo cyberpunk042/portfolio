@@ -185,7 +185,7 @@ resource "google_secret_manager_secret_iam_member" "mlflow_db_password" {
 # access: CI needs no bucket credentials for models.
 #trivy:ignore:GCP-0066
 resource "google_storage_bucket" "mlflow" {
-  #checkov:skip=CKV_GCP_62:Access logs are Cloud Audit Logs (Data Access for Cloud Storage), enabled at project or organisation level rather than a usage-log bucket.
+  #checkov:skip=CKV_GCP_62:Access to this bucket is recorded by Cloud Audit Logs (Data Access for Cloud Storage), which bootstrap/audit.tf enables for the shared project; Google recommends them over usage-log buckets.
   name     = local.mlflow_artifacts_bucket
   location = var.region
 

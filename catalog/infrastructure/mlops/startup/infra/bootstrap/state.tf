@@ -10,6 +10,9 @@ import {
 # Accepted: Google-managed encryption (AES-256 at rest) rather than a
 # customer-managed key. At this size CMEK adds key operations, and a deleted
 # or disabled key makes the state unreadable; the Enterprise tiers use CMEK.
+#
+# Access to the state is recorded by Cloud Audit Logs (Data Access), which
+# audit.tf enables for the project; no usage-log bucket.
 #trivy:ignore:GCP-0066
 resource "google_storage_bucket" "state" {
   name     = var.state_bucket
