@@ -33,19 +33,29 @@ function readingLine(): number {
  * Id of the last listed heading that has scrolled past the reading line.
  * A scroll check rather than an IntersectionObserver threshold: sections here
  * are often taller than the viewport, which threshold-based observers lose.
+ *
+ * The headings are looked up by id on every check, never kept: many READMEs
+ * share one outline, so the catalogue switcher can open a page with the very
+ * same ids while React replaces the elements behind them. A kept element is
+ * then detached, reads as top 0, and every heading looks passed. For the same
+ * reason the check runs again whenever the page changes (`pageKey`, the
+ * pathname: a jump to a section of the same page needs no new listeners).
  */
-function useActiveSection(ids: readonly string[]): string | null {
+function useActiveSection(
+  ids: readonly string[],
+  pageKey: string,
+): string | null {
   const [active, setActive] = useState<string | null>(null);
   const key = ids.join(" ");
 
   useEffect(() => {
-    const targets = key
-      .split(" ")
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
+    const listed = key.split(" ");
     let frame = 0;
     const update = () => {
       frame = 0;
+      const targets = listed
+        .map((id) => document.getElementById(id))
+        .filter((el): el is HTMLElement => el !== null);
       const line = readingLine();
       let current: string | null = null;
       for (const el of targets) {
@@ -74,7 +84,7 @@ function useActiveSection(ids: readonly string[]): string | null {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [key]);
+  }, [key, pageKey]);
 
   return active;
 }
@@ -252,7 +262,7 @@ export function PageToc({
     i.id,
     ...(i.children ?? []).map((c) => c.id),
   ]);
-  const active = useActiveSection(ids);
+  const active = useActiveSection(ids, useLocation().pathname);
   useCarriedSection(items);
 
   return (
