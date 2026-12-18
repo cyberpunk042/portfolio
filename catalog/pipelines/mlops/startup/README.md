@@ -1,10 +1,62 @@
 # MLOps — Startup: train, gate and serve a model from one workflow
 
+**What this is.** One GitHub Actions workflow that trains a machine-learning model, checks it, and puts it into production on Google Cloud Run, for a small team with one model. The example model predicts which customers are likely to cancel (churn); the model is deliberately simple, because the point is the pipeline around it.
+
+**The problem it solves.** With a model, the code can be perfectly correct while the result is worse: the data changed, a setting changed, or the new model is simply less accurate than the one in production. Ordinary tests do not catch that. Small teams also tend to retrain by hand, "when someone remembers", with no record of what was trained on what, and the file that reaches production is not always the one that was measured.
+
+**How it works**, in four steps:
+
+1. **Check the code.** Lint and unit tests run in a locked Python environment, so everyone uses exactly the same library versions.
+2. **Check the data.** The training data is compared with a written contract: required columns, types, value ranges, duplicates, missing values and the share of customers who churned. If any rule is broken, training does not run.
+3. **Train and judge the model.** The model is trained, then measured on data it never saw. A gate blocks it if its scores fall below fixed minimums or drop compared with the model in production. A model card (a short description of the model, its data, its scores and its limits) is written. On a pull request, this shows the new model's scores next to production's before anyone merges.
+4. **Ship the model that was judged.** On `main` only, the exact model file from step 3 is built into a container image, started on Cloud Run without traffic, tested on its own address, and then given all the traffic. Nothing is retrained in between.
+
+**What you need:** a Google Cloud project (its [infrastructure stack](../../../infrastructure/mlops/startup/README.md) creates everything), a dataset small enough to keep in Git, and the setup in §6. No machine-learning platform to run. **What you get:** a model reaches production only when its code, its data and its quality all pass, every retraining is a reviewed pull request, and one image fingerprint identifies the code, the libraries and the model together.
+
 > **Size:** 1–15 engineers, one or two people doing ML alongside product work, one model in production.
 > **Goal:** a model reaches production only if its **data**, **code** *and* **quality** pass, and the serving image is exactly the model that was evaluated.
 > **Platform:** GitHub Actions (hosted runners) → Artifact Registry → Cloud Run. No ML platform to operate.
 
 The example is a churn classifier: tabular data, scikit-learn, FastAPI. The pipeline is the point; the model is deliberately simple.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your team | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand each gate and what makes it fail | §3 |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Retrain, change a threshold or handle a blocked model | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. Here, retraining is one too: change the data or `params.yaml` and open a pull request. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. |
+| Model, training | A model is the file (`model.joblib`) that turns a customer's data into a probability of churn. Training is the program that produces it from historical data. |
+| Data contract | The written rules the training data must meet, in [`data/schema.json`](./data/schema.json), enforced by [`src/churn/data.py`](./src/churn/data.py). |
+| Holdout | Rows kept aside during training and used only to measure the model, so its scores reflect data it has never seen. |
+| ROC (receiver operating characteristic) AUC (area under the curve) | One number from 0.5 (guessing) to 1.0 (perfect) for how well the model ranks customers who churn above those who stay. |
+| Precision, recall | Of the customers the model flags, the share who really churn (precision); of the customers who really churn, the share the model flags (recall). |
+| Decision threshold | The probability above which a customer is flagged. A business choice, stored in `params.yaml` (§3.3). |
+| Metric gate, baseline | The check in [`scripts/check_metrics.py`](./scripts/check_metrics.py). The baseline, `metrics/baseline.json`, holds the scores of the model in production. |
+| Gate results: PASS (may ship), BLOCKED (may not) | What the metric gate prints for a candidate model. |
+| Model card | A short document written with every model: what it is for, its data, its scores, its parameters and its limits. |
+| Candidate | The new version, started on Cloud Run with no traffic and a `candidate` tag, so it can be tested on its own address first. |
+| Container image, digest | The application packaged to run anywhere, and its fingerprint (`sha256:…`). Here the model is inside the image, so one digest names code, libraries and model. |
+| uv, `uv.lock` | uv installs Python and libraries; `uv.lock` records their exact versions, and `--locked` refuses to run if it is out of date. |
+| Pickle, `joblib` | The Python file format the model is saved in. Loading a pickle can run code, so the service only loads the one built into its image (§4). |
+| GCP (Google Cloud Platform), Cloud Run, Artifact Registry | Google's cloud; Cloud Run runs containers without managing servers; Artifact Registry stores the images. |
+| Workload Identity Federation, OIDC (OpenID Connect) | GitHub proves which repository and branch a run comes from with a short-lived OIDC token; Google exchanges it for temporary access, so no key is stored. |
+| GHCR (GitHub Container Registry) | GitHub's registry for container images, where the uv image comes from. |
+| DVC (Data Version Control) | A tool that versions large datasets outside Git; it arrives at the next tier. |
 
 ---
 
