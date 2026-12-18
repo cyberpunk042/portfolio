@@ -1,5 +1,19 @@
 # DevOps · Enterprise — separate accounts, private clusters, GitOps and change control, as code
 
+**What this is.** The Terraform code for the platform behind the [DevOps · Enterprise pipeline](../../../pipelines/devops/enterprise/README.md): three AWS accounts (shared services, staging, production), a private Kubernetes cluster in each environment with Argo CD deploying from the GitOps repository, one image registry per service, and the GitHub rules (merge queue, environments, who may push to the GitOps repository) that the pipeline depends on. Production infrastructure changes follow the same change control as production releases: ticket, freeze calendar, approval.
+
+**The problem it solves.** At this size, a mistake in staging must not be able to touch production, and "be careful" is not a control. People forget rules in review; consoles get changed by hand and nobody notices; and an infrastructure pipeline with cluster credentials is exactly what an attacker would target. Auditors also expect production infrastructure changes to carry a ticket and an approver, just like application releases.
+
+**How it works**, in five steps:
+
+1. **Separate accounts, chained roles.** GitHub signs in to one *hub* role in the shared-services account, which can only switch to the matching Terraform role in one target account. Staging's apply role cannot even reach the production account.
+2. **Every plan is checked against written rules.** Besides the code scanners, Conftest reads each plan and refuses, for example, a public cluster endpoint, a role without its permissions boundary, an open firewall rule, or deleting a cluster or key. A plan that breaks a rule cannot be applied.
+3. **Staging applies on merge.** Pull requests plan only the parts the change affects, read-only. On `main`, those parts are applied in order; the parts that talk to Kubernetes run on a runner inside the private network, because the cluster endpoints are not reachable from the internet.
+4. **Production applies under change control.** `production.yml` is started by hand with a change ticket. It checks the freeze calendar, waits for a change approver who is not the author, checks the calendar again, and records the ticket in the AWS session name, so CloudTrail shows it.
+5. **Drift is reported every night.** Every part is planned read-only; one GitHub issue lists what differs from the code and is closed when a night is clean.
+
+**What you need:** an AWS organisation with three accounts and IAM Identity Center for people, an administrator with access to the management account for the bootstrap, two GitHub Apps for Terraform plus the pipeline's own GitOps App, an AWS connection to GitHub for Argo CD, and the setup in §6. **What you get:** staging and production fully isolated, CI with no path into the clusters, written rules enforced on every plan, production infrastructure changed only with a ticket and an approval, and drift noticed the next morning.
+
 The infrastructure behind the [DevOps · Enterprise pipeline](../../../pipelines/devops/enterprise/README.md): everything its "One-time setup" section asked for, written as Terraform, plus what an enterprise platform adds around it.
 - **AWS:** three accounts (shared services, staging, production) reached through hub roles; one ECR repository per service; in each environment a private EKS Auto Mode cluster with Argo CD as an **EKS managed capability**, and a CodeBuild-hosted GitHub Actions runner inside the VPC.
 - **GitHub:** the application repository's variables, environments and `main` ruleset with a **merge queue**; the GitOps repository's ruleset, where only the pipeline's App may push.
@@ -8,6 +22,62 @@ The infrastructure behind the [DevOps · Enterprise pipeline](../../../pipelines
 The promise of the pipeline, **CI never holds cluster credentials**, holds here too: the API endpoints are private, Argo CD reaches its cluster through AWS, and the one Terraform root that talks to Kubernetes runs on a runner inside the VPC.
 
 > **Status: statically validated.** It has been formatted and validated against the real `hashicorp/aws` 6.75, `integrations/github` 6.13 and `hashicorp/kubernetes` 3.6 schemas. It has been linted with TFLint, scanned with Trivy and Checkov, and unit-tested with `terraform test` against mock providers: 75 tests across 7 roots and 7 modules. Its 6 plan policies have 14 tests of their own ([§10](#10-validation-and-known-limitations)). It has not been applied to real accounts from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know which rules every plan must pass | §3.6 |
+| See which workflow applies what, and when | §3.7 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| AWS (Amazon Web Services) organisation, account, IAM (Identity and Access Management) Identity Center | An organisation groups several AWS accounts; an account is a hard boundary for resources and permissions. Identity Center is how people sign in to them. |
+| IAM role, ARN (Amazon Resource Name; plural ARNs), STS (Security Token Service) | A role is an identity with fixed permissions that a trusted party assumes for a short time; STS issues those one-hour sessions. An ARN is the unique name of an AWS resource. |
+| Hub role, role chaining | A role in the shared-services account that GitHub signs in to first, and whose only power is to assume one Terraform role in one target account. |
+| Permissions boundary | A policy that grants nothing but caps what a role can ever do; `platform-boundary` is attached to every role Terraform creates. |
+| Conftest, policy | Conftest checks a file against rules written in the Rego language. Here it reads each Terraform plan as JSON (§3.6). |
+| Drift | A difference between what the code says and what exists, usually from a manual change. |
+| Amazon EKS (Elastic Kubernetes Service), Auto Mode, private endpoint | AWS's managed Kubernetes; in Auto Mode AWS also runs the machines. A private endpoint means the cluster's control API is reachable only from inside its network. |
+| CodeBuild-hosted runner | A GitHub Actions runner that AWS CodeBuild starts inside the private network for one job, so Terraform can reach the private cluster. |
+| GitOps, Argo CD, EKS managed capability | The deployment is described in a Git repository and Argo CD applies it to the cluster. AWS runs Argo CD for you as a capability of EKS. |
+| AppProject, ApplicationSet, CRD (CustomResourceDefinition; plural CRDs) | Argo CD objects: an AppProject limits what may be deployed where; an ApplicationSet creates one application per service folder. A CRD is how a tool adds such object types to Kubernetes. |
+| CodeConnections | An AWS service holding the link to GitHub, so Argo CD can read the GitOps repository without a stored Git credential. |
+| Merge queue | A GitHub feature that tests approved pull requests combined with `main` before merging them. |
+| GitHub environment, ruleset | An environment (`infra-staging`, `infra-production`, …) has its own rules, such as reviewers; a ruleset is the set of rules on a branch. |
+| GitHub App | An app installed on chosen repositories with chosen permissions; its tokens last one hour. Here `infra-reader` reads GitHub settings for plans, `infra-writer` changes them for applies, and the pipeline's `gitops-writer` is the only one that may push to the GitOps repository. |
+| Change ticket, freeze calendar, ITSM (IT service management) | A ticket (`CHG` + 7 digits) records that a change was requested; the freeze calendar lists periods with no production changes. ITSM tools such as ServiceNow hold the tickets. |
+| Amazon ECR (Elastic Container Registry) | AWS's image registry; one repository per service. |
+| VPC (Virtual Private Cloud; plural VPCs), NAT (network address translation) gateway | A private network per environment; a NAT gateway lets private machines reach out without being reachable. |
+| KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys; SSE-KMS encrypts stored data with one. One key per account and environment. |
+| S3 (Simple Storage Service), ACLs (access control lists), TLS (Transport Layer Security) | S3 holds the state; ACLs are disabled; the bucket refuses connections without TLS encryption. |
+| CloudTrail | AWS's record of every API call, with the session name that here carries the change ticket. |
+| RBAC (role-based access control), namespace | Kubernetes' own permission system, and a partition of the cluster. Argo CD may edit only `<service>-<env>` namespaces. |
+| MLOps (machine-learning operations) | Mentioned in §9 for model-serving object types a later tier would add. |
 
 ## 1. Who this is for
 
