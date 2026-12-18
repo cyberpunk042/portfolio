@@ -24,6 +24,7 @@ const TYPES: Record<string, string> = {
   ".data": "text/x-script",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml",
+  ".png": "image/png",
 };
 
 function resolveFile(urlPath: string): string | null {
