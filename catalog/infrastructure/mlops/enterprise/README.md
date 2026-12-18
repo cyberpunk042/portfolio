@@ -1,5 +1,19 @@
 # MLOps · Enterprise — a project per trust boundary, private GPU clusters, ephemeral runners and GitOps serving, as code
 
+**What this is.** The Terraform code, in its own repository, for everything the [MLOps · Enterprise pipeline](../../../pipelines/mlops/enterprise/README.md) runs on: four Google Cloud projects (security, ml, training, serving), a private Kubernetes cluster for GPU training and another for serving models, the self-hosted GitHub runners inside them, Argo CD deploying the model from the GitOps repository, and the GitHub settings the pipeline relies on. Changes to the serving side follow change control: ticket, freeze calendar, approval.
+
+**The problem it solves.** An audited ML platform must show separation of duties in a form a reviewer can read: who can train, who can deploy, who can approve, and what each identity can touch. Training on GPUs means running your own CI machines, which become a target if they are long-lived or reachable from the internet. Keys must be under the company's control, a stolen token must not reach production data, and a manual change in the console must be noticed. Doing all of that by hand, across four projects and two clusters, is not reviewable.
+
+**How it works**, in five steps:
+
+1. **One project per trust boundary.** `security` holds the encryption keys, the Terraform state and every identity; `ml` holds the model registry, the training data and MLflow; `training` and `serving` each hold one private cluster. An administrator applies the bootstrap, which is the only place identities and keys are defined.
+2. **Private clusters, short-lived runners.** Neither cluster has a public address; the only way in is an endpoint where Google checks identity before Kubernetes sees the request. The pipeline's runners are created inside them for one job and then destroyed; GPU machines start only when a training job needs one.
+3. **Every plan is checked against written rules.** Conftest refuses, for example, a public cluster, a bucket without a company-managed key, an Owner or Editor grant, or deleting a cluster, key or database. `main` is reached through a merge queue.
+4. **Training applies on merge; the rest under change control.** The training cluster and its runners are applied after each merge. The `ml` and `serving` parts are applied only through `production.yml`: a change ticket, the freeze calendar, and a change approver.
+5. **Drift is reported every night.** Every part is planned read-only, and one GitHub issue lists what differs from the code.
+
+**What you need:** a Google Cloud organisation where you can create four projects, an administrator for the bootstrap, GitHub Apps for Terraform and for the two runner groups, a GitOps repository, and the setup in §6, applied in the order of §6.6. **What you get:** the whole Enterprise ML platform from reviewed code, separation of duties readable in Terraform, no public cluster endpoint, keys under your control on every store, production changes only with a ticket and an approver, and drift noticed the next morning.
+
 The Google Cloud, GitHub and Kubernetes side of the [MLOps — Enterprise pipeline](../../../pipelines/mlops/enterprise/README.md). It lives in its own infrastructure repository, which the pipeline's repository never writes to.
 
 - **Projects:** four Google Cloud projects, one per trust boundary:
@@ -12,6 +26,63 @@ The Google Cloud, GitHub and Kubernetes side of the [MLOps — Enterprise pipeli
 - **Change control:** every plan is checked against policies as code, and `main` is reached through a merge queue. Training is applied on merge; the `ml` and `serving` roots are applied only with a change ticket, outside freezes and after a change approver's review. Drift is reported every night.
 
 > **Status:** statically validated (§10). Mock-provider tests, two misconfiguration scanners, policy tests and mutation tests ran; it has not been applied to a real organisation from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know which rules every plan must pass | §3.6 |
+| See which workflow applies what, and when | §3.7 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
+| Project, trust boundary | A Google Cloud project is a unit of resources and permissions. A trust boundary is a line that a compromise on one side must not cross; here, one project each. |
+| GCP (Google Cloud Platform), Workload Identity Federation, service account | Google's cloud; its side of OIDC, which accepts GitHub tokens only from chosen repositories; and the Google identities each job acts as. |
+| Cloud KMS (Key Management Service), CMEK (customer-managed encryption keys) | KMS holds encryption keys. CMEK means data is encrypted with keys the company controls, here for every bucket, registry and database. |
+| GKE (Google Kubernetes Engine), private cluster, DNS (Domain Name System) endpoint | Google's managed Kubernetes. A private cluster has no public address; the DNS endpoint is the only way in, and Google checks identity there first. |
+| Node pool, GPUs (graphics processing units), NVIDIA (the GPU maker) L4 (its data-centre GPU model) | A node pool is a group of identical machines in a cluster. The `gpu` pool has NVIDIA L4 accelerators and scales from 0, so it costs nothing while idle. |
+| ARC (Actions Runner Controller), runner scale set, ephemeral runner | ARC runs GitHub Actions runners as Kubernetes pods; a scale set is one runner group (`ml-training`, `ml-deploy`). Ephemeral: each runner takes one job and is destroyed. |
+| Taint | A Kubernetes mark that keeps ordinary workloads off a node pool, here the runners' pool. |
+| Argo CD, GitOps, AppProject | Argo CD applies what the GitOps repository says; an AppProject limits what it may create (here, only the model's InferenceServices). |
+| KServe, InferenceService, CRDs (CustomResourceDefinitions) | KServe serves models on Kubernetes; an InferenceService is one model deployment. CRDs are how such object types are added to Kubernetes. |
+| DVC (Data Version Control), MLflow | The training-data store and the model registry, as in [Scale-up](../scaleup/README.md). |
+| Cloud SQL, HA (high availability) | Google's managed database, private, with a standby in a second zone. |
+| VPC (Virtual Private Cloud), Cloud NAT, VPC Service Controls | A private network; NAT lets private machines reach out without being reachable; Service Controls draw a perimeter so stolen tokens cannot read data from outside (§9). |
+| Secret Manager, CSI (Container Storage Interface) driver | Secret Manager stores the runner Apps' keys. The CSI driver can mount secrets as files; the runners need a Kubernetes Secret instead (§8). |
+| RBAC (role-based access control), ABAC (attribute-based access control) | Kubernetes' current permission system, and its legacy one, which is disabled. |
+| CA (certificate authority) | The issuer of a certificate. The DNS endpoint uses a public one, so no cluster certificate has to be handled. |
+| Conftest, policy | Conftest checks each plan, as JSON, against rules written in the Rego language (§3.6). |
+| Merge queue | A GitHub feature that tests approved pull requests combined with `main` before merging them. |
+| Change ticket, freeze calendar, change approver | A ticket (`CHG` + 7 digits) records the request; the calendar ([`change-freezes.tsv`](./change-freezes.tsv)) lists periods with no changes, in UTC (Coordinated Universal Time); an approver who is not the author must accept. |
+| Drift | A difference between the code and what exists, usually from a manual change. |
+| GitHub App | An app installed with chosen permissions. Terraform uses a reader and a writer App; each runner group has its own App. |
+| SSO (single sign-on), FQDN (fully qualified domain name) network policy | SSO is signing in through the company's identity provider; Argo CD here has no password at all: people are identified by Google IAM and Kubernetes RBAC. An FQDN policy limits network access by host name, listed as a next step. |
+| CLI (command-line interface) | A program used from the terminal, such as `gcloud` or `argocd`. |
 
 ---
 
