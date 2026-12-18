@@ -202,7 +202,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Featured work",
       allProjects: "All projects",
       catalogIntro:
-        "Nine reference CI/CD pipelines: DevOps, DevSecOps and MLOps, each written for three company sizes. Real GitHub Actions code, with its job graph and a full explanation.",
+        "Nine worked examples of delivery pipelines: the automated steps that check a change and ship it (CI/CD). DevOps, DevSecOps and MLOps, each sized for a startup, a scale-up and an enterprise. Real GitHub Actions code, with a diagram of its steps and a page that explains what it does, why, and how.",
       openCatalog: "Open the catalogue",
       ctaCatalog: "Explore the pipeline catalogue",
       ctaProjects: "See projects",
@@ -333,7 +333,7 @@ export const UI: Record<Locale, UiStrings> = {
       toInfrastructure: "The infrastructure these pipelines deploy to",
       toPipelines: "The pipelines that deploy to these stacks",
       homeIntro:
-        "The Terraform behind the pipelines: what each one deploys to, with its own plan, policy and apply workflow.",
+        "The cloud resources those pipelines deploy to, written as Terraform code. Each stack explains what it creates and why, and has its own workflow that previews, checks and applies every change.",
       open: "Open the infrastructure catalogue",
     },
     pipeline: {
@@ -389,7 +389,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Réalisations choisies",
       allProjects: "Tous les projets",
       catalogIntro:
-        "Neuf pipelines CI/CD de référence : DevOps, DevSecOps et MLOps, chacun écrit pour trois tailles d'entreprise. Du vrai code GitHub Actions, avec son graphe de jobs et une explication complète.",
+        "Neuf exemples complets de pipelines de livraison : les étapes automatiques qui vérifient un changement et le livrent (CI/CD). DevOps, DevSecOps et MLOps, chacun dimensionné pour une jeune pousse, une entreprise en croissance et une grande entreprise. Du vrai code GitHub Actions, avec un diagramme de ses étapes et une page qui explique ce qu'il fait, pourquoi et comment.",
       openCatalog: "Ouvrir le catalogue",
       ctaCatalog: "Explorer le catalogue de pipelines",
       ctaProjects: "Voir les projets",
@@ -522,7 +522,7 @@ export const UI: Record<Locale, UiStrings> = {
       toInfrastructure: "L'infrastructure sur laquelle déploient ces pipelines",
       toPipelines: "Les pipelines qui déploient sur ces piles",
       homeIntro:
-        "Le Terraform derrière les pipelines : ce sur quoi chacun déploie, avec son propre workflow de plan, de politiques et d'application.",
+        "Les ressources infonuagiques sur lesquelles ces pipelines déploient, écrites en code Terraform. Chaque pile explique ce qu'elle crée et pourquoi, et a son propre workflow qui prévisualise, vérifie et applique chaque changement.",
       open: "Ouvrir le catalogue d'infrastructure",
     },
     pipeline: {

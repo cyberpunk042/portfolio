@@ -1,11 +1,11 @@
 # Content clarity audit: what, why and how, for anyone
 
-|                   |                                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Scope**         | The 18 example READMEs (9 pipelines, 9 infrastructure stacks), their catalogue summaries, and the site copy around them         |
-| **Build audited** | `main` at `977f137`                                                                                                             |
-| **Date**          | 2026-12-18                                                                                                                      |
-| **Status**        | Standard defined (§5); piloted on DevOps · Startup (§6); the other 17 READMEs and the site copy wait on the pilot's review (§7) |
+|                   |                                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Scope**         | The 18 example READMEs (9 pipelines, 9 infrastructure stacks), their catalogue summaries, and the site copy around them                        |
+| **Build audited** | `main` at `977f137`                                                                                                                            |
+| **Date**          | 2026-12-18                                                                                                                                     |
+| **Status**        | Standard defined (§5); piloted on DevOps · Startup (§6); rolled out to all 18 READMEs and the site copy (§7); results and the guard test in §8 |
 
 ## 1. Why this audit
 
@@ -99,15 +99,87 @@ The page is longer: the opening, the reading guide and the glossary add about 1,
 
 Also corrected: the catalogue summary (C-6), the `.nvmrc` example (now 26, matching the images), and the Dockerfiles (C-7).
 
-## 7. Rollout plan, after the pilot is reviewed
+## 7. Rollout plan, after the pilot is reviewed (done, see §8)
 
 1. **The other 17 READMEs**, one commit per discipline and collection, in increasing difficulty: the remaining pipelines, then the infrastructure stacks. Each reworded claim is checked against its file.
 2. **The site copy:** the 18 catalogue summaries, the discipline and tier summaries, the home page and the two catalogue introductions, in English and French, to the same standard.
 3. **A guard:** a test that fails if a README lacks the opening blocks or the glossary, or uses an acronym it never spells out.
 4. **Re-measure** with the same script and record the results here.
 
+## 8. Results, after the rollout
+
+The rollout in §7 is done. All four steps are below, measured with the same script as §4.1, run on `main` and on this branch.
+
+### 8.1 Measured (all 18 READMEs)
+
+| Measure                                           | Before (`main`) | After the rollout |
+| ------------------------------------------------- | --------------- | ----------------- |
+| READMEs that answer what / why / how at the top   | 0 of 18         | **18 of 18**      |
+| Undefined acronyms per README, strict rule (§8.2) | 20.1            | **0**             |
+| Undefined acronyms per README, loose rule         | 14.1            | **0**             |
+| Average sentence length                           | 11.9 words      | 12.8 words        |
+| Sentences over 25 words                           | 3 %             | 6 %               |
+| Sentences over 40 words                           | 6               | **0**             |
+| Total length                                      | 57,936 words    | 81,225 words      |
+
+**What got worse, and why.** The first pass of the new openings packed each "What you need" and "What you get" into one long sentence. Sentences over 40 words went from 6 to 38, and 32 of the 38 were in the new openings. The fix: those blocks became bullet lists. The 6 run-on sentences that were already on `main` were split as well. Sentences over 25 words are still at 6 %, against 3 % before. Most are the "What this is" and "The problem it solves" leads, which carry one full idea each. I kept them whole rather than cut them into fragments.
+
+**Length.** The pages are about 40 % longer. The added words are the opening, the reading guide and the glossary. The numbered sections that follow are almost unchanged, so a reader who already knows the terms can skip to them through "How to read this page".
+
+### 8.2 Acronyms: the first check had a loophole
+
+The first acronym check treated any acronym inside brackets as spelled out. So "a cluster (EKS)" passed, although "cluster" does not explain EKS. A stricter check counts an acronym as defined only if one of these is true:
+
+1. It is in the page's glossary.
+2. It is written right after its expansion, as in "Elastic Kubernetes Service (EKS)".
+3. It is followed by its expansion in brackets, as in "EKS (Elastic Kubernetes Service)".
+
+The strict check found 67 acronyms that the loose one had passed. All 67 are now in their page's glossary (commit `42ba6ac`). One limitation is kept on purpose: the check cannot tell whether the words before "(AWS)" really are its expansion, so it trusts them. Reading the pages covers that case.
+
+### 8.3 The guard
+
+`tests/readme-standard.test.ts`, with its helpers in `tests/readme-standard.ts`, fails the build if any README:
+
+- is missing one of the seven opening blocks, or has them out of order;
+- has fewer than 3 or more than 6 steps under "How it works";
+- uses an acronym that the strict rule does not count as defined.
+
+A short list of acronyms every reader knows (HTTP, URL, JSON, YAML, API, CPU and similar) is accepted without a definition. The list is in `ACCEPTED_ACRONYMS`.
+
+Adding these tests made the catalogue link test time out. It was the first test to load the catalogue, which takes 4–5 seconds. `tests/catalog.test.ts` now loads the catalogue once in a file-level `beforeAll` with a 30-second limit, so no single test pays that cost.
+
+### 8.4 The site copy
+
+- **The 18 catalogue cards:** each summary rewritten in plain words, in English and French. They are 41–54 words in English and 50–69 in French, under the schema's limits of 70 and 90.
+- **The 6 discipline summaries** (3 pipeline disciplines, 3 infrastructure disciplines): rewritten the same way.
+- **The two catalogue introductions** (`catalog.intro`, `infra.intro`) and **the two home page introductions** (`home.catalogIntro`, `infra.homeIntro`): rewritten in English and French. Each says what the reader will find and what it is for, before naming the tools.
+
+### 8.5 Claims checked against the code
+
+Before each commit, every sentence in the new openings and glossaries was checked against the file it describes. Most errors were in **my own first drafts** of the openings, not in the pages on `main`. Simplifying a page makes it easy to say more than the code does. They were all fixed before commit. The first-draft column paraphrases the drafts, which were never committed. The list is here so the same mistakes can be looked for in later edits.
+
+| Example                       | The first draft said                           | The code says                                                                                                            |
+| ----------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| DevSecOps · Startup pipeline  | Trivy scans only what the pull request changes | Trivy scans the whole repository; what is gated on is new findings                                                       |
+| DevSecOps · Startup infra     | alerts went to "the team"                      | alerts go to the addresses in `alert_emails`; GuardDuty publishes findings every 15 minutes                              |
+| DevSecOps · Scale-up pipeline | a Node.js service                              | any service with a Dockerfile; the example Dockerfile is the Node.js one                                                 |
+| DevSecOps · Scale-up infra    | `main` applies the pull request's plan         | `main` plans again and applies that saved plan. Object Lock defaults to GOVERNANCE mode, which an administrator can lift |
+| DevSecOps · Enterprise infra  | the rollout order was in §11                   | it is in §6.6                                                                                                            |
+| DevOps · Enterprise infra     | one deploy identity                            | 2 Terraform GitHub Apps, plus the pipeline's `gitops-writer`                                                             |
+| MLOps · Startup infra         | CI can grant deploy rights                     | CI can grant `roles/run.developer` at project level, and nothing else                                                    |
+| MLOps · Enterprise pipeline   | an automatic canary that needs a GPU           | the canary analysis is started by hand (`ml-canary.yml`), and the example runs without a GPU                             |
+
+**One change to `main`'s content:** DevSecOps · Enterprise referenced the ZAP scanner by a tag that can move. It is now pinned to `2.17.0` by digest (commit `e770e01`), and its README no longer lists that as a limitation.
+
+### 8.6 How to check these numbers
+
+- The guard: `npx vitest run tests/readme-standard.test.ts`.
+- The whole site: `npm run verify`. It passes: 115 tests, the build, and 76 prerendered routes with hashed CSP.
+- The catalogue: `bash scripts/lint-catalog.sh`. It passes for all 18 examples.
+- The measurement script itself stayed outside the repository: its rules now live in the guard.
+
 ## Sources
 
 - Diátaxis, source repository: <https://github.com/evildmp/diataxis-documentation-framework> (`source/reference.rst`, `source/explanation.rst`, `source/how-to-guides.rst`); site: <https://diataxis.fr/>
 - Canonical, "Diátaxis, a new foundation for Canonical documentation": <https://ubuntu.com/blog/diataxis-a-new-foundation-for-canonical-documentation>
-- Measuring script: kept outside the repository during the audit; it becomes the guard test in §7.3.
+- Measuring script: kept outside the repository during the audit; its rules became the guard test (§8.3).
