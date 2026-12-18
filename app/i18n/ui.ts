@@ -83,6 +83,7 @@ export interface UiStrings {
     compareIntro: string;
     control: string;
     onThisPage: string;
+    currentSection: string;
     overview: string;
     graph: string;
     graphIntro: string;
@@ -257,6 +258,7 @@ export const UI: Record<Locale, UiStrings> = {
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
       onThisPage: "On this page",
+      currentSection: "Current section",
       overview: "Overview",
       graph: "Pipeline graph",
       graphIntro:
@@ -441,6 +443,7 @@ export const UI: Record<Locale, UiStrings> = {
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",
       onThisPage: "Sur cette page",
+      currentSection: "Section en cours",
       overview: "Aperçu",
       graph: "Graphe du pipeline",
       graphIntro:
