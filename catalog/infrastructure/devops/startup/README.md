@@ -38,6 +38,7 @@ The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/de
 | IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
 | Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
 | State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Cloud Audit Logs, Data Access logs | Google's record of who did what. Data Access logs record each read and write of an object, such as Terraform reading or writing the state. |
 | Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
 | Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
 | Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
@@ -96,7 +97,7 @@ flowchart LR
 
 | Root | Applied by | Resources |
 |---|---|---|
-| `infra/bootstrap` | An administrator, once | APIs, state bucket (adopted), Workload Identity pool and provider, `tf-plan`, `tf-apply` and their bindings |
+| `infra/bootstrap` | An administrator, once | APIs, state bucket (adopted), audit logging of every object read and write, Workload Identity pool and provider, `tf-plan`, `tf-apply` and their bindings |
 | `infra` | The `terraform` workflow, on `main` | Artifact Registry, `gha-deployer`, `web-runtime`, Cloud Run service, public invoker binding |
 
 ## 3. Resource walkthrough
@@ -106,6 +107,11 @@ flowchart LR
 **State bucket** ([`state.tf`](./infra/bootstrap/state.tf)).
 - Created once with `gcloud` (it must exist before `terraform init`), then adopted by an `import` block on the first apply. From then on Terraform enforces its settings like any other resource.
 - Versioning means a corrupted state can be restored from the previous object generation. Uniform access and enforced public-access prevention keep it private. `deletion_policy = "PREVENT"` and `prevent_destroy` mean neither Google nor Terraform will delete it.
+
+**Access log** ([`audit.tf`](./infra/bootstrap/audit.tf)).
+- Every read and write of an object in the project's buckets, the state included, is recorded in Cloud Audit Logs (Data Access logs for Cloud Storage). So you can answer "who read or changed the state, and when?".
+- Google recommends these logs over a per-bucket usage-log bucket, which is delivered hourly with no guarantee of completeness.
+- It lives in bootstrap because it changes the project's IAM policy, which only the administrator may do. Data Access logs are billed by volume beyond Cloud Logging's free allotment; here that is mostly the pipeline's state reads and writes.
 
 **Workload Identity pool and provider** ([`main.tf`](./infra/bootstrap/main.tf)).
 - The provider accepts only tokens whose `repository_owner_id` and `repository_id` are this repository's numeric IDs. Names are deliberately not used: since July 2026 GitHub treats name-based subjects as recyclable and issues [immutable subjects](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) to new repositories. A condition on IDs works with both formats and survives a rename.
@@ -282,7 +288,7 @@ Move to [Scale-up](../scaleup/README.md) when:
 | `terraform validate` (both roots, google 8.12.0, Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, Google ruleset 0.41) | No issues |
 | Trivy 0.77 `config` | No findings; one accepted and justified inline (GCP-0066, state bucket CMEK) |
-| `terraform test` | bootstrap 6/6, application 7/7. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, state protection, registry settings, service shape, and that the outputs are exactly the pipeline's variables |
+| `terraform test` | bootstrap 7/7, application 7/7. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, state protection, the state access audit logs, registry settings, service shape, and that the outputs are exactly the pipeline's variables |
 | actionlint, zizmor | Clean |
 
 The tests were also checked against a deliberate regression: binding `tf-apply` to any ref instead of `main` fails `apply_identity_is_main_only` with its message.
@@ -298,6 +304,7 @@ The tests were also checked against a deliberate regression: binding `tf-apply` 
 |---|---|
 | [`.github/workflows/terraform.yml`](./.github/workflows/terraform.yml) | Check, plan on pull requests, apply on `main` |
 | [`infra/bootstrap/state.tf`](./infra/bootstrap/state.tf) | State bucket, adopted with an `import` block |
+| [`infra/bootstrap/audit.tf`](./infra/bootstrap/audit.tf) | Data Access audit logs for Cloud Storage: who read or wrote the state |
 | [`infra/bootstrap/main.tf`](./infra/bootstrap/main.tf) | Workload Identity pool and provider, `tf-plan`, `tf-apply` |
 | [`infra/bootstrap/services.tf`](./infra/bootstrap/services.tf) | Required APIs |
 | [`infra/bootstrap/tests/bootstrap.tftest.hcl`](./infra/bootstrap/tests/bootstrap.tftest.hcl) | Bootstrap unit tests |
