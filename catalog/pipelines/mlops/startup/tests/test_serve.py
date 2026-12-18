@@ -65,3 +65,35 @@ def test_rejects_invalid_input(client):
         }
     ]
     assert client.post("/predict", json=bad).status_code == 422
+
+
+def test_each_prediction_is_logged_as_one_json_line(client, capsys):
+    import json
+
+    body = [
+        {
+            "tenure_months": 5,
+            "monthly_charges": 80.0,
+            "support_tickets": 2,
+            "contract": "monthly",
+            "region": "apac",
+        }
+    ]
+    capsys.readouterr()
+    out = client.post("/predict", json=body).json()
+    lines = [
+        json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")
+    ]
+    assert len(lines) == 1
+    entry = lines[0]
+    assert entry["event"] == "prediction"
+    assert entry["severity"] == "INFO"
+    assert entry["features"] == body[0]
+    assert entry["churn_probability"] == out[0]["churn_probability"]
+    assert isinstance(entry["features"]["monthly_charges"], float)
+
+
+def test_rejected_input_is_not_logged(client, capsys):
+    capsys.readouterr()
+    client.post("/predict", json=[{"tenure_months": -1}])
+    assert '"event": "prediction"' not in capsys.readouterr().out

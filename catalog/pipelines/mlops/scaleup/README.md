@@ -59,7 +59,7 @@ flowchart LR
 
 ### 3.1 `quality` (`ml-ci.yml`)
 
-As in Startup: `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`. There are **15 tests**. Two test files are new:
+As in Startup: `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`. There are **17 tests**, including the prediction log, which works as in Startup. Two test files are new:
 
 | Test | What it proves |
 |---|---|
@@ -220,7 +220,9 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 
 ## 6. One-time setup
 
-1. **MLflow server** on Cloud Run, authenticated (no `allUsers` invoker):
+Steps 1 to 4 and 6 are Terraform in [MLOps · Scale-up infrastructure](../../../infrastructure/mlops/scaleup/README.md), which sets the variables of §5.1 and §5.2 under these names (a unit test fails if they drift). What it builds, for reference:
+
+1. **MLflow server** on Cloud Run, authenticated (no `allUsers` invoker), with its backend in Cloud SQL and its artifacts in a bucket. It is equivalent to:
 
    ```bash
    mlflow server --host 0.0.0.0 --port 8080 \
@@ -231,12 +233,12 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 
    - `--artifacts-destination` with the default `--serve-artifacts` means clients upload and download **through the server**, so CI never needs bucket credentials for models.
    - `--allowed-hosts` is MLflow 3's Host-header check.
-   - Grant `roles/run.invoker` on the service to the reader and trainer service accounts.
-2. **DVC remote** bucket: `roles/storage.objectViewer` for reader, `roles/storage.objectAdmin` for trainer. Both also need read access on the data platform's export bucket, which `dvc update` reads.
-3. **Workload Identity provider** restricted to this repository, as in [DevOps — Startup §6.1](../../devops/startup/README.md#61-google-cloud). Bind the trainer service account only to `ref:refs/heads/main` so PR branches can never impersonate it.
+   - `roles/run.invoker` on the service goes to the reader and trainer service accounts only.
+2. **DVC remote** bucket: `roles/storage.objectViewer` for the reader. The trainer gets `objectViewer` and `objectCreator`, so it can add data versions but never delete or overwrite one. Both also need read access on the data platform's export bucket, which `dvc update` reads; that bucket is not the stack's, and its `data_platform_grants` output lists what to ask for.
+3. **Workload Identity provider** restricted to this repository by ID. The trainer and builder service accounts are bound only to `ref:refs/heads/main`, so PR branches can never impersonate them. Each deployer is bound only to its environment.
 4. **Environments:** `staging` with no reviewers; `production` with required reviewers and "prevent self-review"; both restricted to `main`.
-5. **First data import:** `dvc import-url …`, `dvc push`, `dvc repro`, then commit `data/train.csv.dvc` and `dvc.lock`.
-6. Ruleset on `main`: require `Lint & tests` and `Reproduce & compare with champion`.
+5. **First data import** (by hand): `dvc import-url …`, `dvc push`, `dvc repro`, then commit `data/train.csv.dvc` and `dvc.lock`.
+6. **Ruleset on `main`:** require `Lint & tests` and `Reproduce & compare with champion`.
 
 ---
 
@@ -284,7 +286,7 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 **Validated:**
 
 - `actionlint` (including the reusable-workflow contracts of `ml-ci.yml` and `_deploy.yml`), `shellcheck`, and `zizmor` with no findings after the cache-poisoning fix described in §3.4.
-- `uv lock` / `uv sync --locked` (uv 0.13.16; DVC 3.67.1, mlflow-skinny 3.18.1, skops 0.16.0, scikit-learn 1.10.0), `ruff` clean, **15/15 pytest** tests, including the registry lifecycle against a real MLflow 3.18.1 server.
+- `uv lock` / `uv sync --locked` (uv 0.13.16; DVC 3.67.1, mlflow-skinny 3.18.1, skops 0.16.0, scikit-learn 1.10.0), `ruff` clean, **17/17 pytest** tests, including the registry lifecycle against a real MLflow 3.18.1 server.
 - DVC end to end with local storage standing in for GCS:
   - `import-url`, `push`, `repro` (validate → train → evaluate, `dvc.lock` written), `params diff`;
   - `update` on a changed source;

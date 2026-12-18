@@ -5,7 +5,9 @@ MODEL_PATH=artifacts/model.skops uvicorn churn.serve:app --port 8080
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 from functools import lru_cache
 from typing import Literal
 
@@ -50,7 +52,27 @@ def healthz() -> dict[str, str]:
 @app.post("/predict")
 def predict(customers: list[Customer]) -> list[Prediction]:
     frame = pd.DataFrame([c.model_dump() for c in customers], columns=FEATURES)
-    proba = model().predict_proba(frame)[:, 1]
-    return [
-        Prediction(churn_probability=round(float(p), 4), model_version=MODEL_VERSION) for p in proba
-    ]
+    proba = [round(float(p), 4) for p in model().predict_proba(frame)[:, 1]]
+    for customer, probability in zip(customers, proba, strict=True):
+        log_prediction(customer, probability)
+    return [Prediction(churn_probability=p, model_version=MODEL_VERSION) for p in proba]
+
+
+def log_prediction(customer: Customer, probability: float) -> None:
+    """One structured line per prediction on stdout.
+
+    Cloud Run turns a JSON line into the log entry's ``jsonPayload``; the
+    infrastructure routes entries with ``event == "prediction"`` to BigQuery,
+    where they become the record of what the model saw and answered. The
+    request carries no customer identifier, so neither does the log. Field
+    types never change: BigQuery fixes a table's schema from its first entry.
+    """
+    entry = {
+        "severity": "INFO",
+        "message": "prediction",
+        "event": "prediction",
+        "model_version": MODEL_VERSION,
+        "features": customer.model_dump(),
+        "churn_probability": probability,
+    }
+    print(json.dumps(entry), file=sys.stdout, flush=True)

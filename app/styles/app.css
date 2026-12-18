@@ -1503,6 +1503,14 @@ tbody tr:last-child > * {
 .wf-graph__caption code {
   overflow-wrap: anywhere;
 }
+/* In a table, `anywhere` would also shrink the column's min-content width,
+   so the auto layout narrows a code column until `bootstrap` splits in two.
+   `break-word` wraps the same way without that effect; every Markdown table
+   sits in a .table-wrap scroll box, which absorbs a wider table. */
+.markdown td code,
+.markdown th code {
+  overflow-wrap: break-word;
+}
 /* Prose (e.g. a bare URL in a README) breaks long words only when needed. */
 .markdown {
   overflow-wrap: break-word;

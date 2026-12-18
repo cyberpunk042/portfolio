@@ -1,0 +1,28 @@
+id: mlops
+title: { en: MLOps, fr: MLOps }
+summary:
+  en: The infrastructure each MLOps pipeline trains, registers and serves models on, from one Cloud Run service with a prediction log to a model registry and environments per project, and the workflow that changes it.
+  fr: L'infrastructure sur laquelle chaque pipeline MLOps entraîne, enregistre et sert ses modèles, d'un service Cloud Run unique avec journal de prédictions jusqu'à un registre de modèles et un projet par environnement, et le workflow qui la modifie.
+controls:
+  - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
+  - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
+  - { id: immutable-trust, label: { en: "Trust bound to immutable repository IDs", fr: "Confiance liée aux ID immuables du dépôt" } }
+  - { id: split-identities, label: { en: "Separate plan and apply identities", fr: "Identités distinctes pour plan et apply" } }
+  - { id: bounded-iam-admin, label: { en: "IAM administration limited to listed roles", fr: "Administration IAM limitée aux rôles listés" } }
+  - { id: static-checks, label: { en: "fmt, validate, TFLint and misconfiguration scan", fr: "fmt, validate, TFLint et analyse de mauvaises configurations" } }
+  - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
+  - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
+  - { id: deletion-protection, label: { en: "Deletion protection on stateful resources", fr: "Protection contre la suppression des ressources à état" } }
+  - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }
+  - { id: prediction-log, label: { en: "Every prediction logged to a partitioned dataset with retention", fr: "Chaque prédiction journalisée dans un jeu de données partitionné avec conservation" } }
+  - { id: state-per-environment, label: { en: "One state per environment", fr: "Un état par environnement" } }
+  - { id: reviewed-plan, label: { en: "The reviewed plan is the one applied", fr: "Le plan relu est celui qui est appliqué" } }
+  - { id: apply-approval, label: { en: "Approval before production apply", fr: "Approbation avant l'apply en production" } }
+  - { id: github-as-code, label: { en: "GitHub environments, variables and rulesets as code", fr: "Environnements, variables et règles GitHub en code" } }
+  - { id: no-secrets-in-state, label: { en: "No secret in state or plan", fr: "Aucun secret dans l'état ni le plan" } }
+  - { id: second-scanner, label: { en: "Second misconfiguration engine", fr: "Second moteur d'analyse de configuration" } }
+  - { id: no-iam-admin-in-ci, label: { en: "Identities and project roles created by bootstrap only", fr: "Identités et rôles de projet créés par le bootstrap uniquement" } }
+  - { id: environment-bound-identities, label: { en: "Apply and deploy identities bound to one GitHub environment", fr: "Identités d'apply et de déploiement liées à un environnement GitHub" } }
+  - { id: project-per-environment, label: { en: "One Google Cloud project per environment", fr: "Un projet Google Cloud par environnement" } }
+  - { id: private-model-registry, label: { en: "Model registry behind IAM, no password to share", fr: "Registre de modèles derrière IAM, sans mot de passe à partager" } }
+  - { id: append-only-data, label: { en: "Training data can be added, never rewritten", fr: "Les données d'entraînement s'ajoutent, sans jamais être réécrites" } }

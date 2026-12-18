@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars for the administrator's apply (git-ignored).
+# IDs: gh api repos/OWNER/REPO --jq '{owner: .owner.login, name: .name, owner_id: .owner.id, id: .id}'
+infra_repository = { owner = "acme", name = "ml-platform", owner_id = 1111, id = 2222 }
+ml_repository    = { owner = "acme", name = "churn-model", owner_id = 1111, id = 3333 }
+
+projects = {
+  shared     = "acme-ml-shared"
+  staging    = "acme-ml-staging"
+  production = "acme-ml-prod"
+}
+
+region       = "northamerica-northeast1"
+state_bucket = "acme-ml-tfstate"
+
+# Team and user IDs: gh api orgs/acme/teams/ml-leads --jq .id
+production_reviewers = { teams = [4444] }
