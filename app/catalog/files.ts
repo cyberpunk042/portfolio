@@ -38,3 +38,8 @@ export function fileAnchor(path: string): string {
     .replace(/^-|-$/g, "")
     .toLowerCase()}`;
 }
+
+/** Stable anchor of a top-level folder's heading in the Files section. */
+export function groupAnchor(folder: string | null): string {
+  return `files-${fileAnchor(folder ?? "root").slice("file-".length)}`;
+}

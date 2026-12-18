@@ -102,7 +102,7 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
     stack: p.meta.stack,
     controls: p.meta.controls.map((c) => labels.get(c) ?? c),
     graphs: p.graphs,
-    readme: p.readme,
+    readme: { html: p.readme.html[locale], headings: p.readme.headings },
     files: p.files,
     sourceUrl: p.sourceUrl,
     /** True when the infrastructure this pipeline deploys to is published. */
@@ -217,7 +217,7 @@ export async function stackView(discipline: Discipline, tier: Tier, locale: Loca
     pipeline: { discipline: pipelineDiscipline, tier: pipelineTier, title: pick(pipeline.meta.title, locale) },
     inventory: s.inventory,
     graphs: s.graphs,
-    readme: s.readme,
+    readme: { html: s.readme.html[locale], headings: s.readme.headings },
     files: s.files,
     sourceUrl: s.sourceUrl,
   };
