@@ -1,4 +1,5 @@
 import type { MetaDescriptor } from "react-router";
+import { BASE_PATH, SITE_ORIGIN } from "../../site.config";
 import { IDENTITY } from "../content/identity";
 
 interface SeoData {
@@ -30,6 +31,11 @@ export function pageMeta(args: {
       property: "og:locale",
       content: args.locale === "fr" ? "fr_CA" : "en_CA",
     },
+    {
+      property: "og:image",
+      content: `${SITE_ORIGIN}${BASE_PATH.replace(/\/$/, "")}/og-image.png`,
+    },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
   if (args.seo) {
     tags.push(
