@@ -25,7 +25,7 @@ It grows out of [DevSecOps · Scale-up](../scaleup/README.md): what that stack d
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Organisation | Several hundred engineers or more, many teams, a security team with its own on-call |
 | Cloud | An AWS organisation with many accounts (per team, per environment), as in [DevOps · Enterprise](../../devops/enterprise/README.md) |

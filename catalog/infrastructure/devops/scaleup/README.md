@@ -10,7 +10,7 @@ It lives in its **own repository**, next to the application repository, with its
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 15–100 engineers, several teams merging to the same services, one or two people who own the platform |
 | Cloud | One AWS account for the product, staging and production side by side |
@@ -128,7 +128,7 @@ These live in bootstrap because they decide who gets an apply role. The roles th
 
 **Network** ([`modules/network`](./modules/network/main.tf)).
 
-| | Staging (`10.10.0.0/16`) | Production (`10.20.0.0/16`) |
+| Setting | Staging (`10.10.0.0/16`) | Production (`10.20.0.0/16`) |
 |---|---|---|
 | Zones | 3, by **zone ID** (`cac1-az1`, `cac1-az2`, `cac1-az4`) | Same |
 | Private subnets (nodes, pods) | 3 × `/20` | Same |

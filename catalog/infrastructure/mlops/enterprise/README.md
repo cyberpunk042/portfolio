@@ -150,7 +150,7 @@ The ML repository's settings, applied with the writer GitHub App:
 
 ### 3.5 `training/*` and `serving/*`
 
-| | `training/cluster` | `serving/cluster` |
+| Setting | `training/cluster` | `serving/cluster` |
 |---|---|---|
 | Subnet / Pods / Services | 10.10.0.0/20 · 10.12.0.0/14 · 10.16.0.0/20 | 10.20.0.0/20 · 10.24.0.0/14 · 10.28.0.0/20 |
 | Pools (total across zones) | `system` e2-standard-4, 1–2 nodes; `gpu` g2-standard-8 + NVIDIA L4, **0–4**, 200 GB disk, label `workload=training-runner` | `general` e2-standard-8, 3–9 nodes; `runners` e2-standard-4, **0–2**, taint `workload=ci-runner:NoSchedule`; `gpu` 0–2 |

@@ -392,3 +392,29 @@ describe("card summaries (UX-17)", () => {
     expect(pipelineFileSchema.safeParse(base).success).toBe(true);
   });
 });
+
+describe("README tables (UX-19)", () => {
+  it("name every header cell, in every README", async () => {
+    const catalog = await getCatalog();
+    const infra = await getInfrastructure();
+    const readmes = [
+      ...DISCIPLINES.flatMap((d) =>
+        TIERS.map(
+          (t) => [`pipelines/${d}/${t}`, catalog.pipelines[d][t]] as const,
+        ),
+      ),
+      ...INFRA_DISCIPLINES.flatMap((d) =>
+        INFRA_STACKS[d].map(
+          (t) => [`infrastructure/${d}/${t}`, infra.stacks[d]?.[t]] as const,
+        ),
+      ),
+    ];
+    const empty = readmes
+      .filter(([, example]) =>
+        /<th[^>]*>\s*<\/th>/.test(example?.readme.html.en ?? ""),
+      )
+      .map(([name]) => name);
+    expect(readmes).toHaveLength(18);
+    expect(empty).toEqual([]);
+  });
+});

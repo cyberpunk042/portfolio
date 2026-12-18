@@ -10,7 +10,7 @@ It lives in its **own repository**, next to the ML repository, with its own revi
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | Several data scientists and ML engineers merging to the same model, one or two people who own the ML platform |
 | Cloud | Google Cloud: one **shared** project for what every environment uses (registry, data, MLflow), one project for **staging**, one for **production** |
@@ -124,7 +124,7 @@ The rule of this root: **anything that decides who can do what at project level 
 
 The two roots differ only in their arguments ([staging](./envs/staging/main.tf), [production](./envs/production/main.tf)):
 
-| | Staging | Production |
+| Setting | Staging | Production |
 |---|---|---|
 | Service | `churn-staging` | `churn` |
 | Max instances | 2 | 10 |

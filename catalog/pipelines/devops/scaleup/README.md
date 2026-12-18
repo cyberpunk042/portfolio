@@ -81,7 +81,7 @@ gh attestation verify oci://123456789012.dkr.ecr.ca-central-1.amazonaws.com/web@
 
 Both jobs call [`_deploy.yml`](./.github/workflows/_deploy.yml) with the **same digest**. Differences live entirely in GitHub environment settings and in `deploy/helm/values-<environment>.yaml`:
 
-| | `staging` | `production` |
+| Setting | `staging` | `production` |
 |---|---|---|
 | Protection rule | none (or branch policy `main`) | **required reviewers**, branch policy `main` |
 | `AWS_DEPLOY_ROLE_ARN` | role limited to the staging cluster | role limited to the production cluster |
