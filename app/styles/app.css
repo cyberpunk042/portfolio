@@ -1142,6 +1142,21 @@ tbody tr:last-child > * {
 .markdown pre.code {
   line-height: 1.5;
 }
+/* Phones (UX-14): smaller table text, as in GOV.UK's
+   "small-text-until-tablet", and a readable minimum width per column, so
+   that a cell holds a phrase per line instead of one or two words. A table
+   wider than the screen scrolls inside its focusable .table-wrap; data
+   tables are exempt from WCAG 1.4.10 Reflow. */
+@media (max-width: 40rem) {
+  .markdown table {
+    font-size: 0.85rem;
+  }
+  .markdown th,
+  .markdown td {
+    min-width: 8.5rem;
+    padding: var(--space-2) var(--space-3);
+  }
+}
 
 /* Files */
 .file-group + .file-group {
