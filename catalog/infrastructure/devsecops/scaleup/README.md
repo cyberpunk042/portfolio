@@ -307,6 +307,16 @@ Without them, the `security` ruleset blocks every merge, by design.
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `account/terraform.tfvars` | `alert_emails`; `security_contact` `email` and `phone`; `monthly_budget_usd` | §6.4: your security team's addresses and phone number, and the monthly spend that should raise an alert |
+| `bootstrap/terraform.tfvars` (copied from `bootstrap/terraform.tfvars.example`, §6.3) | The bootstrap inputs | §6.3. An administrator applies bootstrap by hand, so the apply job's check does not cover this file: review it before `terraform apply`. |
+
+
 Prerequisites: AWS administrator credentials for the account; administrator access to both repositories; an organisation owner for §6.2; Terraform 1.17.
 
 ### 6.1 State bucket
@@ -355,7 +365,7 @@ Add `GH_APPLY_APP_KEY` to the `infra-github` environment now that it exists.
 
 ### 6.4 Baseline settings
 
-Edit `account/terraform.tfvars`: the `alert_emails`, the `security_contact` and `monthly_budget_usd`. The committed values are `example.com` placeholders.
+Edit `account/terraform.tfvars`: the `alert_emails`, the `security_contact` and `monthly_budget_usd`. The committed values are `example.com` placeholders, each marked `# EXAMPLE` ("Values to replace", above).
 
 ### 6.5 First apply
 

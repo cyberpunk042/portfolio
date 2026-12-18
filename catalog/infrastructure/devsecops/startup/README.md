@@ -275,6 +275,16 @@ The pipeline's Trivy `iac` job also scans `infra/`. The two workflows check the 
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `infra/terraform.tfvars` | `alert_emails`; `security_contact` `email` and `phone`; `monthly_budget_usd` | §6.3: your security team's addresses and phone number, and the monthly spend that should raise an alert |
+| `infra/bootstrap/terraform.tfvars` (copied from `infra/bootstrap/terraform.tfvars.example`, §6.2) | The bootstrap inputs | §6.2. An administrator applies bootstrap by hand, so the apply job's check does not cover this file: review it before `terraform apply`. |
+
+
 Prerequisites: AWS administrator credentials for the account, GitHub administrator access to the repository, Terraform 1.17.
 
 ### 6.1 State bucket
@@ -317,7 +327,7 @@ From now on, `main` requires both checks. Push the workflow files before (or in 
 
 ### 6.3 Baseline settings
 
-Edit `infra/terraform.tfvars`: the `alert_emails`, the `security_contact` and `monthly_budget_usd`. The values committed here are `example.com` placeholders.
+Edit `infra/terraform.tfvars`: the `alert_emails`, the `security_contact` and `monthly_budget_usd`. The values committed here are `example.com` placeholders, each marked `# EXAMPLE` ("Values to replace", above).
 
 ### 6.4 First apply
 

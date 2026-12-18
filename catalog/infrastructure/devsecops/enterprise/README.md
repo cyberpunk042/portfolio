@@ -385,6 +385,18 @@ It is the last step of the pipeline's rollout, "Centralise": its reusable workfl
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment, and `.github/CODEOWNERS` names the placeholder organisation `@ORG`. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `.github/CODEOWNERS` | `@ORG` and the team names | Your organisation's login, and its team slugs: `gh api orgs/<org>/teams --jq '.[].slug'` |
+| `github/terraform.tfvars` | `required_workflow.repository_id`; `excluded_repositories` | `gh api repos/<org>/security-workflows --jq .id`; the name of this repository |
+| `security/terraform.tfvars` | `log_key_id`; `alert_emails` | §6.4: the part of the log archive's `log_key_arn` output after `key/`; your security team's addresses |
+| `bootstrap/terraform.tfvars` (copied from `bootstrap/terraform.tfvars.example`, §6.3) | The bootstrap inputs | §6.3. An administrator applies bootstrap by hand, so the apply job's check does not cover this file: review it before `terraform apply`. |
+
+
 **Prerequisites:**
 
 - an AWS organisation with all features;
