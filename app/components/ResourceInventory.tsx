@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { count, type Plural } from "../i18n/ui";
 
 interface ResourceCount {
@@ -36,13 +37,29 @@ export function rootAnchor(path: string): string {
   return `root-${path.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
 }
 
+/**
+ * Splits a Terraform type name after each underscore, so that a long name
+ * such as `google_compute_global_network_endpoint_group` can wrap on a
+ * narrow screen at a word boundary instead of overflowing the page.
+ */
+export function typeSegments(type: string): string[] {
+  return type.split(/(?<=_)/);
+}
+
 function Types({ items }: { items: ResourceCount[] }) {
   if (items.length === 0) return null;
   return (
     <ul className="inventory__types">
       {items.map((r) => (
         <li key={r.type}>
-          <code>{r.type}</code>
+          <code>
+            {typeSegments(r.type).map((segment, i) => (
+              <Fragment key={i}>
+                {i > 0 ? <wbr /> : null}
+                {segment}
+              </Fragment>
+            ))}
+          </code>
           {r.count > 1 ? (
             <span className="inventory__count"> × {r.count}</span>
           ) : null}
