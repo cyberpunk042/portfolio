@@ -81,8 +81,8 @@ runs-on:
 
 | Group | Runs | Must be |
 |---|---|---|
-| `ml-training` | `reproduce` (PRs from this repository), `train` | **Ephemeral** (Actions Runner Controller, one job per pod), GPU node pool, restricted to this repository and to `ml-ci.yml` / `ml-release.yml` ("selected workflows"). It has no cloud identity of its own: credentials come from OIDC per job. |
-| `ml-deploy` | `verify-staging`, `ml-canary.yml` analysis | Ephemeral, in the cluster's network; a Kubernetes ServiceAccount with `get` on `inferenceservices` in `churn-staging` / `churn-production` only; reaches Prometheus. |
+| `ml-training` | `reproduce` (PRs from this repository), `train` | **Ephemeral** (Actions Runner Controller, one job per pod), GPU node pool, restricted to this repository. It is **not** restricted to selected workflows: GitHub matches them on a pinned ref (`ml-ci.yml@refs/heads/main`), and a pull request runs on `refs/pull/<n>/merge`, so the restriction would refuse every `reproduce` job. It has no cloud identity of its own: credentials come from OIDC per job, and the trainer identity accepts `main` only. |
+| `ml-deploy` | `verify-staging`, `ml-canary.yml` analysis | Ephemeral, in the cluster's network, restricted to `ml-release.yml` and `ml-canary.yml` on `main`; a Kubernetes ServiceAccount with `get` on `inferenceservices` in `churn-staging` / `churn-production` only; reaches Prometheus. |
 
 The `train` job records the runner and the accelerator (`nvidia-smi`) in the model card. With `vars.ML_REQUIRE_GPU == 'true'`, it **fails** on a runner without a GPU, so a mislabelled runner cannot silently train a GPU model on CPU.
 
@@ -241,7 +241,7 @@ Reading every value as a distance would invert the small-sample verdicts. The sc
 |---|---|
 | Model tampering (registry, bucket, insider) | Signed release bundle; signature **and** provenance verified with an exact workflow identity before build |
 | Deserialization | skops with a reviewed allow-list (Scale-up), on signed bytes |
-| Self-hosted runners | Ephemeral, grouped, repository- and workflow-restricted; no fork PRs; no node identity; no dependency caches |
+| Self-hosted runners | Ephemeral, grouped, repository-restricted (`ml-deploy` also workflow-restricted, §3.2); no fork PRs; no node identity; no dependency caches |
 | Cloud access | OIDC only. Reader (PRs, build, drift) and trainer (train, approvals, promotion) service accounts. Trainer bound to `refs/heads/main`. |
 | GitOps writes | GitHub App token scoped to the GitOps repository, `contents: write` only, minted per job |
 | Who changes the rules | `CODEOWNERS` on thresholds, fairness, drift, canary criteria and the skops allow-list |
@@ -286,11 +286,13 @@ The Scale-up variables, plus:
 
 ## 6. One-time setup
 
+[MLOps · Enterprise infrastructure](../../../infrastructure/mlops/enterprise/README.md) builds this as Terraform and sets the variables of §5.1 under these names (a unit test fails if they drift). It covers steps 2, 5 and 6 entirely, and the infrastructure of step 1; Scale-up's first data import stays manual. For steps 3 and 4 it creates Argo CD, the namespaces and the inference bucket. KServe and the request-log exporter are delivered through the GitOps repository (infrastructure README §6.5). The steps, for reference:
+
 1. Everything in [Scale-up §6](../scaleup/README.md#6-one-time-setup).
 2. **Runner groups** `ml-training` (GPU node pool) and `ml-deploy` (in-cluster) with Actions Runner Controller:
    - ephemeral runners;
-   - access limited to this repository and to the named workflows.
-3. **KServe** in Serverless mode on the clusters, and Argo CD watching the GitOps repository (see [DevOps — Enterprise §6](../../devops/enterprise/README.md#6-one-time-setup)).
+   - access limited to this repository; `ml-deploy` also to the named workflows (§3.2).
+3. **KServe** in Serverless mode on the serving cluster, and Argo CD watching the GitOps repository.
 4. **Request logging:** KServe `logger` (or your gateway) exports the day's request features to `INFERENCE_SAMPLE_PREFIX/<YYYY-MM-DD>.csv`.
 5. **Environments:**
    - `staging`;

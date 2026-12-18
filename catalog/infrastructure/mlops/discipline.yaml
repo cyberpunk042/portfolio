@@ -1,8 +1,8 @@
 id: mlops
 title: { en: MLOps, fr: MLOps }
 summary:
-  en: The infrastructure each MLOps pipeline trains, registers and serves models on, from one Cloud Run service with a prediction log to a model registry and environments per project, and the workflow that changes it.
-  fr: L'infrastructure sur laquelle chaque pipeline MLOps entraîne, enregistre et sert ses modèles, d'un service Cloud Run unique avec journal de prédictions jusqu'à un registre de modèles et un projet par environnement, et le workflow qui la modifie.
+  en: The infrastructure each MLOps pipeline trains, registers and serves models on, from one Cloud Run service with a prediction log, to a model registry and environments per project, to private GPU clusters with ephemeral runners and GitOps serving, and the workflow that changes it.
+  fr: L'infrastructure sur laquelle chaque pipeline MLOps entraîne, enregistre et sert ses modèles, d'un service Cloud Run unique avec journal de prédictions, à un registre de modèles et un projet par environnement, puis à des grappes GPU privées avec exécuteurs éphémères et service par GitOps, et le workflow qui la modifie.
 controls:
   - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
   - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
@@ -26,3 +26,13 @@ controls:
   - { id: project-per-environment, label: { en: "One Google Cloud project per environment", fr: "Un projet Google Cloud par environnement" } }
   - { id: private-model-registry, label: { en: "Model registry behind IAM, no password to share", fr: "Registre de modèles derrière IAM, sans mot de passe à partager" } }
   - { id: append-only-data, label: { en: "Training data can be added, never rewritten", fr: "Les données d'entraînement s'ajoutent, sans jamais être réécrites" } }
+  - { id: policy-as-code, label: { en: "Policy as code on the plan", fr: "Politiques en code sur le plan" } }
+  - { id: merge-queue, label: { en: "Merge queue", fr: "File de fusion" } }
+  - { id: change-control, label: { en: "Change-controlled production applies", fr: "Apply en production sous contrôle du changement" } }
+  - { id: drift-detection, label: { en: "Nightly drift detection", fr: "Détection nocturne des dérives" } }
+  - { id: project-per-trust-boundary, label: { en: "One Google Cloud project per trust boundary", fr: "Un projet Google Cloud par frontière de confiance" } }
+  - { id: customer-managed-keys, label: { en: "Customer-managed encryption keys for every store", fr: "Clés de chiffrement gérées par le client pour chaque stockage" } }
+  - { id: private-clusters, label: { en: "Private clusters reached through IAM only", fr: "Grappes privées accessibles uniquement par IAM" } }
+  - { id: ephemeral-runners, label: { en: "Ephemeral, isolated self-hosted runners", fr: "Exécuteurs auto-hébergés éphémères et isolés" } }
+  - { id: gitops-delivery, label: { en: "Models delivered by GitOps, nothing else", fr: "Modèles livrés par GitOps, rien d'autre" } }
+  - { id: data-access-audit, label: { en: "Data Access audit logs on keys, state, data and secrets", fr: "Journaux d'audit d'accès aux données sur les clés, l'état, les données et les secrets" } }
