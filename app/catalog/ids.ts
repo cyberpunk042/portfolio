@@ -23,7 +23,7 @@ export function isTier(value: string | undefined): value is Tier {
 export const INFRA_STACKS: Readonly<Record<Discipline, readonly Tier[]>> = {
   devops: ["startup", "scaleup", "enterprise"],
   devsecops: ["startup", "scaleup", "enterprise"],
-  mlops: [],
+  mlops: ["startup", "scaleup"],
 };
 
 /** Disciplines with at least one published stack, in catalogue order. */
