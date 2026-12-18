@@ -240,7 +240,8 @@ flowchart LR
   D["deploy<br/>github-pages env"]
   K["catalog · catalog-ml<br/>lint 9 examples · ML tests"]
   I["catalog-iac<br/>fmt · validate · test · TFLint · Trivy · Checkov"]
-  Q & K & I & S & T & C --> G --> D
+  M["smoke<br/>Playwright: hydration · CSP · navigation · 404"]
+  Q & K & I & M & S & T & C --> G --> D
   B --> D
 ```
 
@@ -250,6 +251,7 @@ flowchart LR
 | `catalog`          | all                   | actionlint, ShellCheck or zizmor finding in any example, or zizmor on this repository's workflows | `contents: read`                           |
 | `catalog-ml`       | all (matrix × 3)      | ruff or pytest failure in an MLOps example                                                        | `contents: read`                           |
 | `catalog-iac`      | all                   | fmt, validate, test, TFLint, Trivy, Checkov or conftest failure in a Terraform example            | `contents: read`                           |
+| `smoke`            | all                   | Any Playwright failure against the Pages emulation (see below)                                    | `contents: read`                           |
 | `secrets`          | all                   | Any Gitleaks finding in range; TruffleHog **verified** secret                                     | `contents: read`, `security-events: write` |
 | `sast`             | all                   | Semgrep `ERROR`; CodeQL via ruleset (§10)                                                         | + `actions: read`                          |
 | `sca`              | all                   | Dependency Review: new vuln ≥ high or denied licence (PRs); OSV report-only                       | + `pull-requests: write`                   |
@@ -259,6 +261,8 @@ flowchart LR
 | `security-nightly` | daily 07:17 UTC       | Full-history secrets; full SCA inventory                                                          | as above                                   |
 
 Hardening that applies to every job: `permissions: {}` at workflow root, `persist-credentials: false`, all actions pinned to full commit SHAs (Dependabot-managed, 7-day cooldown), scanner binaries SHA-256 verified, and `npm ci --ignore-scripts` (no dependency lifecycle scripts run in CI).
+
+**The smoke suite** (`tests/smoke/`, `npm run test:smoke`) runs the production build against `scripts/preview.ts`, the local GitHub Pages emulation, in headless Chromium (Playwright, pinned in the lockfile): every one of the 76 prerendered routes must return 200 and hydrate with zero console errors and zero CSP violations; client navigation and EN↔FR switching must not reload the document; unknown URLs must serve the localized 404 with status 404; and the sitemap and Open Graph artefacts must be present and complete.
 
 **Why the container, publish and DAST stages are absent:** this is a static site with no image and no runtime. Those stages remain in the [DevSecOps — Enterprise example](catalog/pipelines/devsecops/enterprise/README.md), where they apply.
 
@@ -345,20 +349,18 @@ Defects found and fixed during that validation: SPA fallback and basename layout
 1. **`<meta>` CSP limits** (see §9).
 2. **The prerender path list is explicit** (`routes.manifest.ts`). That is deliberate: a new page is a manifest change, and `verify-build` fails if a listed page is missing.
 3. **Unknown project slugs** reached by client-side navigation request a `.data` file that does not exist (one expected 404 in the network log) before the 404 view renders.
-4. **No end-to-end tests in CI yet.** The browser checks above were run manually (see roadmap).
 
 ---
 
 ## 12. Roadmap
 
-| Priority | Item                                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1       | Playwright smoke suite in CI against `npm run preview` (hydration, CSP violations, navigation, 404) — now covering the 9 infrastructure pages too |
-| P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                                                                            |
-| P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts                                                             |
-| P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`                                                                    |
+| Priority | Item                                                                                  |
+| -------- | ------------------------------------------------------------------------------------- |
+| P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                |
+| P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts |
+| P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`        |
 
-Shipped since the last revision of this roadmap: the **IaC catalogue** (9 Terraform examples, `catalog-iac` CI job, `/infrastructure` pages in EN and FR); `sitemap.xml` generated from `prerenderPaths`, and an Open Graph card (`og-image.png`; `og:image` + `twitter:card` on every page) — both gated by `verify-build`. The mobile header no longer wraps: one row for the name and language, one scrollable row of links with edge fades (UX-7, measured 89 px at 390 px; see [docs/ux](docs/ux/ux-audit.md)).
+Shipped since the last revision of this roadmap: the **IaC catalogue** (9 Terraform examples, `catalog-iac` CI job, `/infrastructure` pages in EN and FR); `sitemap.xml` generated from `prerenderPaths`, and an Open Graph card (`og-image.png`; `og:image` + `twitter:card` on every page) — both gated by `verify-build`; the **Playwright smoke suite** in CI (`smoke` job: all 76 routes hydrate with zero console errors and zero CSP violations against the Pages emulation, client navigation without reload, localized 404s, sitemap and OG artefacts). The mobile header no longer wraps: one row for the name and language, one scrollable row of links with edge fades (UX-7, measured 89 px at 390 px; see [docs/ux](docs/ux/ux-audit.md)).
 
 ---
 

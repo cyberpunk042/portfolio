@@ -5,6 +5,7 @@
 #   catalog    ─┤
 #   catalog-ml ─┤
 #   catalog-iac─┤
+#   smoke      ─┤
 #   secrets    ─┼─► security-gate (single required check) ─► deploy (main only)
 #   sast       ─┤                                              ▲
 #   sca        ─┘                                              │
@@ -17,6 +18,9 @@
 # `terraform test` against mock providers, TFLint, Trivy, Checkov (the
 # examples' pinned image, by digest) and policy tests.
 # Nothing is planned or applied: no cloud credentials exist in this repository.
+# smoke runs the Playwright suite against the production build served by
+# scripts/preview.ts (the GitHub Pages emulation): hydration, CSP, client
+# navigation, 404s, sitemap and OG artefacts.
 #
 # secrets / sast / sca are the reusable workflows from
 # catalog/pipelines/devsecops/enterprise, used unchanged (a unit test fails
@@ -80,6 +84,39 @@ jobs:
 
       - name: Verify build output (prerender coverage, CSP, leaks, base path)
         run: npm run verify:build
+
+  smoke:
+    name: Smoke (Playwright against the Pages emulation)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # --ignore-scripts: no dependency lifecycle scripts run in CI; the
+      # browser is installed explicitly below, pinned by the lockfile.
+      - name: Install (lockfile, no lifecycle scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build (the suite tests the production artefact)
+        run: npm run build
+
+      - name: Install the pinned Chromium (cached between runs)
+        run: npx playwright install --with-deps chromium
+        # The browser download is the only network fetch of this job.
+
+      - name: Smoke test every prerendered route
+        run: npx playwright test
+        env:
+          CI: true
 
   catalog:
     name: Catalogue lint (actionlint · ShellCheck · zizmor)
@@ -179,7 +216,8 @@ jobs:
   security-gate:
     name: security-gate
     if: always()
-    needs: [quality, catalog, catalog-ml, catalog-iac, secrets, sast, sca]
+    needs:
+      [quality, catalog, catalog-ml, catalog-iac, smoke, secrets, sast, sca]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
