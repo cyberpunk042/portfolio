@@ -31,9 +31,16 @@ export function groupFiles<T extends { path: string }>(
     );
 }
 
-/** Stable anchor for a file or folder heading. */
+/**
+ * Stable anchor for a file or folder heading. A leading dot is spelled out
+ * ("dot-"), not dropped: `.github/` (workflows) and `github/` (a Terraform
+ * root) sit side by side in some stacks and must not share an anchor.
+ */
 export function fileAnchor(path: string): string {
   return `file-${path
+    .split("/")
+    .map((segment) => segment.replace(/^\./, "dot-"))
+    .join("/")
     .replace(/[^a-z0-9]+/gi, "-")
     .replace(/^-|-$/g, "")
     .toLowerCase()}`;

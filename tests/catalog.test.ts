@@ -179,7 +179,7 @@ describe("README rendering", () => {
       { ...CONTEXT, root: fixtureRepo() },
     );
     // Own file: its entry in this page's Files section.
-    expect(html.en).toContain('href="#file-github-workflows-ci-yml"');
+    expect(html.en).toContain('href="#file-dot-github-workflows-ci-yml"');
     // Another example's README: that page and section, with the locale.
     expect(html.en).toContain(
       'href="/portfolio/pipelines/devops/scaleup#6-one-time-setup"',

@@ -11,6 +11,9 @@
  *      inline scripts, and the policy forbids 'unsafe-inline' / 'unsafe-eval'.
  *   4. No source maps, build metadata or server-only modules were published.
  *   5. Asset URLs are rooted at the configured base path.
+ *   6. No page uses the same id twice (a link to it would land on the first).
+ *   7. Every link to a fragment, on the same page or another page of the
+ *      site, lands on an id that page has.
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -87,6 +90,46 @@ for (const file of htmlFiles) {
   }
 }
 
+// 6 and 7. Ids and the links to them. Only real attributes count: in the
+// inline hydration data quotes are escaped (id=\"…\"), and code shown on the
+// page is HTML-escaped (id=&quot;…), so neither matches.
+const idsByPage = new Map<string, string[]>();
+let fragmentLinks = 0;
+for (const file of htmlFiles) {
+  const html = await readFile(file, "utf8");
+  idsByPage.set(
+    file,
+    [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1] ?? ""),
+  );
+}
+for (const [file, ids] of idsByPage) {
+  const rel = path.relative(CLIENT, file);
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) repeated.add(id);
+    seen.add(id);
+  }
+  for (const id of repeated)
+    problems.push(`${rel}: id "${id}" is used more than once`);
+  const html = await readFile(file, "utf8");
+  for (const m of html.matchAll(/\shref="([^"]*#[^"]+)"/g)) {
+    const href = m[1] ?? "";
+    const [target = "", fragment = ""] = href.split("#");
+    let page = file;
+    if (target !== "") {
+      if (!target.startsWith(BASE_PATH)) continue; // another site
+      const appPath = target.slice(BASE_PATH.length - 1).replace(/\/$/, "");
+      page = htmlFileFor(appPath === "" ? "/" : appPath);
+    }
+    fragmentLinks += 1;
+    const targetIds = idsByPage.get(page);
+    if (!targetIds) problems.push(`${rel}: ${href} points to a missing page`);
+    else if (!targetIds.includes(decodeURIComponent(fragment)))
+      problems.push(`${rel}: ${href} lands on no element`);
+  }
+}
+
 // 4. Leaks
 const all = await readdir(CLIENT, { recursive: true });
 for (const f of all) {
@@ -102,5 +145,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP, base ${BASE_PATH}`,
+  `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP and unique ids, ${fragmentLinks} fragment links resolved, base ${BASE_PATH}`,
 );

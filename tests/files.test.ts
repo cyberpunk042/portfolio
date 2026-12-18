@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileAnchor, groupFiles } from "../app/catalog/files";
+import { fileAnchor, groupAnchor, groupFiles } from "../app/catalog/files";
 
 describe("file groups", () => {
   it("puts .github first, folders alphabetically, root files last", () => {
@@ -31,7 +31,19 @@ describe("file groups", () => {
 
   it("builds stable, URL-safe anchors", () => {
     expect(fileAnchor(".github/workflows/ml-ci.yml")).toBe(
-      "file-github-workflows-ml-ci-yml",
+      "file-dot-github-workflows-ml-ci-yml",
+    );
+  });
+
+  it("keeps a dot folder apart from the folder of the same name", () => {
+    // DevSecOps Scale-up and Enterprise have both .github/ and github/.
+    expect(groupAnchor(".github")).toBe("files-dot-github");
+    expect(groupAnchor("github")).toBe("files-github");
+    expect(fileAnchor(".github/main.tf")).not.toBe(
+      fileAnchor("github/main.tf"),
+    );
+    expect(fileAnchor("github/.terraform.lock.hcl")).toBe(
+      "file-github-dot-terraform-lock-hcl",
     );
   });
 });
