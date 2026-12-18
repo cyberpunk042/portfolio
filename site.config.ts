@@ -15,14 +15,27 @@ export const BASE_PATH = normalise(fromEnv ?? "/portfolio/");
 
 /**
  * Public origin of the deployed site, used for canonical, hreflang and Open
- * Graph URLs. `actions/configure-pages` reports its `origin` output without
- * a scheme (e.g. "cyberpunk042.github.io"), so a scheme-less value is
- * normalised to https — the only scheme GitHub Pages serves on — instead of
- * being concatenated verbatim into every absolute URL.
+ * Graph URLs.
+ *
+ * `actions/configure-pages` reports its `origin` output from the Pages API,
+ * which for this repository comes back as `http://cyberpunk042.github.io` —
+ * an explicit but wrong scheme (the site is only ever served over https, and
+ * the CSP already sends `upgrade-insecure-requests`). Passing that through
+ * verbatim baked `http://` into every canonical, og:url, hreflang and sitemap
+ * URL. So the scheme is now always forced to https for github.io hosts; an
+ * explicit scheme is honoured only for a custom domain (CNAME), where the
+ * operator controls TLS.
  */
 function normaliseOrigin(origin: string): string {
   const trimmed = origin.replace(/\/+$/, "");
-  return /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const withScheme = /^https?:\/\//.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  const host = withScheme.replace(/^https?:\/\//, "");
+  if (host.endsWith(".github.io")) {
+    return `https://${host}`;
+  }
+  return withScheme;
 }
 
 export const SITE_ORIGIN = normaliseOrigin(
