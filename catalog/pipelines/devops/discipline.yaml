@@ -1,8 +1,8 @@
 id: devops
 title: { en: DevOps, fr: DevOps }
 summary:
-  en: Build, test and deliver an application continuously, from a single workflow to a GitOps platform with merge queues and change management.
-  fr: Construire, tester et livrer une application en continu, d'un workflow unique jusqu'à une plateforme GitOps avec files de fusion et gestion du changement.
+  en: "Check every change and deliver it to users automatically: from one workflow that ships a small service, to many teams releasing through a merge queue, a deployment repository and change control."
+  fr: "Vérifier chaque changement et le livrer automatiquement aux utilisateurs : d'un seul workflow qui livre un petit service, jusqu'à de nombreuses équipes qui publient par une file de fusion, un dépôt de déploiement et le contrôle des changements."
 controls:
   - { id: pr-checks, label: { en: "Lint, type-check and tests on every PR", fr: "Lint, vérification de types et tests à chaque PR" } }
   - { id: dependency-cache, label: { en: "Dependency and layer caching", fr: "Cache des dépendances et des couches" } }

@@ -6,17 +6,8 @@ title:
   en: An audited, continuously checked AWS account and a code-scanning gate, as code
   fr: Un compte AWS audité et vérifié en continu, et une barrière d'analyse de code, en code
 summary:
-  en: >-
-    A dedicated security repository that the security team reviews and approves. It manages the AWS account: a
-    CloudTrail archive under S3 Object Lock, AWS Config, Security Hub, GuardDuty, Inspector, access analysis, and new
-    High and Critical findings e-mailed. It also sets the application repository's gate: security-gate and CodeQL
-    results required, with no bypass. No Terraform role can create an IAM principal, delete a log or shorten a lock.
-  fr: >-
-    Un dépôt de sécurité dédié, relu et approuvé par l'équipe sécurité. Il gère le compte AWS : archive CloudTrail sous
-    S3 Object Lock, AWS Config, Security Hub, GuardDuty, Inspector, analyse des accès, et les nouveaux constats graves
-    et critiques envoyés par courriel. Il pose aussi la barrière du dépôt applicatif : security-gate et résultats CodeQL
-    requis, sans contournement. Aucun rôle Terraform ne peut créer de principal IAM, supprimer un journal ni raccourcir
-    un verrou.
+  en: "Makes one AWS account ready for audits: logs nobody can delete, a history of every resource's settings, scores against two security standards, and every serious finding in one inbox. Also makes code-scanning results block merges. Kept in a security repository; each change needs a security reviewer."
+  fr: "Prépare un compte AWS aux audits : des journaux que personne ne peut supprimer, l'historique des réglages de chaque ressource, des scores selon deux normes de sécurité, et chaque constat grave dans une seule boîte de réception. Fait aussi bloquer les fusions par les résultats d'analyse de code. Conservé dans un dépôt de sécurité ; chaque changement exige un réviseur sécurité."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

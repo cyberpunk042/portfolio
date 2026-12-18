@@ -6,17 +6,8 @@ title:
   en: A model registry, versioned data and two serving environments, as code
   fr: Un registre de modèles, des données versionnées et deux environnements de service, en code
 summary:
-  en: >-
-    The Google Cloud and GitHub side of the MLOps Scale-up pipeline, in its own repository. A shared project holds the
-    image registry, an add-only DVC bucket and MLflow, reachable only with a Google identity token. Staging and
-    production each get their own project, Cloud Run service, prediction log and deploy identity. On main the saved plan
-    is applied behind a GitHub environment, and CI administers no IAM.
-  fr: >-
-    Le côté Google Cloud et GitHub du pipeline MLOps Scale-up, dans son propre dépôt. Un projet partagé porte le
-    registre d'images, un bucket DVC en ajout seul et MLflow, joignable uniquement avec un jeton d'identité Google.
-    Staging et production ont chacun leur projet, leur service Cloud Run, leur journal de prédictions et leur identité
-    de déploiement. Sur main, le plan enregistré est appliqué derrière un environnement GitHub, et la CI n'administre
-    aucun IAM.
+  en: "The Terraform behind the MLOps Scale-up pipeline: a shared Google Cloud project with the image registry, the training-data store and an MLflow model registry, plus a staging and a production project that each serve the model and log its predictions. Every identity can do only its own job."
+  fr: "Le Terraform derrière le pipeline MLOps Scale-up : un projet Google Cloud partagé avec le registre d'images, le stockage des données d'entraînement et un registre de modèles MLflow, plus un projet de préproduction et un de production qui servent chacun le modèle et consignent ses prédictions. Chaque identité ne peut faire que son propre travail."
 tool: terraform
 clouds: [gcp, github]
 status: statically-validated

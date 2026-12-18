@@ -5,8 +5,8 @@ title:
   en: One workflow from pull request to production
   fr: Un seul workflow, de la pull request à la production
 summary:
-  en: Lint, type-check and test every change; on main, build one image, deploy it to Cloud Run with no traffic, smoke-test it on a private URL, then shift traffic to that exact revision. Keyless auth through OIDC.
-  fr: Lint, vérification de types et tests à chaque changement ; sur main, une seule image construite, déployée sur Cloud Run sans trafic, testée sur une URL privée, puis le trafic bascule vers cette révision précise. Authentification sans clé par OIDC.
+  en: Checks every proposed change. On main, builds one container image, starts it on Cloud Run without traffic, tests it on a separate address, then moves all traffic to that exact version. No cloud key is stored anywhere.
+  fr: Vérifie chaque changement proposé. Sur main, construit une seule image de conteneur, la démarre sur Cloud Run sans trafic, la teste sur une adresse séparée, puis y bascule tout le trafic. Aucune clé infonuagique n'est stockée.
 platform: github-actions
 status: statically-validated
 entrypoints:

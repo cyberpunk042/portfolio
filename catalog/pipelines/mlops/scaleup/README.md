@@ -1,5 +1,25 @@
 # MLOps — Scale-up: versioned data, a model registry and champion / challenger releases
 
+**What this is.** The pipeline for a small machine-learning team with several models and data that is refreshed regularly. Training data is versioned outside Git, and every model is recorded in a registry with what it was built from. A new model replaces the one in production only if it scores better on the same data, has run in staging, and a person has approved it. It keeps the [Startup](../startup/README.md) churn example, so you can compare the two directly.
+
+**The problem it solves.** Once data outgrows Git and models are retrained every week, three questions become hard to answer:
+
+- Which data and code produced the model now in production?
+- Is the new model really better, or was it just tested on easier rows?
+- Who decided to ship it?
+
+The Startup tier answers none of them: the data lives in Git, production's scores are a file someone commits by hand, and `main` goes straight to production.
+
+**How it works**, in five steps:
+
+1. **Reproduce and compare, on every pull request.** The data is fetched from cloud storage with DVC, and the training steps run in a fixed order in which training cannot start unless the data check passed. The current production model (the *champion*) is downloaded and scored on the same held-out rows as the new one (the *challenger*). The gate compares the two.
+2. **Train and register, on `main` and every Monday.** The same steps run with the trainer's permissions; the weekly run first pulls the newest data export. A model that passes is registered in MLflow as a new version, with its parameters, scores, Git commit and data fingerprint, and labelled `@challenger`.
+3. **Build from the registry.** The container image is built from that registered version, so what ships is what was recorded.
+4. **Staging, approval, production.** The image is started on Cloud Run in staging without traffic, tested, and given the traffic. Production waits for a reviewer, who can see the staging address, the model card and the comparison; then the same image goes through the same steps there.
+5. **Hand over the title.** The new version becomes `@champion`, the old one `@previous`, so the next comparison and any rollback use them automatically.
+
+**What you need:** a Google Cloud project with a storage bucket for DVC, an MLflow server on Cloud Run, two Cloud Run services (staging and production), and the setup in §6; its [infrastructure stack](../../../infrastructure/mlops/scaleup/README.md) creates them. **What you get:** every production model traceable to its exact data, code and parameters; a fair comparison with production on the same rows; and a person's approval before any model reaches customers.
+
 > **Size:** 15–150 engineers, a small ML team (2–8 people), several models, data refreshed by a data platform.
 > **Goal:** every production model can be traced back to its exact data, code and parameters. A new model replaces the current one only if it beats it **on the same rows**, and only after it has run in staging and a person has approved it.
 > **Platform:** GitHub Actions (hosted runners), DVC on Google Cloud Storage, an MLflow tracking server and model registry on Cloud Run, serving on Cloud Run.
@@ -15,6 +35,46 @@ This tier keeps the [Startup](../startup/README.md) churn project: the data cont
 | Model file format | joblib (pickle) | skops: loads only an allow-listed set of types |
 | Retraining | A PR | A PR, **or** weekly on the newest data |
 | Release path | main → production | main → registry → staging → **approval** → production → `@champion` |
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your team | §1, then §9 |
+| See what runs, on which event | §2 |
+| Understand each job: data, comparison, registry, release | §3 |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Retrain, roll back or handle a blocked model | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. |
+| DVC (Data Version Control), remote, pointer | DVC versions large data outside Git. The data sits in a *remote* (here a storage bucket); Git keeps only a small *pointer* file (`data/train.csv.dvc`) with its fingerprint. |
+| DAG (directed acyclic graph), `dvc repro` | The steps in [`dvc.yaml`](./dvc.yaml) and what each depends on. `dvc repro` runs them in that order and re-runs only the steps whose inputs changed. |
+| MLflow, tracking server, model registry | MLflow records each training run (parameters, scores, files) on a tracking server, and keeps numbered model versions in a registry. |
+| Alias: `@champion`, `@challenger`, `@previous` | Movable labels on registry versions: the model in production, the newest candidate, and the one before production (for rollback). |
+| Held-out rows | Rows kept aside during training and used only to measure. Both models are scored on the same ones. |
+| ROC (receiver operating characteristic) AUC (area under the curve), precision (P), recall (R) | The scores the gate uses; see the [Startup](../startup/README.md) glossary for what each means. |
+| Gate results: PASS (registered), BLOCKED (not registered) | What the metric gate prints for a challenger. |
+| skops | A safe model file format: it loads only an allow-listed set of Python types, unlike pickle, which can run any code. |
+| Lineage | The record of what a model was built from: Git commit, data fingerprint, parameters, logged with the model (§3.3). |
+| GCS (Google Cloud Storage) | Google's object storage; the DVC remote is a bucket in it. |
+| Service account: reader, trainer | Google identities the jobs act as. Pull requests use the reader, which cannot write to the data remote; `main` uses the trainer. |
+| WIF (Workload Identity Federation), OIDC (OpenID Connect) | GitHub proves which repository and branch a run comes from with a short-lived OIDC token; Google exchanges it for temporary access, so no key or password exists. |
+| ID token, audience | A signed token naming the service it is for (its audience), here the MLflow server's address. Cloud Run checks it before letting a request through. |
+| HEAD, workspace | Columns of `dvc params diff`: the committed value (HEAD, the current commit) and the value in the working copy. |
+| Candidate | A new Cloud Run revision started with no traffic and a `candidate` tag, so it can be tested on its own address first. |
+| GitHub environment | A named target (`staging`, `production`) with its own variables and, for production, required reviewers. |
+| GHCR (GitHub Container Registry), GPUs (graphics processing units) | GHCR is GitHub's image registry, where the uv image comes from. GPUs are the accelerators that the next tier trains on. |
+| UTC (Coordinated Universal Time) | The time zone of the weekly schedule. |
 
 ---
 

@@ -1,8 +1,8 @@
 id: devops
 title: { en: DevOps, fr: DevOps }
 summary:
-  en: The infrastructure each DevOps pipeline deploys to, from one Cloud Run service to multi-account Kubernetes run by GitOps, and the workflow that changes it.
-  fr: L'infrastructure sur laquelle déploie chaque pipeline DevOps, d'un service Cloud Run unique jusqu'à du Kubernetes multicomptes piloté par GitOps, et le workflow qui la modifie.
+  en: "The cloud resources each DevOps pipeline deploys to, written as Terraform and changed through reviewed pull requests: from one Cloud Run service to separate AWS accounts with private Kubernetes clusters."
+  fr: "Les ressources infonuagiques sur lesquelles déploie chaque pipeline DevOps, écrites en Terraform et modifiées par des pull requests relues : d'un seul service Cloud Run jusqu'à des comptes AWS séparés avec des grappes Kubernetes privées."
 controls:
   - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
   - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }

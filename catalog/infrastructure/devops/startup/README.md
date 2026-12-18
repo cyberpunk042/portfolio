@@ -1,8 +1,60 @@
 # DevOps · Startup — a Cloud Run service and its keyless delivery, as code
 
+**What this is.** The Terraform code that creates, on Google Cloud, everything the [DevOps · Startup pipeline](../../../pipelines/devops/startup/README.md) deploys to and signs in with. That is the container registry, the Cloud Run service, the identities the pipeline uses, and the trust between GitHub and Google that replaces keys.
+
+**The problem it solves.** The pipeline's setup section asks you to type a series of `gcloud` commands. Done by hand, that setup cannot be reviewed, is easy to get subtly wrong (a permission too wide, a branch not restricted), and cannot be recreated if the project is lost. Small teams also tend to give CI broad rights "to make it work", which means anyone who can change a workflow can take over the project.
+
+**How it works**, in three steps:
+
+1. **An administrator runs the bootstrap once.** It takes over the state bucket you created with one `gcloud` command. It creates the link that lets GitHub runs from this one repository sign in to Google. And it creates two identities for Terraform itself: one that can only read, for pull requests, and one that can change things, for `main` only. The second cannot give itself, or anyone else, more power than deploying.
+2. **Pull requests show a plan.** A change to the `infra/` folder gets a read-only plan in the job summary, so the reviewer sees exactly what will change.
+3. **`main` applies it.** After merge, the workflow applies the change: the image registry, the service, and the identities the delivery pipeline and the running service use. Terraform owns the service's settings; the delivery pipeline owns which image runs, so neither undoes the other.
+
+**What you need:** a Google Cloud project, an administrator able to run the bootstrap once, the `terraform` and `gcloud` command-line tools, and the GitHub steps in §6. **What you get:** the whole setup reviewed and reproducible, no service-account key anywhere, and CI that can deploy but cannot raise its own permissions.
+
 The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/devops/startup/README.md): everything its "One-time setup" section asked you to create by hand with `gcloud`, written as Terraform. The same repository holds the application, its delivery pipeline and this code.
 
 > **Status: statically validated.** Formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)). It has not been applied to a real project from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Workload Identity pool and provider | Google's side of OIDC: the provider accepts GitHub's tokens only from this repository, identified by its numeric ID, so a renamed or recreated repository cannot reuse the trust. |
+| Service account; `tf-plan`, `tf-apply`, `gha-deployer`, `web-runtime` | Google identities for programs. Terraform plans as `tf-plan` (read-only) and applies as `tf-apply`; the delivery pipeline deploys as `gha-deployer`; the service runs as `web-runtime`. |
+| IAM (Identity and Access Management) condition | A rule attached to a permission. Here it limits `tf-apply` to granting one role, `roles/run.developer`, and nothing else. |
+| Artifact Registry, immutable tags | Google's image registry. Immutable tags cannot be moved to another image once set. |
+| Cloud Run, revision | Google's service that runs containers without managing servers. Each deployment creates a revision; traffic can be split between revisions. |
+| GitHub environment, ruleset | An environment (`infrastructure`) records every apply and can require reviewers. A ruleset is the set of rules on `main`, such as required checks. |
+| AWS (Amazon Web Services), GCP (Google Cloud Platform) | Amazon's and Google's clouds. |
+| CMEK (customer-managed encryption keys) | Encryption with keys the company controls, instead of Google-managed ones. This stack keeps Google-managed keys for the state on purpose (§8); the scanner finding that flags it is accepted inline. |
+| Scanner rule IDs (e.g. GCP-0066 (a Trivy rule)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
 
 ## 1. Who this is for
 

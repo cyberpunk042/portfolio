@@ -6,8 +6,8 @@ title:
   en: A Cloud Run service and its keyless delivery, as code
   fr: Un service Cloud Run et sa livraison sans clé, en code
 summary:
-  en: Everything the Startup pipeline needs on Google Cloud — Artifact Registry with immutable tags and cleanup, a Cloud Run service, deploy and runtime identities, and Workload Identity Federation bound to the repository's numeric ID. Terraform runs in the same repository with a read-only plan identity on pull requests and a main-only apply identity that can grant one role and nothing else.
-  fr: Tout ce dont le pipeline Startup a besoin sur Google Cloud — Artifact Registry avec étiquettes immuables et nettoyage, un service Cloud Run, des identités de déploiement et d'exécution, et une fédération d'identité liée à l'ID numérique du dépôt. Terraform tourne dans le même dépôt, avec une identité de plan en lecture seule sur les pull requests et une identité d'apply réservée à main, qui ne peut accorder qu'un seul rôle.
+  en: "The Terraform behind the DevOps Startup pipeline on Google Cloud: the image registry, the Cloud Run service, and the identities the pipeline signs in with, without any stored key. Pull requests show a read-only plan; main applies it, with an identity that cannot raise its own permissions."
+  fr: "Le Terraform derrière le pipeline DevOps Startup sur Google Cloud : le registre d'images, le service Cloud Run et les identités avec lesquelles le pipeline se connecte, sans aucune clé stockée. Les pull requests montrent un plan en lecture seule ; main l'applique, avec une identité qui ne peut pas augmenter ses propres permissions."
 tool: terraform
 clouds: [gcp]
 status: statically-validated

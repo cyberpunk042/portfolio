@@ -1,10 +1,58 @@
 # DevOps — Startup: one workflow from pull request to production
 
-> **Size:** 1–15 engineers, one product, no platform team.
-> **Goal:** every merge to `main` reaches production in minutes, and a bad release can never take traffic.
-> **Platform:** GitHub Actions → Google Cloud Run, authenticated with OIDC (no stored keys).
+**What this is.** A ready-to-copy automation file for a small team that runs one web application on Google Cloud. Every time someone proposes a change, it checks the code. Every time a change is accepted, it packages the application and puts it live. Nobody runs a command by hand.
 
-A single file, [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml), does all of it. It is deliberately boring: three jobs, no reusable workflows, no matrix, nothing a new hire can't read in five minutes.
+**The problem it solves.** Without it, someone builds and deploys from their own laptop. That is slow and easy to get wrong, it needs a cloud password saved somewhere, and a broken release reaches users before anyone notices.
+
+**How it works**, in four steps:
+
+1. **Check.** On every pull request (a proposed change), GitHub runs the project's lint, type checks and tests. A change that fails them cannot be merged.
+2. **Package.** When the change is merged into `main`, the workflow builds a container image: the application and everything it needs to run, in one unit.
+3. **Try the new version without users.** It starts that image on Cloud Run, Google's service for running containers, but sends it no traffic. A short smoke test calls it on a separate address.
+4. **Switch over.** Only if the test passes does all traffic move to the new version. If it fails, users stay on the previous version and the run is marked as failed.
+
+No password or key is stored anywhere. GitHub proves to Google which repository and branch is asking, and Google answers with credentials that expire within the hour (§3.2).
+
+**What you need:** a GitHub repository with a Node.js web service, a Google Cloud project, and a one-time setup (§6). **What you get:** every merge to `main` is live within minutes, and a version that fails its checks never serves users.
+
+> **Size:** 1–15 engineers, one product, no platform team.
+> **Runs on:** GitHub Actions. **Deploys to:** Google Cloud Run.
+
+Everything happens in one file, [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml). It is deliberately plain: three jobs, nothing shared with other files, nothing a new hire cannot read in five minutes.
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your team | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand each step and why it is there | §3 |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Run it day to day | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. Here, the `verify` job. |
+| Workflow, pipeline | The automation itself: a YAML file in `.github/workflows/` that GitHub Actions runs when something happens, such as a pull request or a merge. |
+| Job | One part of the workflow, run on its own fresh virtual machine. This workflow has three: `verify`, `image` and `deploy`. |
+| Pull request (PR) | A proposed change to `main`, reviewed before it is merged. |
+| Container image | The application packaged with its runtime and libraries, so it runs the same everywhere. Built from the [`Dockerfile`](./Dockerfile). |
+| Digest | An image's fingerprint (`sha256:…`). It changes if a single byte changes, so it names exactly one build. A tag such as `v2` can be moved to another build; a digest cannot. |
+| Artifact Registry | Google Cloud's storage for container images. |
+| Cloud Run | Google Cloud's service that runs a container and gives it a web address, with no servers to manage. |
+| Revision | One deployed version of the service on Cloud Run. Several can exist side by side; you choose which one receives traffic. |
+| Smoke test | A quick check that a new version starts and answers, run before users reach it ([`scripts/smoke-test.sh`](./scripts/smoke-test.sh)). |
+| OIDC (OpenID Connect) | The standard GitHub uses to hand each workflow run a signed token, valid for minutes, stating which repository and branch the run comes from. |
+| Workload Identity Federation | The Google Cloud feature that checks that GitHub token and exchanges it for temporary Google credentials. No long-lived key is ever created. |
+| Service account | A Google Cloud identity for software rather than a person. Here `gha-deployer` deploys, and `web-runtime` is the identity the application runs as. |
+| Pinned to a commit SHA | Each third-party action is referenced by the exact commit it was published from (a 40-character SHA), not by a version name its author could later point elsewhere. |
+| Dependabot | GitHub's bot that opens pull requests to update dependencies. |
+| GKE (Google Kubernetes Engine), EKS (Elastic Kubernetes Service) | Google's and Amazon's managed Kubernetes, mentioned as the alternative to Cloud Run (§8). |
 
 ---
 
@@ -13,13 +61,13 @@ A single file, [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml), d
 | You are… | This tier fits when… | Move up when… |
 |---|---|---|
 | A small team shipping one service | You deploy from `main` several times a day and want it automatic | You need a staging environment, a human approval, or several services (→ [Scale-up](../scaleup/README.md)) |
-| A solo founder / first DevOps hire | You want production-grade safety without running Kubernetes | Integration tests need real databases, or compliance asks *who approved what* |
+| A solo founder, or the first DevOps hire | You want production-grade safety without running Kubernetes | Integration tests need real databases, or an auditor asks *who approved what* |
 
-What this tier intentionally **does not** have, and why:
+What this tier deliberately **does not** have, and why:
 
-- **No staging environment.** At this size a staging environment is mostly drift and cost. The *candidate revision* (§3.3) is a production-identical preview that lives for the length of a smoke test.
-- **No manual approval.** Review happens on the pull request. A second gate after merge slows every release and rarely catches anything the PR review didn't.
-- **No Kubernetes.** Cloud Run gives revisions, traffic splitting and scale-to-zero without a cluster to operate.
+- **No staging environment** (a second copy of production for testing). At this size, a staging copy mostly drifts away from production and costs money. Instead, the new version is tested in production itself, before it receives any traffic (§3.3).
+- **No manual approval after merge.** Review happens on the pull request. A second gate after merge slows every release and rarely catches anything the review missed.
+- **No Kubernetes.** Cloud Run already keeps every version, splits traffic between them and scales to zero, with no cluster to operate.
 
 ---
 
@@ -32,39 +80,48 @@ flowchart LR
   D -->|smoke fails| X[traffic stays on previous revision]
 ```
 
+Which jobs run depends on what started the workflow:
+
 | Event | `verify` | `image` | `deploy` |
 |---|---|---|---|
-| `pull_request` → `main` | ✅ | — | — |
-| `push` to `main` (merge) | ✅ | ✅ | ✅ |
-| `workflow_dispatch` on `main` | ✅ | ✅ | ✅ (redeploy the current `main`) |
-| `workflow_dispatch` on another branch | ✅ | — | — |
+| A pull request towards `main` | ✅ | — | — |
+| A merge into `main` | ✅ | ✅ | ✅ |
+| Started by hand (*Run workflow*) on `main` | ✅ | ✅ | ✅ (deploys the current `main` again) |
+| Started by hand on another branch | ✅ | — | — |
 
-**Concurrency.** Pull requests cancel their own superseded runs. Runs on `main` *queue* (`cancel-in-progress: false`), so a deployment that has already created a revision is never interrupted halfway through a traffic shift.
+**One run at a time.** When a pull request gets a new commit, its older, unfinished run is cancelled: only the latest commit matters. Runs on `main` wait in line instead (`cancel-in-progress: false`). Cancelling a deployment halfway through moving traffic could leave the service in between two versions.
 
 ---
 
 ## 3. Job-by-job walkthrough
 
-### 3.1 `verify` — fast feedback, zero credentials
+### 3.1 `verify` — fast feedback, no credentials
 
 | Step | Why |
 |---|---|
-| `actions/checkout` with `persist-credentials: false` | The `GITHUB_TOKEN` is not left in `.git/config` for later steps to read. |
-| `actions/setup-node` with `node-version-file: .nvmrc` and `cache: npm` | One source of truth for the Node version (developers and CI read the same file); the npm download cache is keyed on `package-lock.json`. |
-| `npm ci --ignore-scripts` | Exact lockfile install; dependency `postinstall` hooks never execute in CI. |
-| `npm run lint` · `typecheck` · `test` | Your project's own scripts: the pipeline stays generic and developers can run the same commands locally. |
+| `actions/checkout` with `persist-credentials: false` | By default, checkout saves GitHub's access token (`GITHUB_TOKEN`) in the repository's Git settings, where any later step could read it. This turns that off. |
+| `actions/setup-node` with `node-version-file: .nvmrc` and `cache: npm` | Developers and CI read the Node.js version from the same file, so they never disagree. Downloaded packages are cached, and the cache is reused until `package-lock.json` changes. |
+| `npm ci --ignore-scripts` | Installs exactly the versions in the lockfile. `--ignore-scripts` stops packages from running their own install scripts, a common way for a malicious package to run code. |
+| `npm run lint` · `typecheck` · `test` | Your project's own commands. The pipeline stays generic, and developers can run the same commands on their machine. |
 
-The job has `contents: read` and nothing else. It runs on fork PRs safely.
+The job may read the repository and nothing else. That is why it can run safely on pull requests from forks (copies of the repository owned by outside contributors).
 
 ### 3.2 `image` — build once
 
-Runs only for `main`. It authenticates to Google Cloud with **Workload Identity Federation**: GitHub issues a short-lived OIDC token for this run, Google exchanges it for a one-hour access token for the deploy service account. That token logs Docker into Artifact Registry.
+This job runs only for `main`. First it signs in to Google Cloud without any stored key:
 
-- The image is tagged with the commit SHA for humans, but what leaves the job is the **digest** (`…@sha256:…`). Tags can be moved; digests cannot.
-- `cache-from/cache-to: type=gha` stores BuildKit layers in the Actions cache. A typical code-only change rebuilds one layer.
-- Artifact Registry, not GHCR: Cloud Run pulls from Artifact Registry (or Docker Hub) natively; other registries need a remote-repository proxy.
+1. GitHub issues the run a short-lived OIDC token that says "repository X, branch `main`".
+2. Workload Identity Federation checks that token against the one repository and branch it trusts (§6.1).
+3. Google returns a one-hour access token for the `gha-deployer` service account.
+4. That access token signs Docker in to Artifact Registry.
 
-### 3.3 `deploy` — dark launch, test, then shift
+Then it builds the image and pushes it:
+
+- The image is tagged with the commit SHA, which is handy for people. What the job passes on to `deploy`, though, is the **digest**. A tag can be moved to another build; a digest cannot, so what was built is exactly what is deployed.
+- `cache-from` / `cache-to: type=gha` keeps Docker's build layers in GitHub's cache. A typical code-only change rebuilds a single layer.
+- The registry is Artifact Registry rather than GitHub's own (GHCR) because Cloud Run pulls from Artifact Registry directly. Other registries would need a proxy in between.
+
+### 3.3 `deploy` — start without traffic, test, then switch
 
 ```text
 deploy-cloudrun (no_traffic: true, tag: candidate)
@@ -77,46 +134,54 @@ scripts/smoke-test.sh <candidate URL>      GET /healthz → 200, GET / → 2xx/3
 update-traffic REVISION=100       job fails, production untouched
 ```
 
-- **Why not "deploy, then roll back"?** Rolling back still serves the bad revision to real users between deploy and detection. Here the bad revision never receives public traffic.
-- **Traffic goes to a named revision** (`--to-revisions <name>=100`), not "latest". If anything else created a revision in the meantime, it is not accidentally promoted.
-- The `production` **environment** records every deployment (visible under *Deployments*) and is where you will later add reviewers or wait timers without touching YAML.
-- A **job summary** lists the image digest and revision even when the job fails.
+1. The new revision is created with **no traffic**. The `candidate` tag gives it its own address, separate from the one users visit.
+2. The smoke test calls that address: the health page `/healthz` must answer 200, and the home page must answer normally. It retries for a while, because a new revision can take a few seconds to start.
+3. If the test passes, 100 % of traffic moves to **that exact revision**, by name. If the test fails, the job stops and users never see the new version.
+
+Why it is built this way:
+
+- **Why not deploy first, then roll back if something breaks?** Because between the deployment and the moment someone notices, real users are served the broken version. Here a broken version never receives public traffic.
+- **Why name the revision instead of saying "the latest"?** If anything else created a revision in the meantime, it is not promoted by accident.
+- **The GitHub `production` environment** records every deployment (visible under *Deployments*). It is also where you can later add required reviewers or a waiting time, without editing the workflow.
+- **A job summary** shows the image digest and revision on the run's page, even when the job fails.
 
 ---
 
 ## 4. Security model
 
-| Concern | Control in this pipeline |
+| Risk | What this pipeline does about it |
 |---|---|
-| Stolen cloud credentials | None exist. OIDC tokens live minutes; the Workload Identity provider only trusts this repository (attribute condition, §6). |
-| Over-privileged `GITHUB_TOKEN` | `permissions: {}` at the top; each job opts in (`contents: read`, `id-token: write` only where needed). |
-| Compromised action release | Every action is pinned to a 40-character commit SHA, with the version in a comment. Dependabot updates both. |
-| Malicious dependency install script | `npm ci --ignore-scripts` in CI and in the Dockerfile. |
-| Fork PR exfiltration | Forks only reach `verify`, which has no secrets and no OIDC permission. |
-| Script injection | Step outputs reach shell scripts through `env:`, never by `${{ }}` interpolation inside `run:`. |
-| Runtime privilege | Distroless, non-root base image; Cloud Run runs it as a dedicated runtime service account with only the roles the app needs. |
+| Stolen cloud credentials | There are none to steal. OIDC tokens live for minutes, and Google accepts only tokens from this repository's `main` branch (§6.1). |
+| GitHub's own token can do too much | `permissions: {}` at the top removes every permission; each job asks only for what it needs (`contents: read`, and `id-token: write` only to sign in to Google). |
+| A third-party action is replaced by a malicious release | Every action is pinned to a commit SHA, with the human-readable version in a comment. Dependabot proposes updates to both. |
+| A dependency runs malicious code when installed | `npm ci --ignore-scripts`, in CI and in the `Dockerfile`. |
+| A pull request from a fork tries to steal secrets | Fork pull requests reach only `verify`, which has no secrets and cannot sign in to Google. |
+| Script injection: text from a pull request (a title, a branch name) ends up executed as a command | Values reach shell scripts through environment variables (`env:`), never pasted into the script with `${{ }}`. |
+| The running application is compromised | The image is "distroless": it contains the application and its runtime but no shell or package manager for an attacker to use, and it runs as a non-root user. Cloud Run runs it as `web-runtime`, which has only the permissions the application needs. |
 
-This is a DevOps pipeline, not a security pipeline: it has no SAST or dependency scanning. Pair it with [DevSecOps — Startup](../../devsecops/startup/README.md), which adds those for the same team size at no cost.
+This is a delivery pipeline, not a security pipeline. It does not scan code or dependencies for vulnerabilities. [DevSecOps — Startup](../../devsecops/startup/README.md) adds those scans for the same team size, at no cost.
 
 ---
 
 ## 5. Repository contract
 
-The workflow assumes your repository provides:
+The workflow expects your repository to provide:
 
 | Item | Expectation |
 |---|---|
-| `.nvmrc` | Node major version, e.g. `24` |
-| `package.json` scripts | `lint`, `typecheck`, `test`, `build` (build writes `dist/server.js`) |
-| `package-lock.json` | Committed; `npm ci` refuses to run without it |
-| HTTP service | Listens on `$PORT`; `GET /healthz` returns 200 without auth |
-| `Dockerfile` | The one in this folder works as is for the layout above |
+| `.nvmrc` | The Node.js major version: `26`, the version of both images in the `Dockerfile` |
+| `package.json` scripts | `lint`, `typecheck`, `test` and `build` (`build` writes `dist/server.js`) |
+| `package-lock.json` | Committed. `npm ci` refuses to run without it |
+| An HTTP service | Listens on the port given in `$PORT`. `GET /healthz` returns 200 without signing in |
+| `Dockerfile` | The one in this folder works as is with the layout above |
 
 ---
 
 ## 6. One-time setup
 
 ### 6.1 Google Cloud
+
+These commands create the image registry, the two service accounts, the permissions the deployer needs, and the trust between GitHub and Google:
 
 ```bash
 PROJECT_ID=my-project
@@ -147,11 +212,13 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" --role=roles/iam.
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${REPO}"
 ```
 
-The attribute condition is the important line: tokens from any other repository, or from any branch other than `main`, are rejected by Google before a service account is even considered.
+The `--attribute-condition` line is the one that matters most. Google rejects a token from any other repository, or from any branch other than `main`, before any service account is even considered.
+
+The same setup is also available as Terraform code in [DevOps · Startup infrastructure](../../../infrastructure/devops/startup/README.md).
 
 ### 6.2 GitHub repository variables
 
-*Settings → Secrets and variables → Actions → Variables*. These are identifiers, not secrets.
+In GitHub: *Settings → Secrets and variables → Actions → Variables*. These are identifiers, not secrets, so they are variables: their values stay visible in logs and to reviewers.
 
 | Variable | Example |
 |---|---|
@@ -165,23 +232,23 @@ The attribute condition is the important line: tokens from any other repository,
 
 ### 6.3 First deployment
 
-`no_traffic` requires an existing service. Create it once, by hand or from your IaC, e.g. `gcloud run deploy web --image=us-docker.pkg.dev/cloudrun/container/hello --region=$REGION --allow-unauthenticated`. Every deployment after that goes through the pipeline.
+Deploying with no traffic needs a service that already exists. Create it once, by hand or with infrastructure code, for example `gcloud run deploy web --image=us-docker.pkg.dev/cloudrun/container/hello --region=$REGION --allow-unauthenticated`. Every deployment after that goes through the pipeline.
 
 ### 6.4 Branch protection
 
-Ruleset on `main`: require a pull request, require the **`verify`** status check, block force pushes.
+Add a ruleset on `main` that requires a pull request, requires the **`verify`** check to pass, and blocks force pushes. Without it, someone could push to `main` directly and skip the checks.
 
 ---
 
 ## 7. Operating it
 
-| Situation | What happens / what to do |
+| Situation | What happens, and what to do |
 |---|---|
-| Smoke test fails | The job fails; production still serves the previous revision. The candidate revision stays at 0 % for inspection (logs in Cloud Run). Fix forward with a new PR. |
-| Bad release discovered later | `gcloud run services update-traffic web --region=$REGION --to-revisions=<previous-revision>=100` — seconds, no rebuild. |
-| Redeploy without a code change | *Actions → ci-cd → Run workflow* on `main`. |
-| Revisions pile up | Cloud Run keeps them at no cost while they have no traffic; prune old ones occasionally. |
-| Smoke test needs auth | If the service requires IAM, mint an ID token (`google-github-actions/auth` with `token_format: id_token`) and pass it as `SMOKE_BEARER_TOKEN`. |
+| The smoke test fails | The job fails, and production keeps serving the previous revision. The failed revision stays at 0 % traffic so you can read its logs in Cloud Run. Fix the problem in a new pull request. |
+| A bad release is discovered later | Send traffic back to the previous revision: `gcloud run services update-traffic web --region=$REGION --to-revisions=<previous-revision>=100`. It takes seconds and needs no rebuild. |
+| Redeploy without changing code | *Actions → ci-cd → Run workflow* on `main`. |
+| Old revisions pile up | Revisions with no traffic cost nothing. Delete old ones from time to time. |
+| The smoke test must sign in | If the service requires Google sign-in, have the workflow request an identity token (`google-github-actions/auth` with `token_format: id_token`) and pass it to the test as `SMOKE_BEARER_TOKEN`. |
 
 ---
 
@@ -189,12 +256,12 @@ Ruleset on `main`: require a pull request, require the **`verify`** status check
 
 | Decision | Alternative | Why this one |
 |---|---|---|
-| One workflow file | Separate CI and CD workflows | One place to read; split at Scale-up when deploy logic is shared. |
-| Dark launch + traffic shift | Deploy then roll back | The faulty revision never serves users. |
-| Cloud Run | Kubernetes (GKE, EKS) | No cluster to patch or upgrade; per-revision traffic control built in. |
-| Digest, not tag | `:latest` or `:sha` tag | Immutable: what was tested is what serves. |
-| Variables, not secrets, for IDs | Everything in secrets | Identifiers aren't sensitive; secrets hide useful values from logs and reviewers. |
-| No staging | Staging environment | The candidate revision gives a production-identical test at zero standing cost. |
+| One workflow file | Separate files for checks and deployment | One place to read. Splitting pays off at Scale-up, where several deployments share the same steps. |
+| Start without traffic, test, then switch | Deploy, then roll back on failure | A broken version never serves users. |
+| Cloud Run | Kubernetes (Google's GKE or Amazon's EKS) | No cluster to patch or upgrade, and per-version traffic control is built in. |
+| Deploy by digest | Deploy by a tag such as `:latest` | A digest cannot change: what was tested is what serves. |
+| Variables for identifiers | Everything stored as secrets | Identifiers are not sensitive. Hiding them as secrets would also hide them from logs and reviewers. |
+| No staging environment | A staging copy of production | Testing the new version in production, before it gets traffic, is closer to reality and costs nothing while idle. |
 
 ---
 
@@ -202,24 +269,29 @@ Ruleset on `main`: require a pull request, require the **`verify`** status check
 
 Move to [Scale-up](../scaleup/README.md) when one of these becomes true:
 
-- Two or more teams deploy, and you need **staging** plus a **required approval** for production.
-- Tests need **real services** (Postgres, Redis) rather than mocks.
-- You run on **Kubernetes** and need manifests validated before they reach a cluster.
-- Several repositories would copy this deploy logic: that is when **reusable workflows** pay for themselves.
+- Two or more teams deploy, and production needs a **staging** step and a **required approval**.
+- Tests need **real services**, such as PostgreSQL or Redis, rather than mocks.
+- You run on **Kubernetes**, and its configuration files must be validated before they reach a cluster.
+- Several repositories would copy this deployment logic. That is when **reusable workflows** (one deployment definition, called from many places) pay for themselves.
 
 ---
 
 ## 10. Validation and known limitations
 
-**Validated statically:** `actionlint` 1.7.12 (with `shellcheck` 0.11.0 on every `run:` block), `zizmor` 1.33.1 offline audit, every `uses:` checked for a full commit SHA by this site's build, and `scripts/smoke-test.sh` exercised against a local stub server (pass and fail paths).
+**Checked without running it** (statically):
 
-**Not executed end to end:** running it needs a Google Cloud project. Treat it as a reviewed reference, not a tested product.
+- `actionlint` 1.7.12, a checker for GitHub Actions workflows, with `shellcheck` 0.11.0 on every shell script inside it;
+- `zizmor` 1.33.1, a security auditor for workflows, run offline;
+- this site's build, which checks that every action is pinned to a full commit SHA;
+- `scripts/smoke-test.sh`, run against a small local test server, for both a passing and a failing service.
+
+**Not run end to end:** that needs a real Google Cloud project. Treat this as a reviewed reference, not a tested product.
 
 **Limitations:**
 
 - The first deployment of a new service is manual (§6.3).
-- The smoke test proves the revision starts and answers; it is not a functional test suite.
-- zizmor's `self-repository` audit is disabled in this catalogue's lint configuration: GitHub's newer `$/` syntax for local `uses:` is not yet understood by actionlint, and actionlint's reusable-workflow checks were judged more valuable. Not relevant to this single-file pipeline, mentioned for consistency.
+- The smoke test proves that the new version starts and answers. It does not test what the application does.
+- One zizmor check, `self-repository`, is turned off in this catalogue's lint settings. It conflicts with actionlint on a newer GitHub syntax for referencing files in the same repository, and actionlint's checks were judged more valuable. This single-file pipeline does not use that syntax.
 
 ---
 
@@ -228,7 +300,7 @@ Move to [Scale-up](../scaleup/README.md) when one of these becomes true:
 | File | Purpose |
 |---|---|
 | [`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml) | The pipeline |
-| [`scripts/smoke-test.sh`](./scripts/smoke-test.sh) | Health and root checks with retries |
-| [`Dockerfile`](./Dockerfile) | Multi-stage build, digest-pinned bases, distroless non-root runtime |
-| [`.dockerignore`](./.dockerignore) | Keeps `.git`, `.env*` and build output out of the context |
-| [`.github/dependabot.yml`](./.github/dependabot.yml) | Weekly grouped updates for npm, actions and base images, with a 7-day cooldown |
+| [`scripts/smoke-test.sh`](./scripts/smoke-test.sh) | Calls the health page and the home page, with retries |
+| [`Dockerfile`](./Dockerfile) | Builds the image in two stages, from base images pinned by digest, into a distroless image that runs as a non-root user |
+| [`.dockerignore`](./.dockerignore) | Keeps `.git`, `.env*` files and build output out of the image |
+| [`.github/dependabot.yml`](./.github/dependabot.yml) | Weekly grouped updates for npm packages, actions and base images, each waiting 7 days after release |

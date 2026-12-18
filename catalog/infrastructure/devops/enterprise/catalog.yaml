@@ -6,16 +6,8 @@ title:
   en: Separate accounts, private clusters, GitOps and change control, as code
   fr: Comptes séparés, grappes privées, GitOps et contrôle du changement, en code
 summary:
-  en: >-
-    The AWS, GitHub and Kubernetes side of the Enterprise pipeline: a shared-services account and one account per
-    environment, each with a private EKS Auto Mode cluster, Argo CD as an EKS managed capability and a runner inside the
-    VPC. Every plan is checked against policies as code; production is applied only with a ticket, outside freezes and
-    after approval, and drift is reported every night.
-  fr: >-
-    Le côté AWS, GitHub et Kubernetes du pipeline Enterprise : un compte de services partagés et un compte par
-    environnement, chacun avec une grappe EKS privée en mode Auto, Argo CD en capacité gérée d'EKS et un exécuteur dans
-    le VPC. Chaque plan est vérifié par des politiques en code ; la production n'est appliquée qu'avec un billet, hors
-    des périodes de gel et après approbation, et les dérives sont signalées chaque nuit.
+  en: "The Terraform behind the DevOps Enterprise pipeline: separate AWS accounts for shared services, staging and production, private Kubernetes clusters that Argo CD deploys to from Git, and rules checked on every plan. Production changes need a ticket, an approver and no freeze; drift is reported every night."
+  fr: "Le Terraform derrière le pipeline DevOps Enterprise : des comptes AWS séparés pour les services partagés, la préproduction et la production, des grappes Kubernetes privées où Argo CD déploie depuis Git, et des règles vérifiées à chaque plan. Les changements en production exigent une fiche, un approbateur et aucune période de gel ; les dérives sont signalées chaque nuit."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

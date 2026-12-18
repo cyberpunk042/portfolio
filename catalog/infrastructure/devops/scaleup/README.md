@@ -1,5 +1,22 @@
 # DevOps · Scale-up — two EKS environments and their gates, as code
 
+**What this is.** The Terraform code that creates the AWS and GitHub side of the [DevOps · Scale-up pipeline](../../../pipelines/devops/scaleup/README.md). It lives in its own repository, with its own reviewers, and creates:
+
+- a Kubernetes cluster for staging and another for production, each in its own network;
+- the image registry, and the roles the pipeline signs in as;
+- the GitHub environments, approvals and branch rules that decide who may deploy.
+
+**The problem it solves.** Two environments built by hand slowly become different, and then staging no longer proves anything about production. Approvals configured by clicking in GitHub can be removed by clicking. And the usual shortcut, giving the infrastructure pipeline administrator rights, means a mistake or a compromised workflow in staging can reach production, or grant itself more power.
+
+**How it works**, in four steps:
+
+1. **An administrator runs the bootstrap once.** It sets up the state storage and the trust between GitHub and AWS. It also creates Terraform's own roles: one that can only read, and one per scope (`global`, `staging`, `production`) that can change only its own resources. A permissions boundary caps every role Terraform creates, so no role can be made more powerful than the platform allows.
+2. **Pull requests show plans.** Every part of the stack is planned read-only, in parallel, and the plans appear in the job summaries for review.
+3. **`main` applies in order.** After merge, the shared resources are applied first, then staging, then production. Each part is planned and that exact saved plan is applied. Production waits for a reviewer other than the author.
+4. **Staging and production come from one module.** Both environments call the same code and list only what differs (network ranges, number of NAT gateways, deletion protection, reviewers, quotas), so they cannot drift apart by accident.
+
+**What you need:** an AWS account, an administrator to run the bootstrap, two GitHub Apps for Terraform's GitHub access (§6), and the application repository that runs the pipeline. **What you get:** two matching environments created from reviewed code, CI roles that cannot escape their scope or raise their own permissions, and a reviewer's approval in front of every production change, to code and to infrastructure alike.
+
 The infrastructure behind the [DevOps · Scale-up pipeline](../../../pipelines/devops/scaleup/README.md): everything its "One-time setup" section asked you to click or script by hand, written as Terraform.
 - **AWS:** the GitHub OIDC trust, the build and deploy roles, ECR, and a VPC and EKS cluster per environment.
 - **GitHub:** the `app` namespace the deploy role is scoped to, the application repository's environments, reviewers, variables, and its `main` ruleset.
@@ -7,6 +24,57 @@ The infrastructure behind the [DevOps · Scale-up pipeline](../../../pipelines/d
 It lives in its **own repository**, next to the application repository, with its own reviewers.
 
 > **Status: statically validated.** It has been formatted, validated against the real `hashicorp/aws` 6.75, `integrations/github` 6.13 and `hashicorp/kubernetes` 3.6 schemas, linted with TFLint and scanned with Trivy and Checkov. It is unit-tested with `terraform test` against mock providers: 47 tests across 6 roots and 5 modules ([§10](#10-validation-and-known-limitations)). It has not been applied to a real account from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| AWS (Amazon Web Services); CLI (command-line interface) | Amazon's cloud, and its command-line tool, used once to create the state bucket. |
+| IAM (Identity and Access Management) role, ARN (Amazon Resource Name; plural ARNs) | A role is an AWS identity with a fixed set of permissions that a trusted party can assume for a short time. An ARN is the unique name of any AWS resource, such as a role. |
+| Permissions boundary | An IAM policy that grants nothing but caps what a role can ever do. Here `platform-boundary` is attached to every role Terraform creates, and to Terraform's own roles. |
+| STS (Security Token Service), `sub` (subject) | STS hands out the temporary credentials. The `sub` is the part of GitHub's OIDC token that says which repository, branch or environment the run is for; each role trusts exact subjects only. |
+| GitHub environment | A named target (`infra-production`, `production`, …) with its own rules: allowed branch, required reviewers, *prevent self-review*. GitHub only issues a token for that environment to a job that passed its rules. |
+| Ruleset | A set of GitHub rules on `main`: approvals, required checks, no force push. |
+| Amazon EKS (Elastic Kubernetes Service), Auto Mode | AWS's managed Kubernetes. In Auto Mode, AWS also runs the machines, storage, load balancing and core add-ons. |
+| Access entry, RBAC (role-based access control) | An access entry maps an IAM role to permissions inside the cluster. Kubernetes RBAC is the cluster's own permission system; the deploy role cannot change it. |
+| Namespace, Pod Security Admission, ResourceQuota, LimitRange | A namespace is a partition of the cluster (`app`). Pod Security `restricted` refuses insecure pods; a ResourceQuota caps what the namespace may use; a LimitRange gives pods default sizes. |
+| Amazon ECR (Elastic Container Registry) | AWS's image registry, with immutable tags and a scan on every push. |
+| VPC (Virtual Private Cloud), subnet, NAT (network address translation) gateway, AZ (Availability Zone) | A VPC is a private network; subnets divide it per zone. A NAT gateway lets private machines reach the internet without being reachable. An AZ is one data-centre location of a region. |
+| KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys. SSE-KMS means storage encrypts data with a KMS key; here state files, Kubernetes Secrets and logs. |
+| S3 (Simple Storage Service), ACLs (access control lists), TLS (Transport Layer Security) | S3 stores the state files. ACLs are an older per-object permission system, disabled here. TLS is the encryption on the connection; the bucket refuses anything without it. |
+| CloudTrail, flow logs | CloudTrail records every AWS API call. Flow logs record network connections accepted and refused in the VPC. |
+| GitHub App | An app installed on chosen repositories with chosen permissions. Here, `infra-reader` lets plans read GitHub settings, `infra-writer` lets applies change them. |
+| Amazon RDS (Relational Database Service) | AWS's managed database service, mentioned for when the application needs one (§8). |
+| CIDR (Classless Inter-Domain Routing) range | A block of network addresses, such as `10.20.0.0/16`. |
+| OCI (Open Container Initiative) | The standard format for container images; ECR stores the build provenance as OCI attachments (referrers) next to each image. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
 
 ## 1. Who this is for
 

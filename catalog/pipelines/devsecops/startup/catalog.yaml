@@ -5,8 +5,8 @@ title:
   en: Free security gates that work on any repository
   fr: Contrôles de sécurité gratuits qui fonctionnent sur n'importe quel dépôt
 summary:
-  en: Secrets, SAST, dependency vulnerabilities and IaC misconfiguration checked on every pull request with free tools, gated on what the pull request introduces. No paid GitHub add-on required, even for private repositories. One required check.
-  fr: Secrets, SAST, vulnérabilités des dépendances et mauvaises configurations IaC vérifiés à chaque pull request avec des outils gratuits, en bloquant sur ce que la pull request introduit. Aucun module GitHub payant requis, même pour les dépôts privés. Une seule vérification requise.
+  en: "Four free scanners on every pull request: leaked secrets, dangerous code, vulnerable libraries and insecure configuration. Only problems the change adds block the merge; older ones are listed in a weekly report. Works on private repositories without GitHub's paid security add-on."
+  fr: "Quatre outils d'analyse gratuits à chaque pull request : secrets divulgués, code dangereux, bibliothèques vulnérables et configuration non sécuritaire. Seuls les problèmes ajoutés par le changement bloquent la fusion ; les anciens sont listés dans un rapport hebdomadaire. Fonctionne sur les dépôts privés sans le module de sécurité payant de GitHub."
 platform: github-actions
 status: statically-validated
 entrypoints:

@@ -202,7 +202,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Featured work",
       allProjects: "All projects",
       catalogIntro:
-        "Nine reference CI/CD pipelines: DevOps, DevSecOps and MLOps, each written for three company sizes. Real GitHub Actions code, with its job graph and a full explanation.",
+        "Nine worked examples of delivery pipelines: the automated steps that check a change and ship it (CI/CD). DevOps, DevSecOps and MLOps, each sized for a startup, a scale-up and an enterprise. Real GitHub Actions code, with a diagram of its steps and a page that explains what it does, why, and how.",
       openCatalog: "Open the catalogue",
       ctaCatalog: "Explore the pipeline catalogue",
       ctaProjects: "See projects",
@@ -247,7 +247,7 @@ export const UI: Record<Locale, UiStrings> = {
     catalog: {
       title: "Pipeline catalogue",
       intro:
-        "Reference CI/CD pipelines for DevOps, DevSecOps and MLOps, each written for three company sizes. Every pipeline is real GitHub Actions code from this repository: the graph, files and explanation below are generated from it at build time, so they cannot drift.",
+        "A pipeline is the automation that checks every code change and delivers it to users. Here are nine of them, for DevOps, DevSecOps and MLOps, each written for three company sizes. Each page starts with what the pipeline is, the problem it solves and how it works, with a glossary of the terms it uses. Everything on it is generated from the real GitHub Actions code in this repository, so the page and the code always match.",
       matrixCaption: "Pipelines by discipline and company size",
       discipline: "Discipline",
       tier: "Company size",
@@ -300,7 +300,7 @@ export const UI: Record<Locale, UiStrings> = {
     infra: {
       title: "Infrastructure catalogue",
       intro:
-        "The infrastructure each pipeline of the catalogue deploys to, written in Terraform: cloud accounts and projects, networks, clusters, registries, identities, and the GitHub settings the pipeline relies on. Each stack has its own change workflow and tests; the graph, resource inventory, files and explanation below are generated from the repository at build time.",
+        "The cloud resources each pipeline of the catalogue runs on, written as Terraform code instead of being clicked together: accounts, networks, clusters, registries, the identities the pipeline signs in with, and its GitHub settings. Each page starts with what the stack creates, the problem it solves and how it works, with a glossary. Every change goes through a reviewed pull request, and the page is generated from the code at build time.",
       planned:
         "Planned. The infrastructure for these pipelines is not published yet.",
       notPublished: "not published yet",
@@ -333,7 +333,7 @@ export const UI: Record<Locale, UiStrings> = {
       toInfrastructure: "The infrastructure these pipelines deploy to",
       toPipelines: "The pipelines that deploy to these stacks",
       homeIntro:
-        "The Terraform behind the pipelines: what each one deploys to, with its own plan, policy and apply workflow.",
+        "The cloud resources those pipelines deploy to, written as Terraform code. Each stack explains what it creates and why, and has its own workflow that previews, checks and applies every change.",
       open: "Open the infrastructure catalogue",
     },
     pipeline: {
@@ -389,7 +389,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Réalisations choisies",
       allProjects: "Tous les projets",
       catalogIntro:
-        "Neuf pipelines CI/CD de référence : DevOps, DevSecOps et MLOps, chacun écrit pour trois tailles d'entreprise. Du vrai code GitHub Actions, avec son graphe de jobs et une explication complète.",
+        "Neuf exemples complets de pipelines de livraison : les étapes automatiques qui vérifient un changement et le livrent (CI/CD). DevOps, DevSecOps et MLOps, chacun dimensionné pour une jeune pousse, une entreprise en croissance et une grande entreprise. Du vrai code GitHub Actions, avec un diagramme de ses étapes et une page qui explique ce qu'il fait, pourquoi et comment.",
       openCatalog: "Ouvrir le catalogue",
       ctaCatalog: "Explorer le catalogue de pipelines",
       ctaProjects: "Voir les projets",
@@ -434,7 +434,7 @@ export const UI: Record<Locale, UiStrings> = {
     catalog: {
       title: "Catalogue de pipelines",
       intro:
-        "Des pipelines CI/CD de référence pour le DevOps, le DevSecOps et le MLOps, chacun écrit pour trois tailles d'entreprise. Chaque pipeline est du vrai code GitHub Actions de ce dépôt : le graphe, les fichiers et l'explication ci-dessous en sont générés au build, ils ne peuvent donc pas diverger.",
+        "Un pipeline est l'automatisation qui vérifie chaque changement de code et le livre aux utilisateurs. En voici neuf, pour le DevOps, le DevSecOps et le MLOps, chacun écrit pour trois tailles d'entreprise. Chaque page commence par ce qu'est le pipeline, le problème qu'il règle et son fonctionnement, avec un glossaire des termes employés. Tout y est généré à partir du vrai code GitHub Actions de ce dépôt : la page et le code concordent toujours.",
       matrixCaption: "Pipelines par discipline et par taille d'entreprise",
       discipline: "Discipline",
       tier: "Taille d'entreprise",
@@ -489,7 +489,7 @@ export const UI: Record<Locale, UiStrings> = {
     infra: {
       title: "Catalogue d'infrastructure",
       intro:
-        "L'infrastructure sur laquelle déploie chaque pipeline du catalogue, écrite en Terraform : comptes et projets infonuagiques, réseaux, grappes, registres, identités, et les réglages GitHub dont le pipeline dépend. Chaque pile a son propre workflow de changement et ses tests; le graphe, l'inventaire des ressources, les fichiers et l'explication ci-dessous sont générés à partir du dépôt au build.",
+        "Les ressources infonuagiques sur lesquelles tourne chaque pipeline du catalogue, écrites en code Terraform plutôt que créées à la main : comptes, réseaux, grappes, registres, les identités avec lesquelles le pipeline se connecte, et ses réglages GitHub. Chaque page commence par ce que la pile crée, le problème qu'elle règle et son fonctionnement, avec un glossaire. Chaque changement passe par une pull request relue, et la page est générée à partir du code au build.",
       planned:
         "Prévu. L'infrastructure de ces pipelines n'est pas encore publiée.",
       notPublished: "pas encore publiée",
@@ -522,7 +522,7 @@ export const UI: Record<Locale, UiStrings> = {
       toInfrastructure: "L'infrastructure sur laquelle déploient ces pipelines",
       toPipelines: "Les pipelines qui déploient sur ces piles",
       homeIntro:
-        "Le Terraform derrière les pipelines : ce sur quoi chacun déploie, avec son propre workflow de plan, de politiques et d'application.",
+        "Les ressources infonuagiques sur lesquelles ces pipelines déploient, écrites en code Terraform. Chaque pile explique ce qu'elle crée et pourquoi, et a son propre workflow qui prévisualise, vérifie et applique chaque changement.",
       open: "Ouvrir le catalogue d'infrastructure",
     },
     pipeline: {

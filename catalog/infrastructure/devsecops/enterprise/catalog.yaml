@@ -6,18 +6,8 @@ title:
   en: Organisation-wide detection, a log archive nobody can edit, and guardrails no account can lift, as code
   fr: Détection pour toute l'organisation, une archive de journaux que personne ne peut modifier et des garde-fous qu'aucun compte ne peut lever, en code
 summary:
-  en: >-
-    The AWS and GitHub organisations, secured from a dedicated security repository whose CI never holds
-    management-account credentials. A security account administers GuardDuty, Security Hub, Inspector, Access Analyzer
-    and AWS Config for every account; an organisation trail and a log-archive account keep an Object Lock archive. SCPs,
-    an RCP data perimeter and an EC2 declarative policy set the guardrails; on GitHub, actions are allow-listed and
-    pinned by SHA.
-  fr: >-
-    Les organisations AWS et GitHub, sécurisées depuis un dépôt de sécurité dédié dont la CI ne détient jamais
-    d'identifiants du compte de gestion. Un compte de sécurité administre GuardDuty, Security Hub, Inspector, Access
-    Analyzer et AWS Config pour chaque compte ; une piste d'organisation et un compte d'archivage conservent une archive
-    Object Lock. Des SCP, un périmètre de données par RCP et une politique déclarative EC2 posent les garde-fous ; sur
-    GitHub, les actions sont sur liste blanche et épinglées par SHA.
+  en: "Security for every account of an AWS organisation and every repository of a GitHub organisation: one log archive nobody can edit, detection enrolled in every account automatically, rules no account administrator can lift, and a minimum standard for every repository. CI never holds the management account's credentials."
+  fr: "La sécurité de chaque compte d'une organisation AWS et de chaque dépôt d'une organisation GitHub : une seule archive de journaux que personne ne peut modifier, la détection activée automatiquement dans chaque compte, des règles qu'aucun administrateur de compte ne peut lever, et un minimum commun à chaque dépôt. La CI ne détient jamais les identifiants du compte de gestion."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

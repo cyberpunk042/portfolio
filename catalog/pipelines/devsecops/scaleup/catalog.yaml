@@ -5,8 +5,8 @@ title:
   en: Two SAST engines, scanned-equals-shipped images and DAST on staging
   fr: Deux moteurs SAST, images analysées identiques aux images livrées et DAST en préproduction
 summary:
-  en: Reusable security workflows for several teams. CodeQL and Semgrep, Gitleaks, Dependency Review and OSV, a zizmor audit of the workflows themselves, and a container stage that scans an OCI archive and, on main, pushes that same archive by digest, signs it keylessly and attests its SBOM. ZAP scans staging after each deployment.
-  fr: Des workflows de sécurité réutilisables pour plusieurs équipes. CodeQL et Semgrep, Gitleaks, Dependency Review et OSV, un audit zizmor des workflows eux-mêmes, et une étape conteneur qui analyse une archive OCI puis, sur main, pousse cette même archive par empreinte, la signe sans clé et atteste son SBOM. ZAP analyse la préproduction après chaque déploiement.
+  en: Shared security workflows for several teams. Every pull request is checked for secrets, dangerous code, risky libraries and unsafe workflows. Each container image is scanned before it is published, and the published, signed image is exactly the one scanned. After each deployment to staging, the running site is probed for common web weaknesses.
+  fr: Des workflows de sécurité partagés pour plusieurs équipes. Chaque pull request est vérifiée pour les secrets, le code dangereux, les bibliothèques risquées et les workflows non sécuritaires. Chaque image de conteneur est analysée avant d'être publiée, et l'image publiée et signée est exactement celle qui a été analysée. Après chaque déploiement en préproduction, le site en marche est sondé pour les faiblesses web courantes.
 platform: github-actions
 status: statically-validated
 entrypoints:

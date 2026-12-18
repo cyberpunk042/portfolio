@@ -1,5 +1,26 @@
 # MLOps · Scale-up — a model registry, versioned data and two serving environments, as code
 
+**What this is.** The Terraform code, in its own repository, for the [MLOps · Scale-up pipeline](../../../pipelines/mlops/scaleup/README.md) on Google Cloud. It creates:
+
+- a shared project with the image registry, the versioned training-data store, and an MLflow model registry with its database;
+- a staging project and a production project, each serving the model and logging its predictions;
+- every identity the ML pipeline uses;
+- the GitHub environments, reviewers and rules that gate it.
+
+**The problem it solves.** The pipeline needs a dozen pieces set up consistently. A pull request must be able to read the data store but not change it. Only CI may reach the model registry. Staging and production must be separate, and each identity must do one thing. Built by hand, the permissions grow too wide and the two environments drift apart. A model registry also holds the record of every model ever shipped, so its database password, backups and deletion protection matter.
+
+**How it works**, in four steps:
+
+1. **An administrator applies the bootstrap.** Everything that decides who may do what lives here and nowhere else: every service account, every trust between GitHub and Google, every project-level permission. The identities Terraform's own pipeline uses can create resources and grant access to *those* resources, but none of them can change who administers a project.
+2. **The shared resources apply first.**
+   - The image registry, with a cache of the images it pulls from GHCR.
+   - The data store, where training can add a data version but never delete or overwrite one.
+   - MLflow on Cloud Run, reachable only with a Google-signed token. Its PostgreSQL database password never appears in a plan or in the state.
+3. **Staging, then production, from one module.** Both call the same code and differ only in their arguments: service name, maximum instances, and reviewers. Production waits for a reviewer other than the author.
+4. **Each identity does one thing.** Pull requests read the data and the registry; `main` trains and builds; one deployer per environment may deploy that one service only, and only from its GitHub environment.
+
+**What you need:** three Google Cloud projects (shared, staging, production; one project for all three also works), an administrator for the bootstrap, the ML repository, and the setup in §6. **What you get:** the whole platform of the Scale-up pipeline from reviewed code, identities that can each do only their job, a model registry that only CI can reach, and a production change to infrastructure that needs a second person.
+
 The infrastructure behind the [MLOps · Scale-up pipeline](../../../pipelines/mlops/scaleup/README.md). It is everything that pipeline's "One-time setup" section asked you to click or script by hand, written as Terraform:
 - **Google Cloud:** Workload Identity Federation and every service account, the serving-image registry, the DVC remote, MLflow (tracking server and model registry) on Cloud Run with Cloud SQL, and one Cloud Run service with a prediction log per environment.
 - **GitHub:** the ML repository's variables, its `staging` and `production` environments with their reviewers, and the ruleset that makes the model gate a required check.
@@ -7,6 +28,55 @@ The infrastructure behind the [MLOps · Scale-up pipeline](../../../pipelines/ml
 It lives in its **own repository**, next to the ML repository, with its own reviewers.
 
 > **Status: statically validated.** It has been formatted and validated against the real `hashicorp/google` 8.12, `hashicorp/google-beta` 8.12, `hashicorp/random` 3.9 and `integrations/github` 6.13 schemas. It has been linted with TFLint and scanned with Trivy and Checkov. It is unit-tested with `terraform test` against mock providers: 30 tests across 4 roots and 1 module ([§10](#10-validation-and-known-limitations)). It has not been applied to a real Google Cloud organization from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
+| Project | Google Cloud's unit of resources, billing and permissions. Here: shared, staging and production. |
+| Workload Identity pool and provider, service account | Google's side of OIDC, accepting tokens only from the infrastructure and ML repositories (by numeric ID); and the Google identities each job acts as (`ml-reader`, `ml-trainer`, `ml-builder`, `deploy-<env>`, …). |
+| DVC (Data Version Control) bucket | The storage bucket holding every version of the training data; Git keeps only small pointer files. |
+| MLflow, tracking URI (uniform resource identifier) | MLflow records training runs and holds the model registry. The tracking URI is its address, which CI also uses as the audience of its Google-signed ID token. |
+| Cloud SQL, PostgreSQL, DDL (data definition language) | Google's managed database service running PostgreSQL, where MLflow keeps its records. DDL statements (which change table structure) are logged. |
+| Ephemeral value, write-only argument | A Terraform value that is never stored in the plan or the state, sent through an argument the provider only writes. Used for the database password. |
+| Secret Manager | Google's store for secrets; MLflow reads its database password from it. |
+| SSL (Secure Sockets Layer), TLS (Transport Layer Security) | Encryption on connections; the database requires client certificates through Cloud SQL's connectors. |
+| Artifact Registry, remote repository, GHCR (GitHub Container Registry) | Google's image registry. A remote repository caches images from another registry, here GHCR, where MLflow's official image lives. |
+| Cloud Run, service agent | Google's service that runs containers. A service agent is the identity Google itself uses for it, for example to pull images from another project. |
+| BigQuery, log sink | Each environment's predictions are copied by a log sink into a BigQuery dataset, as in [MLOps · Startup](../startup/README.md). |
+| GitHub environment, ruleset | An environment (`infra-production`, `production`, …) is a gate with its own rules and reviewers; a ruleset is the set of rules on `main`. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
+| IAM (Identity and Access Management) | Google Cloud's permission system: who may do what on which resource. |
+| VPC (Virtual Private Cloud), private IPs (IP addresses) | A private network, and addresses reachable only inside it. The database avoids both by using Cloud SQL's connectors instead (§8). |
+| Scanner rule IDs (e.g. GCP-0017, GCP-0066 (Trivy rules)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
 
 ## 1. Who this is for
 
@@ -87,7 +157,7 @@ Each root keeps its state under its own prefix of the state bucket: `bootstrap/`
 
 ### 3.1 `bootstrap`: identities, trust, and what Terraform needs before it can run
 
-The rule of this root: **anything that decides who can do what at project level is here, and nothing else is.** The CI identities can create resources and grant access to *those resources* (a repository, a bucket, a service, a dataset, a secret), but none of them holds an IAM administration role. None can create a service account, change a trust, or grant a project-level role. The [identities file](./bootstrap/identities.tf) says so in its header, and a test asserts the exact role list of every apply identity.
+The rule of this root: **anything that decides who can do what at project level is here, and nothing else is.** The CI identities can create resources, and grant access to *those resources*: a repository, a bucket, a service, a dataset, a secret. None of them holds an IAM administration role. None can create a service account, change a trust, or grant a project-level role. The [identities file](./bootstrap/identities.tf) says so in its header, and a test asserts the exact role list of every apply identity.
 
 | Resource | File | Notes |
 |---|---|---|

@@ -6,17 +6,8 @@ title:
   en: Two EKS environments and their gates, as code
   fr: Deux environnements EKS et leurs barrières, en code
 summary:
-  en: >-
-    The AWS and GitHub side of the Scale-up pipeline, in its own repository: ECR, a VPC and an EKS Auto Mode cluster per
-    environment, namespace-scoped deploy roles, and the application repository's environments and ruleset. Pull requests
-    plan read-only; on main the saved plan is applied behind a GitHub environment, with a reviewer for production. A
-    permissions boundary keeps every role Terraform creates below the roles that create them.
-  fr: >-
-    Le côté AWS et GitHub du pipeline Scale-up, dans son propre dépôt : ECR, un VPC et une grappe EKS en mode Auto par
-    environnement, des rôles de déploiement limités à un espace de noms, et les environnements et règles du dépôt
-    applicatif. Les pull requests planifient en lecture seule ; sur main, le plan enregistré est appliqué derrière un
-    environnement GitHub, avec un approbateur pour la production. Une limite de permissions garde chaque rôle créé par
-    Terraform sous les rôles qui le créent.
+  en: "The Terraform behind the DevOps Scale-up pipeline on AWS: a staging and a production Kubernetes cluster built from the same code, the image registry, the deploy roles and the GitHub approvals. Each part changes only its own resources, and production infrastructure needs a reviewer, like production releases."
+  fr: "Le Terraform derrière le pipeline DevOps Scale-up sur AWS : une grappe Kubernetes de préproduction et une de production construites à partir du même code, le registre d'images, les rôles de déploiement et les approbations GitHub. Chaque partie ne modifie que ses propres ressources, et l'infrastructure de production exige un approbateur, comme les versions de production."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

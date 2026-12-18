@@ -1,5 +1,24 @@
 # DevSecOps — Scale-up: two SAST engines, scanned-equals-shipped images and DAST on staging
 
+**What this is.** A set of shared security workflows for a company with several teams and a first security engineer. Every pull request is scanned for secrets, dangerous code, vulnerable or badly licensed libraries, and unsafe workflow files. Every container image is scanned before it is published, and the image that is published, signed and described is exactly the one that was scanned. After each deployment to staging, the running application is probed for common web weaknesses.
+
+**The problem it solves.** With several teams, each copies and edits its own security configuration until nobody knows which checks run where. Customers and auditors start asking which images are in production, what is inside them, and who built them. And a scan of the source code says nothing about the container that actually ships, or about how the running site behaves. The [Startup](../startup/README.md) tier, built from free command-line tools, does not answer these questions.
+
+**How it works**, in four steps:
+
+1. **One entry workflow, shared building blocks.** [`devsecops.yml`](./.github/workflows/devsecops.yml) calls one reusable workflow per kind of scan, so every team runs the same reviewed checks. Results go to GitHub's Security tab, and a single `security-gate` check decides whether a pull request may merge.
+2. **Code, libraries and workflows.** Two code scanners, CodeQL and Semgrep, look for dangerous patterns; Gitleaks looks for secrets. Dependency Review blocks a pull request that adds a vulnerable library or a forbidden licence. zizmor checks the workflow files themselves for unsafe patterns.
+3. **Scan what you ship.** The container image is built once into a file. Every scanner reads that file. On `main`, that same file is pushed to the registry, the pipeline checks that the pushed fingerprint equals the scanned one, then signs the image and attaches its list of contents, without any stored signing key.
+4. **Test the running application.** When a deployment to staging succeeds, ZAP visits the site without attacking it and fails on a short list of serious findings, such as missing security headers or unsafe cookies.
+
+**What you need:**
+
+- GitHub's Code Security add-on on private repositories (public repositories have it free);
+- a service with a `Dockerfile` at the root (the example one is for Node.js);
+- a deployment pipeline that records a GitHub deployment to `staging` (§5, §6).
+
+**What you get:** the same security checks in every team, findings in one place, images whose scan, contents list and signature all refer to the same bytes, and a first test of the live application.
+
 > **Size:** 15–150 engineers, several teams, a first security engineer or a part-time security champion.
 > **Goal:**
 > - Shared, reviewed security workflows instead of each team's own.
@@ -14,6 +33,46 @@ What changes from [Startup](../startup/README.md):
 - Findings go to **code scanning** (SARIF), and PRs get **Dependency Review**.
 - The workflows themselves are audited with **zizmor**.
 - Container images are **scanned, SBOM'd, signed and attested**, and staging gets a **ZAP baseline** after each deployment.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your company | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand each scan and what makes it fail | §3 |
+| Know how the pipeline itself is protected | §4 |
+| Set it up | §5, then §6 |
+| Handle findings and false alarms | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration), CD (continuous delivery) | CI checks every change automatically; CD deploys it. The CD pipeline itself is not part of this example: it only has to deploy to `staging`. |
+| Reusable workflow | A workflow other workflows call, like a function. Here, `_code-scan.yml`, `_dependencies.yml` and `_container.yml`. |
+| GitHub Code Security, code scanning, Security tab | GitHub's paid security add-on (free on public repositories). Code scanning collects findings from any scanner and shows them in the repository's Security tab. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to code scanning. |
+| SAST (static application security testing) | Reading source code, without running it, to find dangerous patterns. Here, CodeQL and Semgrep. |
+| Semgrep severity: ERROR (blocks) | Semgrep's highest level. Only ERROR findings fail the job; the rest are reported. |
+| SCA (software composition analysis) | Checking the libraries you depend on for known vulnerabilities and licences. Here, Dependency Review and OSV-Scanner. |
+| OSV (Open Source Vulnerabilities), CVE (Common Vulnerabilities and Exposures) | OSV is a free public database of vulnerabilities in open-source libraries; a CVE is the usual identifier of one vulnerability. |
+| zizmor | A scanner for GitHub Actions workflow files: it finds patterns that let an attacker run code or steal a token through the pipeline. |
+| OCI (Open Container Initiative) archive | A container image saved as a single file. Building into a file is what lets every scanner, and the push, use exactly the same bytes. |
+| Digest | An image's fingerprint (`sha256:…`). The same digest means the same bytes. |
+| SBOM (software bill of materials) | The list of every package inside an image, produced here by Syft in CycloneDX format. |
+| Keyless signing, cosign, OIDC (OpenID Connect) | cosign signs the image using a short-lived certificate issued for this workflow's identity, proved with GitHub's OIDC token, so there is no signing key to store or leak. |
+| Attestation | A signed statement attached to an image, here its SBOM, that anyone can verify. |
+| GHCR (GitHub Container Registry) | GitHub's registry for container images, `ghcr.io`. |
+| DAST (dynamic application security testing), ZAP (Zed Attack Proxy) | DAST tests the running application from the outside. ZAP is the open-source tool that does it; its *baseline* scan only observes and never sends attacks. |
+| ZAP rule outcomes: FAIL (breaks the build), WARN (reported), IGNORE (dropped) | Set per rule in [`.zap/rules.tsv`](./.zap/rules.tsv). |
+| HSTS (HTTP Strict Transport Security), CSP (Content Security Policy) | Two response headers ZAP checks: HSTS makes browsers use HTTPS only; CSP limits which scripts a page may run. |
+| Licences: AGPL (Affero General Public License), SSPL (Server Side Public License) | Licences the dependency review denies, because of the obligations they place on your own code. |
+| CVEs (Common Vulnerabilities and Exposures) | Identifiers of published vulnerabilities. |
 
 ---
 

@@ -1,10 +1,66 @@
 # DevOps — Scale-up: build once, promote through staging to an approved production
 
+**What this is.** The delivery automation for a company where several teams work on the same services, running on Kubernetes in Amazon Web Services (AWS). It checks every proposed change thoroughly, builds each release once, deploys it automatically to staging (a copy of production used for a last check), and deploys it to production only after a person approves.
+
+**The problem it solves.** At this size, one team's change can break another team's work, and a mistake in production reaches many customers. Teams need three things the [Startup](../startup/README.md) pipeline does not give: a place to watch a release run before production, a second person to approve production changes, and proof of exactly which build is running.
+
+**How it works**, in four steps:
+
+1. **Check.** On every pull request, the pipeline runs lint and type checks, the unit tests on two Node.js versions, integration tests against a real PostgreSQL database, and a validation of the Kubernetes deployment files. One check, `ci-ok`, sums them up, and a change cannot merge until it passes.
+2. **Build once.** When the change is merged, the same checks run again on `main`. Then the container image is built and pushed to Amazon ECR (AWS's image registry), with a signed record of how and where it was built.
+3. **Staging.** That exact image is deployed to the staging cluster with Helm, then tested from inside the cluster. If the new version does not become healthy, or the test fails, the previous version is put back and the deployment fails.
+4. **Approval, then production.** Production waits until a reviewer approves the deployment in GitHub. Then the same image goes through the same steps on the production cluster.
+
+**What you need:** an AWS account with two Kubernetes clusters on Amazon EKS (staging and production) and an ECR repository, a Node.js service, and a one-time setup of roles and GitHub environments (§6). A Helm chart is included. **What you get:** the bytes tested in staging are the bytes that reach production, every production change is approved by a person, and anyone can check where an image came from.
+
 > **Size:** 15–150 engineers, several teams sharing a platform.
 > **Goal:** the bytes that passed staging are the bytes that reach production, and production changes need a second pair of eyes.
 > **Platform:** GitHub Actions → Amazon ECR → Amazon EKS with Helm 4, authenticated with OIDC (no stored keys).
 
-What changes from [Startup](../startup/README.md): CI and release split into two workflows, deployment logic moves into a reusable workflow, a staging environment and a production approval appear, tests run against real services, Kubernetes manifests are validated before any cluster sees them, and every image carries signed build provenance.
+What changes from [Startup](../startup/README.md):
+
+- CI and release split into two workflows, and deployment logic moves into a reusable workflow;
+- a staging environment and a production approval appear;
+- tests run against real services;
+- Kubernetes manifests are validated before any cluster sees them;
+- every image carries signed build provenance.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your team | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand each job and why it is there | §3 |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Run it day to day | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. Here, the workflow `ci.yml`. |
+| Reusable workflow | A workflow that other workflows call, like a function. `ci.yml` is called by pull requests and by `release.yml`; `_deploy.yml` is called once per environment, so both environments deploy the same way. |
+| Matrix | One job run several times with different values, here the unit tests on Node.js 22 and 24. |
+| Service container | A throw-away container that GitHub starts next to a job. Here, the PostgreSQL database the integration tests use. |
+| GitHub environment | A named target (`staging`, `production`) with its own settings: required reviewers, allowed branches, and the variables a deployment there uses. |
+| Staging | A copy of production where a release runs first, so problems show up before customers see them. |
+| Container image, digest | The application packaged to run anywhere, and its fingerprint (`sha256:…`). A digest names exactly one build; a tag can be moved. |
+| Amazon ECR (Elastic Container Registry) | AWS's storage for container images. |
+| Kubernetes, Amazon EKS (Elastic Kubernetes Service) | Kubernetes runs containers across a group of machines (a cluster). EKS is AWS's managed Kubernetes. |
+| Helm, chart, release | Helm installs applications on Kubernetes. A chart is the package of deployment files ([`deploy/helm/app`](./deploy/helm/app)); a release is one installation of it, which Helm can roll back. |
+| kubeconform | A tool that checks Kubernetes files against the official schemas, so a typo is caught before any cluster sees it. |
+| PDB (PodDisruptionBudget) | A Kubernetes setting that keeps a minimum number of copies of the application running during maintenance. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository, branch or environment it comes from. AWS exchanges it for temporary credentials, so no key is stored. |
+| IAM (Identity and Access Management) role | An AWS identity with a fixed set of permissions that a trusted party can assume for a short time. Here: one role to push images, one per environment to deploy. |
+| Provenance, SLSA (Supply-chain Levels for Software Artifacts) | A signed statement saying which repository, commit and workflow built an image. SLSA is the framework that defines it. |
+| Amazon RDS (Relational Database Service) | AWS's managed database service, mentioned for the PostgreSQL version it offers. |
+| Argo CD (a continuous delivery (CD) tool) | The GitOps tool the next tier uses; §8 explains why this tier pushes with Helm instead. |
 
 ---
 
@@ -86,7 +142,7 @@ Both jobs call [`_deploy.yml`](./.github/workflows/_deploy.yml) with the **same 
 | Protection rule | none (or branch policy `main`) | **required reviewers**, branch policy `main` |
 | `AWS_DEPLOY_ROLE_ARN` | role limited to the staging cluster | role limited to the production cluster |
 | `EKS_CLUSTER`, `APP_URL` | staging values | production values |
-| Helm values | 1 replica, debug logs | 3 replicas, PDB, larger requests |
+| Helm values | 1 replica, debug logs | 3 replicas, a PodDisruptionBudget, larger resource requests |
 
 Inside `_deploy.yml`:
 
@@ -122,7 +178,7 @@ Helm 4 notes: `--atomic` from Helm 3 is now `--rollback-on-failure`, and `--wait
 | Unreviewed production change | `production` environment requires a reviewer. Configure *Prevent self-review* so the author of a change can't approve it. |
 | Tampered or substituted image | Deploy by digest; signed provenance links the digest to this repository and commit. |
 | Compromised actions / dependencies | SHA-pinned actions, checksum-verified binaries, `npm ci --ignore-scripts`, Dependabot with a cooldown. |
-| Fork PRs | Only `ci.yml` runs on PRs, with `contents: read` and no OIDC permission. |
+| Fork pull requests | Only `ci.yml` runs on pull requests, with `contents: read` and no OIDC permission. |
 
 Example trust policy for the production deploy role:
 
@@ -202,7 +258,7 @@ Example trust policy for the production deploy role:
 ## 9. When to move to the next tier
 
 - Many services in one repository and CI time grows with every new one → **affected-only builds**.
-- `main` breaks because two individually green PRs conflict → **merge queue**.
+- `main` breaks because two pull requests, each green on its own, conflict → **merge queue**.
 - Auditors require a **change record** and **freeze windows**, or you need deployment metrics (DORA).
 - More clusters than people want to give CI credentials for → **GitOps** (pull-based delivery).
 

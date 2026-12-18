@@ -1,10 +1,66 @@
 # MLOps · Startup: a model service, its keyless delivery and its prediction log, as code
 
+**What this is.** The Terraform code that creates everything the [MLOps · Startup pipeline](../../../pipelines/mlops/startup/README.md) needs on Google Cloud. That is the image registry, the Cloud Run service that serves the model, the identities the pipeline uses, and the keyless trust between GitHub and Google. It also keeps a log of every prediction the model makes, for 90 days.
+
+**The problem it solves.** The pipeline's setup section asks you to create these by hand, which cannot be reviewed or recreated. And a model in production raises a question ordinary software does not: "why did the model say that?". It comes with the first customer complaint or the first drop in a business number, and only data recorded *before* that moment can answer it. Without a prediction log from day one, nobody can tell whether the model changed or the customers did.
+
+**How it works**, in three steps:
+
+1. **An administrator runs the bootstrap once.** As in [DevOps · Startup](../../devops/startup/README.md), it takes over the state bucket and links GitHub runs from this repository to Google. It creates a read-only identity for pull requests, and an apply identity for `main`. At project level, the apply identity can grant one role only (`roles/run.developer`).
+2. **Pull requests plan, `main` applies.** The workflow creates the image registry, the identities, and the Cloud Run service. Terraform owns the service's settings; the delivery pipeline owns which image (and so which model) runs.
+3. **Every prediction is kept.** The service writes one line per prediction: the inputs, the probability and the model version. A log sink copies only those lines into a BigQuery table, split by day, and each day is deleted automatically after 90 days.
+
+**What you need:** a Google Cloud project, an administrator for the bootstrap, and the setup in §6. **What you get:** the model's infrastructure reviewed and reproducible, no service-account key anywhere, and the history needed to answer "what did the model see, and what did it answer?", queryable with SQL.
+
 The infrastructure behind the [MLOps · Startup pipeline](../../../pipelines/mlops/startup/README.md). Its "One-time setup" section asked you to create these by hand: the registry, the identities, Workload Identity Federation and the Cloud Run service. Here they are Terraform, plus one thing a model needs from its first day in production and a web service does not: **a record of every prediction it makes**.
 
 One repository holds the model code, its pipeline (`ml-ci-cd.yml`) and this code (`infra/`).
 
 > **Status: statically validated.** Formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)). It has not been applied to a real project from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Understand and query the prediction log | §3.3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
+| Workload Identity pool and provider | Google's side of OIDC: the provider accepts GitHub's tokens only from this repository, identified by its numeric ID. |
+| Service account; `tf-plan`, `tf-apply`, `gha-deployer`, `churn-runtime` | Google identities for programs: Terraform plans and applies as the first two, the pipeline deploys as `gha-deployer`, the model service runs as `churn-runtime`, which has no roles. |
+| Artifact Registry, Cloud Run | Google's image registry (here `models`, with immutable tags) and its service that runs containers without managing servers. |
+| Prediction log | One JSON line per prediction: the inputs (features), the churn probability and the model version. No customer identifier. |
+| Log sink | A Cloud Logging rule that copies matching log entries somewhere else; here, only prediction lines, into BigQuery. |
+| BigQuery, partition, SQL (Structured Query Language) | BigQuery is Google's data warehouse, queried with SQL. A partitioned table is split by day, so a query on one week reads only that week, and old days can expire on their own. |
+| GitHub environment, ruleset | An environment (`infrastructure`) records every apply; a ruleset is the set of rules on `main`. |
+| CMEK (customer-managed encryption keys) | Encryption with keys the company controls, instead of Google-managed ones. This stack keeps Google-managed keys for the state on purpose (§8); the scanner finding that flags it is accepted inline. |
+| Scanner rule IDs (e.g. GCP-0066 (a Trivy rule)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
+| IAM (Identity and Access Management) | Google Cloud's permission system: who may do what on which resource. |
+| DVC (Data Version Control) | A tool that versions training data outside Git; it arrives at the next tier. |
 
 ## 1. Who this is for
 

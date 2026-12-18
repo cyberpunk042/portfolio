@@ -1,9 +1,35 @@
 # DevOps — Enterprise: monorepo delivery with a merge queue, GitOps and change control
 
+**What this is.** The delivery automation for a large organisation: many teams, many services in one repository (a monorepo), and rules about who may change production and when. It tests only the services a change touches, and merges through a queue so `main` always works. The pipeline never reaches a cluster directly: it writes the new version into a Git repository, and Argo CD, running next to the clusters, applies it. Production changes need a change ticket, an approval, and must fall outside any change freeze.
+
+**The problem it solves.** At this size, three things break the [Scale-up](../scaleup/README.md) approach. Testing every service on every change becomes slow and expensive. Two changes that each pass on their own can still break `main` once both are merged. And auditors ask who approved each production change, under which ticket, and whether it happened during a freeze; holding production cluster credentials in CI also becomes a risk nobody wants to own.
+
+**How it works**, in four steps:
+
+1. **Find what changed.** A script compares the change with `main` and lists the services it touches. Only those services are linted, tested and built. A change to shared code tests every service.
+2. **Merge through a queue.** An approved pull request joins the merge queue. GitHub combines it with `main` and the requests ahead of it, runs the checks on that exact combination, and merges only if they pass.
+3. **Release to staging.** On `main`, each changed service is built once and pushed to Amazon ECR with a signed record of how it was built. The pipeline then writes the new image digest into the staging folder of a separate deployment repository (the GitOps repository) in one commit. Argo CD sees the commit and updates staging.
+4. **Promote to production.** Someone starts `promote.yml` for one service with a change ticket. It checks the ticket format and the freeze calendar (a declared emergency skips the calendar), waits for a reviewer other than the requester, checks the calendar again, then copies the digest running in staging into the production folder. Nothing is rebuilt.
+
+**What you need:**
+
+- Amazon Web Services (AWS) accounts with Amazon EKS clusters running Argo CD;
+- a separate GitOps repository, and a GitHub App that may write to it;
+- a freeze calendar, and a one-time setup of rulesets and environments (§6).
+
+The [infrastructure stack](../../../infrastructure/devops/enterprise/README.md) creates most of it.
+
+**What you get:**
+
+- CI time that grows with the size of the change, not of the repository;
+- a `main` that never breaks from two green pull requests;
+- no cluster credentials in CI;
+- every production change traceable to a ticket, an approver and a Git commit.
+
 > **Size:** 150+ engineers, many services, a platform team, audit and change-management obligations.
 > **Goal:**
 > - CI cost grows with the size of a *change*, not the size of the repository.
-> - `main` is never broken by two green PRs.
+> - `main` is never broken by two pull requests that each passed on their own.
 > - CI never holds cluster credentials.
 > - Every production change is traceable to a ticket, an approver and a Git commit.
 >
@@ -14,6 +40,51 @@ What changes from [Scale-up](../scaleup/README.md):
 - **A merge queue.**
 - **Pull-based delivery:** CI writes to Git, and Argo CD applies it.
 - **Production promotion is a separate, ticketed and approved workflow** that respects a freeze calendar.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand each workflow step by step | §3 (3.1 to 3.6) |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Run it day to day, including emergencies | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. Here, the workflow `ci.yml`. |
+| Monorepo | One Git repository holding many services (`services/*`) and the code they share (`libs/*`). |
+| Affected services | The services a change touches, listed by [`scripts/affected-services.sh`](./scripts/affected-services.sh). Only these are tested and built. |
+| BASE (the base commit), HEAD (the head commit) | The two commits the affected-services script compares: what the change starts from, and what it ends at. Which commits these are depends on the event (§3.1). |
+| Matrix | One job run once per value in a list. Here, once per affected service. |
+| Reusable workflow | A workflow other workflows call, like a function. [`_service-ci.yml`](./.github/workflows/_service-ci.yml) is called once per affected service. |
+| Merge queue, `merge_group` | A GitHub feature that tests approved pull requests combined with `main` and with each other before merging them. `merge_group` is the event it sends to start those checks. |
+| Ruleset, CODEOWNERS (the code owners file) | A ruleset is a set of GitHub rules on a branch, such as “require the merge queue”. The CODEOWNERS file names the team that must approve changes to each path. |
+| Container image, digest | The application packaged to run anywhere, and its fingerprint (`sha256:…`). A digest names exactly one build; a tag can be moved. |
+| Amazon ECR (Elastic Container Registry) | AWS's storage for container images. |
+| Provenance, SLSA (Supply-chain Levels for Software Artifacts) | A signed statement saying which repository, commit and workflow built an image. SLSA is the framework that defines it. |
+| GitOps, GitOps repository | Running deployments from a Git repository: the repository says what should run, and a tool in the cluster makes it so. Here, a separate repository whose layout is shown in [`gitops-repo/`](./gitops-repo/argocd/applicationset.yaml). |
+| Argo CD, ApplicationSet | Argo CD is the tool that reads the GitOps repository and applies it to a cluster. An ApplicationSet tells it which folders to deploy, one application per service. |
+| Kustomize, base, overlay | Kustomize assembles Kubernetes files. The base holds what every environment shares; an overlay (`staging`, `production`) adds what differs, including the image digest. |
+| Kubernetes, Amazon EKS (Elastic Kubernetes Service) | Kubernetes runs containers across a group of machines (a cluster). EKS is AWS's managed Kubernetes; Argo CD runs on it as a managed capability. |
+| CRD (CustomResourceDefinition) | A new kind of Kubernetes object added by a tool. `ApplicationSet` is one, added by Argo CD. |
+| GitHub App installation token | A short-lived token (one hour) for a GitHub App installed on chosen repositories. Here, the only credential that can write to the GitOps repository. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token. AWS exchanges it for temporary credentials, so no AWS key is stored. |
+| GitHub environment | A named target (`staging`, `production`) with its own settings: required reviewers, *Prevent self-review*, allowed branches. Each run in one is recorded as a GitHub *Deployment*. |
+| Change ticket, ITSM (IT service management) | A change ticket is the record, in a tool such as ServiceNow or Jira Service Management, that a production change was requested and accepted. ITSM is the name for that kind of tool. |
+| Freeze window, TSV (tab-separated values) | A period when production changes are not allowed, such as a holiday sale. The calendar is [`deploy/change-freezes.tsv`](./deploy/change-freezes.tsv), a text table with tabs between columns. |
+| DORA (DevOps Research and Assessment) metrics | Four measures of delivery: how often you deploy, how long a change takes to reach production, how often a deployment fails, and how fast you recover (§3.5). |
+| MLOps (machine-learning operations) | The same delivery practices applied to machine-learning models; mentioned in §9 for its canary pattern. |
+| CVE (Common Vulnerabilities and Exposures) | The usual identifier of a published vulnerability. |
+| UTC (Coordinated Universal Time) | The time zone of the freeze calendar. |
 
 ---
 

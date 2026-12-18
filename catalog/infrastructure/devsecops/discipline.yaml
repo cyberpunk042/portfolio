@@ -1,8 +1,8 @@
 id: devsecops
 title: { en: DevSecOps, fr: DevSecOps }
 summary:
-  en: The security settings each DevSecOps pipeline relies on, and the cloud estate it protects, from one account's baseline to organisation-wide guardrails, as code and changed through the same reviewed workflow.
-  fr: Les réglages de sécurité dont dépend chaque pipeline DevSecOps, et l'environnement infonuagique qu'il protège, de la base d'un compte jusqu'aux garde-fous de toute l'organisation, en code et modifiés par le même workflow relu.
+  en: "The cloud and GitHub security settings behind each DevSecOps pipeline, written as Terraform: from the basics for one AWS account, to logs, detection and rules that cover a whole organisation."
+  fr: "Les réglages de sécurité infonuagiques et GitHub derrière chaque pipeline DevSecOps, écrits en Terraform : des bases d'un compte AWS jusqu'aux journaux, à la détection et aux règles qui couvrent toute une organisation."
 controls:
   - { id: remote-state, label: { en: "Remote state with locking, encrypted with a customer-managed key", fr: "État distant verrouillé, chiffré par une clé gérée par le client" } }
   - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }

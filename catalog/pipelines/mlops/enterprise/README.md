@@ -1,5 +1,38 @@
 # MLOps — Enterprise: signed, fair and reviewed models, released as GitOps canaries
 
+**What this is.** The machine-learning release pipeline for a large organisation whose models affect customers and are audited. It:
+
+- trains on the company's own runners with GPUs (the small example model does not need one; §3.2);
+- blocks models that are less accurate, or unfair to an age group;
+- signs the model files, and has a model-risk team approve each release;
+- sends 10 % of production traffic to the new model before the rest;
+- retrains automatically when production data drifts away from the training data.
+
+**The problem it solves.** At this size, "the model passed its tests" is not enough. An auditor or regulator can ask, for any prediction: which exact model file made it, who built it from which code and data, whether it was checked for fairness, and who accepted the risk. A model can also be accurate overall yet systematically miss one group of customers. And a release that misbehaves in production must be stopped quickly, before it reaches everyone. The [Scale-up](../scaleup/README.md) tier, which this one builds on, answers none of these.
+
+**How it works**, in six steps:
+
+1. **Check, train and judge.** On the training runners, the [Scale-up](../scaleup/README.md) steps run: data check, training, and comparison with the production model on the same rows. A fairness gate then checks that the model finds customers about to leave about equally well in every age band, and blocks it when the evidence is not strong enough to tell.
+2. **Sign and record.** The model and its reports are bundled, signed with the workflow's identity, and given a signed record of how and where they were built. The bundle is registered in MLflow.
+3. **Build only from verified files.** Before the container image is built, the signature and the build record are checked again. A file that was swapped in the registry or the bucket fails here.
+4. **Staging, then a human decision.** The pipeline writes the new image into the staging folder of a GitOps repository; Argo CD deploys it to Kubernetes, and a runner inside the cluster waits until it is ready and tests it. The model-risk team then approves or rejects, and the name of the approver is written onto the model's record.
+5. **Production, 10 % first.** Production receives the new model as a canary taking 10 % of traffic. After it has served traffic for a while, someone runs `ml-canary.yml`. If the canary has had enough requests, it compares their error rate and response time with the current model's. Then it sends the canary 100 % of traffic, or 0 % to roll it back. With too few requests it changes nothing.
+6. **Watch for drift.** Every night, yesterday's production inputs are compared with the data the current model was trained on. If too many features have shifted, a new release starts with fresh data, and it goes through every step above.
+
+**What you need:**
+
+- a Google Cloud organisation with a Kubernetes cluster for GPU training runners;
+- a serving cluster with KServe, Argo CD and Prometheus;
+- an MLflow registry, a GitOps repository, and a model-risk team in GitHub (§6).
+
+The [infrastructure stack](../../../infrastructure/mlops/enterprise/README.md) creates the cloud side.
+
+**What you get:**
+
+- for any prediction, proof of which signed bytes made it, from which code and data, checked for fairness and approved by whom;
+- a production release that reaches 10 % of traffic first;
+- a rollback in minutes.
+
 > **Size:** 150+ engineers, an ML platform team, a model risk function, models that affect customers and are subject to audit.
 > **Goal:** for any prediction served in production, you can prove:
 > - which bytes made it;
@@ -21,6 +54,53 @@ This tier keeps everything from [Scale-up](../scaleup/README.md): DVC, champion/
 | **Governance approval** | "Who accepted the risk?" | `model-risk-review` environment; approver recorded on the version (§3.6) |
 | **GitOps canary** | "What happens to 10 % of traffic before 100 %?" | KServe `canaryTrafficPercent`, Prometheus analysis (§3.7) |
 | **Drift monitoring** | "Has the world moved away from the training data?" | Nightly Evidently check that starts retraining (§3.8) |
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what runs, on which event | §2 |
+| Understand the GPU runners | §3.2 |
+| Understand the fairness gate and its numbers | §3.3 |
+| Understand signing and how `build` checks it | §3.4, §3.5 |
+| Follow a release through staging, approval and the canary | §3.6, §3.7 |
+| Understand drift and automatic retraining | §3.8 |
+| Know what protects it | §4 |
+| Set it up | §5, then §6 |
+| Run it day to day, including rollbacks | §7 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| ML (machine learning), MLOps (machine-learning operations), AI (artificial intelligence) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. A responsible-AI function reviews the risks of such systems. |
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration), CD (continuous delivery) | CI checks every change automatically; CD deploys it. Argo CD is the tool that does the deploying here. |
+| Champion, challenger | The model in production, and the new candidate. Both are scored on the same held-out rows (inherited from [Scale-up](../scaleup/README.md)). |
+| DVC (Data Version Control), GCS (Google Cloud Storage) | DVC versions training data outside Git; the data sits in a GCS bucket. |
+| MLflow registry | Where numbered model versions are stored, with movable labels such as `@champion`. |
+| Self-hosted runner group, ephemeral runner | Machines you run yourself for GitHub Actions jobs, grouped by purpose (`ml-training` with GPUs, `ml-deploy` inside the cluster). Ephemeral: each runs one job and is then destroyed. |
+| Recall, equal opportunity | Recall: the share of customers who really leave that the model finds. Equal opportunity: recall should be about the same in every group. |
+| Confidence interval, bootstrap | A range that probably contains the true value, here 90 %. The bootstrap estimates it by recomputing the gap on 1,000 random resamples of the evaluation rows. |
+| Gate results: PASS, BLOCKED (and DRIFT for the drift check) | What each gate prints. PASS (may continue), BLOCKED (stopped), DRIFT (retraining requested). |
+| Model signing, Sigstore | A cryptographic signature over every file of the release bundle. Sigstore issues a short-lived certificate for the workflow's identity and records the signature in a public log, so there is no key to store. |
+| Provenance, SLSA (Supply-chain Levels for Software Artifacts) | A signed statement of which repository, commit, workflow and runner built a file. SLSA is the framework that defines it. |
+| OIDC (OpenID Connect) | The short-lived token GitHub gives each job, proving which repository, workflow and branch it runs from; used for signing and for cloud access. |
+| KMS (Key Management Service) | A cloud service that holds signing keys; an alternative to keyless signing (§4). |
+| GitOps, overlay, GitHub App | The deployment is a folder in a separate Git repository; an overlay is the per-environment part of it. The pipeline writes there with a short-lived GitHub App token, and Argo CD applies what Git says. |
+| Kubernetes, GKE (Google Kubernetes Engine), CRD (CustomResourceDefinition; plural CRDs) | Kubernetes runs containers across a cluster; GKE is Google's managed version. A CRD is a new kind of object added by a tool, such as KServe's InferenceService. |
+| KServe, InferenceService, Knative | KServe serves models on Kubernetes; an InferenceService is one model deployment. In Serverless mode it uses Knative, which splits traffic between revisions. |
+| Canary | A new version that receives a small share of real traffic (10 %) while the old one keeps the rest, so a problem affects few customers. |
+| Prometheus, PromQL, p95, 5xx, pp | Prometheus stores metrics; PromQL is its query language. p95: the response time 95 % of requests beat. 5xx: server-error responses. pp: percentage points. |
+| Drift, Evidently | Drift: production inputs no longer look like the training data. Evidently is the library that measures it, feature by feature. |
+| K-S (Kolmogorov-Smirnov) test, chi-square, Wasserstein, Jensen-Shannon | Statistical comparisons Evidently picks by sample size (§3.8). |
+| Model card | A short document written with every model: purpose, data, scores, fairness table, limits and training machine. |
+| HTML (the web page format), CLI (command-line interface), UTC (Coordinated Universal Time) | The drift report format, the `model_signing` tool, and the time zone of the schedules. |
+| CODEOWNERS (the code owners file) | A GitHub file naming who must approve changes to each path. |
+| ROC (receiver operating characteristic) AUC (area under the curve) | How well the model ranks customers who leave above those who stay, from 0.5 (guessing) to 1.0. |
 
 ---
 

@@ -1,5 +1,22 @@
 # DevSecOps · Startup — an AWS account security baseline and the GitHub settings that guard it, as code
 
+**What this is.** The Terraform code that gives one AWS account the security basics a small company should have from day one, and writes the [DevSecOps · Startup pipeline](../../../pipelines/devsecops/startup/README.md)'s GitHub settings as code. The pipeline checks the code; this stack protects the account the code runs in and the repository it lives in.
+
+**The problem it solves.** A new AWS account records nothing by default and tells nobody when something goes wrong. Small teams find out about a leaked key, a public bucket or someone using the account's master (root) login from the bill or from a customer. The pipeline's GitHub protections, set by clicking, can be switched off by clicking. And the pipeline that applies this Terraform could itself become the way in, if it were allowed to do anything.
+
+**How it works**, in three steps:
+
+1. **An administrator runs the bootstrap once.** It sets up the encrypted state storage and the trust between GitHub and AWS. It creates two roles: a read-only one for pull requests, and one for `main` that may touch only the security services below. That second role cannot create any user, role or policy. The bootstrap also writes the GitHub settings: Dependabot alerts and fixes, and a rule on `main` requiring a reviewed pull request with the `security-gate` and `terraform-ok` checks.
+2. **The pipeline applies the baseline.** Pull requests get a read-only plan; `main` applies, through a GitHub environment. The baseline is:
+   - an audit trail of every action, in every region;
+   - GuardDuty threat detection, and a list of everything shared outside the account;
+   - account-wide blocks on public sharing;
+   - encrypted disks and safer instance settings by default;
+   - a monthly spending alert.
+3. **Serious findings reach a person.** A GuardDuty finding of high severity, or any use of the root login, is emailed to the alert addresses you list. GuardDuty publishes findings every 15 minutes.
+
+**What you need:** one AWS account, an administrator for the bootstrap, one or more email addresses for alerts, and the setup in §6. **What you get:** a record of every action in the account, an alert when root is used or a serious threat is detected, no way to share data publicly by accident, and a pipeline that cannot grant itself new powers.
+
 The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines/devsecops/startup/README.md). That pipeline scans the code; this stack secures the place the code runs and the repository it lives in. It does three things:
 
 - Turns on the AWS controls a small company should have from day one: an audit trail, threat detection, external-access analysis, alerting, public-sharing blocks, secure compute defaults, a spend signal.
@@ -13,6 +30,55 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 > - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against seven deliberate regressions ([§10](#10-validation-and-known-limitations)).
 >
 > It has not been applied to a real account from this repository.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your organisation | §1, then §9 |
+| See what gets created, and who applies it | §2 |
+| Understand each resource and why it is configured that way | §3 |
+| Know what it protects against, and what risks remain | §4 |
+| Lay out your repository | §5 |
+| Set it up, step by step | §6 |
+| Change it, upgrade it, recover it | §7 |
+| Know why it is built this way and not another | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| IaC (infrastructure as code), Terraform | Describing cloud resources in files that are reviewed, versioned and applied by a tool. Terraform is that tool: it compares the files with what exists and makes the difference. |
+| Plan, apply | `terraform plan` shows what would change without changing anything; `terraform apply` makes the change. Here, pull requests get a plan and only `main` applies. |
+| State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
+| Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
+| Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
+| TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
+| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| OIDC (OpenID Connect) | The standard GitHub uses to give each run a signed, short-lived token saying which repository and branch it comes from. The cloud exchanges it for temporary credentials, so no key is stored. |
+| Checkov | A second scanner for insecure settings, run next to Trivy; each catches things the other misses. |
+| AWS (Amazon Web Services), root user | Amazon's cloud. The root user is the account's master login, with every power; it should almost never be used. |
+| IAM (Identity and Access Management) role, ARN (Amazon Resource Name; plural ARNs) | A role is an identity with fixed permissions that a trusted party assumes for a short time. An ARN is the unique name of an AWS resource. |
+| Service-linked role | A role AWS creates for one of its own services (here GuardDuty and Access Analyzer). The only IAM write the apply role is allowed. |
+| SCP (service control policy; plural SCPs) | An organisation-wide limit on what accounts may do. Not used here (one account); it arrives at a later tier. |
+| CloudTrail | AWS's audit trail: a record of every API call, kept in a bucket with tamper detection. |
+| GuardDuty, finding | AWS's threat detection service; a finding is one suspicious event, scored by severity (7 and above is High). |
+| IAM Access Analyzer | A free service that lists every resource shared with someone outside the account. |
+| EventBridge, SNS (Simple Notification Service) | EventBridge routes events by rules; SNS sends them on, here by email. |
+| KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys; SSE-KMS encrypts stored data with one of them. |
+| S3 (Simple Storage Service), EBS (Elastic Block Store) | S3 stores files (buckets); EBS provides the disks of virtual machines. |
+| EC2 (Elastic Compute Cloud), AMIs (Amazon Machine Images), ECS (Elastic Container Service), EKS (Elastic Kubernetes Service), RDS (Relational Database Service) | AWS's virtual machines and their images, its two container services, and its managed databases. GuardDuty protections for them are listed in §3.2. |
+| IMDSv2 (Instance Metadata Service version 2), SSRF (server-side request forgery) | IMDSv2 protects the credentials a virtual machine can read about itself; it closes the SSRF attack, where a web application is tricked into fetching them for an attacker. |
+| TLS (Transport Layer Security) | The encryption on a connection; the buckets refuse anything without it. |
+| SIEM (security information and event management) | A paid tool that collects and correlates security logs; not needed at this size. |
+| Dependabot, ruleset, GitHub environment | Dependabot alerts on vulnerable libraries and opens fixes. A ruleset is the set of rules on `main`. The `infrastructure` environment is the gate the apply job must pass. |
+| ACLs (access control lists) | An older per-object S3 permission system, disabled by bucket-owner-enforced ownership. |
+| SOC (System and Organization Controls) 2, ISO (International Organization for Standardization) 27001 | Security audits a growing company meets next; the next tier collects their evidence. |
 
 ## 1. Who this is for
 
@@ -313,7 +379,12 @@ The first four are in [Scale-up](../scaleup/README.md).
 
 **What the tests check:**
 
-- Bootstrap: each role's exact trust, and legacy subjects; that the apply role's only IAM action is `CreateServiceLinkedRole`; the state-key deny; that the plan role writes lock files only; the ruleset's checks and empty bypass list, and a team of one; the environment and its reviewers; the names contract; input validation.
+- Bootstrap:
+  - each role's exact trust, and legacy subjects;
+  - that the apply role's only IAM action is `CreateServiceLinkedRole`, and the state-key deny;
+  - that the plan role writes lock files only;
+  - the ruleset's checks and empty bypass list, and a team of one;
+  - the environment and its reviewers, the names contract, and input validation.
 - Baseline: a multi-region, validated trail; that only this trail writes logs; key use limited to named services; that findings and root use reach the topic; that every GuardDuty plan is explicit; the account defaults; the names contract; input validation.
 
 **The tests were checked against regressions.** Each of these was introduced deliberately, made a test fail, then was reverted:
