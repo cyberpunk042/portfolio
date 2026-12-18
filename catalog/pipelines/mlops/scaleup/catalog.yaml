@@ -5,8 +5,8 @@ title:
   en: Versioned data, a model registry and champion / challenger releases
   fr: Données versionnées, registre de modèles et mises en production champion / challenger
 summary:
-  en: The training pipeline is a DVC DAG over versioned data in object storage. Every candidate is scored against the production champion on the same held-out rows, registered in MLflow as a challenger, built into an image from the registry, deployed to staging, approved for production, then promoted. Retraining runs weekly on the newest data export.
-  fr: Le pipeline d'entraînement est un DAG DVC sur des données versionnées en stockage objet. Chaque candidat est comparé au champion de production sur les mêmes lignes réservées, enregistré dans MLflow comme challenger, construit en image depuis le registre, déployé en préproduction, approuvé pour la production puis promu. Le réentraînement s'exécute chaque semaine sur l'export de données le plus récent.
+  en: Training data is versioned outside Git and every model is recorded in a registry with what it was built from. A new model replaces production only if it scores better on the same data, runs in staging first, and a person approves. Retraining also runs every week on the newest data.
+  fr: Les données d'entraînement sont versionnées hors de Git et chaque modèle est consigné dans un registre avec ce qui l'a produit. Un nouveau modèle ne remplace la production que s'il obtient de meilleurs scores sur les mêmes données, passe d'abord en préproduction, et qu'une personne l'approuve. Un réentraînement a aussi lieu chaque semaine sur les données les plus récentes.
 platform: github-actions
 status: statically-validated
 entrypoints:

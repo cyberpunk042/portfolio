@@ -5,8 +5,8 @@ title:
   en: Monorepo delivery with a merge queue, GitOps and change control
   fr: Livraison monorepo avec file de fusion, GitOps et contrôle des changements
 summary:
-  en: Only the services a change touches are built. A merge queue tests the exact commit that lands. Releases pin digests in a GitOps repository that Argo CD applies, so CI never holds cluster credentials. Production promotion requires a change ticket, an approver and an open change window, and leaves an auditable commit.
-  fr: Seuls les services touchés par un changement sont construits. Une file de fusion teste le commit exact qui sera fusionné. Les versions épinglent des empreintes dans un dépôt GitOps qu'Argo CD applique, si bien que la CI ne détient jamais d'accès aux grappes. La promotion en production exige une fiche de changement, un approbateur et une fenêtre de changement ouverte, et laisse un commit auditable.
+  en: "For many teams in one repository. Tests only the services a change touches, merges through a queue so main never breaks, and never gives CI access to a cluster: it writes the new version to a Git repository that Argo CD applies. Production needs a change ticket, an approver and no change freeze."
+  fr: "Pour de nombreuses équipes dans un seul dépôt. Ne teste que les services touchés par un changement, fusionne par une file pour que main ne casse jamais, et ne donne jamais à la CI l'accès à une grappe : elle écrit la nouvelle version dans un dépôt Git qu'Argo CD applique. La production exige une fiche de changement, un approbateur et aucune période de gel."
 platform: github-actions
 status: statically-validated
 entrypoints:

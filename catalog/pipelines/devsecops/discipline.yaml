@@ -1,8 +1,8 @@
 id: devsecops
 title: { en: DevSecOps, fr: DevSecOps }
 summary:
-  en: Security controls built into delivery, from a free baseline that blocks leaked secrets and vulnerable dependencies to signed, attested images verified at admission.
-  fr: Des contrôles de sécurité intégrés à la livraison, d'une base gratuite qui bloque les secrets divulgués et les dépendances vulnérables jusqu'aux images signées, attestées et vérifiées à l'admission.
+  en: "Security checks built into delivery: from free scanners that stop leaked secrets and vulnerable libraries, to signed images that Kubernetes refuses to run unless the pipeline produced them."
+  fr: "Des vérifications de sécurité intégrées à la livraison : d'outils d'analyse gratuits qui arrêtent les secrets divulgués et les bibliothèques vulnérables, jusqu'à des images signées que Kubernetes refuse d'exécuter si le pipeline ne les a pas produites."
 controls:
   - { id: least-privilege, label: { en: "Least-privilege workflow tokens", fr: "Jetons de workflow au moindre privilège" } }
   - { id: sha-pinning, label: { en: "Actions pinned by commit SHA", fr: "Actions épinglées par SHA de commit" } }

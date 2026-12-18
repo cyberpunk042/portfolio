@@ -5,8 +5,8 @@ title:
   en: Corporate DevSecOps pipeline with admission control
   fr: Pipeline DevSecOps d'entreprise avec contrôle d'admission
 summary:
-  en: Two engines per scan category, the scanned image is the shipped image, keyless signatures and attestations, DAST in an ephemeral Kubernetes namespace, and Kyverno verification at admission. One required check.
-  fr: Deux moteurs par catégorie d'analyse, l'image analysée est l'image livrée, signatures et attestations sans clé, DAST dans un espace de noms Kubernetes éphémère et vérification Kyverno à l'admission. Une seule vérification requise.
+  en: "A complete security pipeline for a regulated organisation: two scanners for secrets, code, libraries and images; only scanned images are published and signed; a disposable copy of the application is attacked on every trusted change; and Kubernetes refuses any image the pipeline did not sign. One required check decides."
+  fr: "Un pipeline de sécurité complet pour une organisation réglementée : deux outils d'analyse pour les secrets, le code, les bibliothèques et les images ; seules les images analysées sont publiées et signées ; une copie jetable de l'application est attaquée à chaque changement de confiance ; et Kubernetes refuse toute image que le pipeline n'a pas signée. Une seule vérification requise décide."
 platform: github-actions
 status: statically-validated
 entrypoints:

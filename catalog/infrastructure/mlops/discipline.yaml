@@ -1,8 +1,8 @@
 id: mlops
 title: { en: MLOps, fr: MLOps }
 summary:
-  en: The infrastructure each MLOps pipeline trains, registers and serves models on, from one Cloud Run service with a prediction log, to a model registry and environments per project, to private GPU clusters with ephemeral runners and GitOps serving, and the workflow that changes it.
-  fr: L'infrastructure sur laquelle chaque pipeline MLOps entraîne, enregistre et sert ses modèles, d'un service Cloud Run unique avec journal de prédictions, à un registre de modèles et un projet par environnement, puis à des grappes GPU privées avec exécuteurs éphémères et service par GitOps, et le workflow qui la modifie.
+  en: "The Google Cloud resources each MLOps pipeline trains and serves models on, written as Terraform: from one service with a prediction log, to a model registry with staging and production, to private GPU clusters."
+  fr: "Les ressources Google Cloud sur lesquelles chaque pipeline MLOps entraîne et sert ses modèles, écrites en Terraform : d'un service avec journal de prédictions, à un registre de modèles avec préproduction et production, jusqu'à des grappes GPU privées."
 controls:
   - { id: remote-state, label: { en: "Remote state with locking", fr: "État distant avec verrouillage" } }
   - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }

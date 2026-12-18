@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { getCatalog } from "../app/catalog/catalog.server";
 import { fileAnchor, groupAnchor } from "../app/catalog/files";
@@ -23,6 +23,14 @@ import {
 import { LOCALES, type Locale } from "../app/content/types";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
+
+// Loading the catalogue reads all 18 examples, renders each README in both
+// locales and highlights every file; both loaders cache the result. Load it
+// once here, so that one-time cost is not charged to whichever test happens
+// to call it first (measured at about 4-5 s on a CI-sized machine).
+beforeAll(async () => {
+  await Promise.all([getCatalog(), getInfrastructure()]);
+}, 30_000);
 
 function graphOf(yaml: string) {
   return buildGraph(

@@ -1,8 +1,8 @@
 id: mlops
 title: { en: MLOps, fr: MLOps }
 summary:
-  en: Train, evaluate and serve models with the same rigour as application code, from a metric gate on every PR to signed models, fairness gates and drift-triggered retraining.
-  fr: Entraîner, évaluer et servir des modèles avec la même rigueur que le code applicatif, d'une barrière de métriques à chaque PR jusqu'aux modèles signés, aux barrières d'équité et au réentraînement déclenché par la dérive.
+  en: "Train, check and ship machine-learning models as carefully as application code: from a gate that blocks a worse model, to signed models, fairness checks and retraining when production data changes."
+  fr: "Entraîner, vérifier et livrer des modèles d'apprentissage automatique avec autant de soin que le code applicatif : d'une barrière qui bloque un modèle moins bon, jusqu'aux modèles signés, aux vérifications d'équité et au réentraînement quand les données de production changent."
 controls:
   - { id: locked-environment, label: { en: "Locked, reproducible Python environment", fr: "Environnement Python verrouillé et reproductible" } }
   - { id: code-quality, label: { en: "Lint and unit tests", fr: "Lint et tests unitaires" } }

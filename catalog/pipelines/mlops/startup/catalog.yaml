@@ -5,8 +5,8 @@ title:
   en: Train, gate and serve a model from one workflow
   fr: Entraîner, valider et servir un modèle depuis un seul workflow
 summary:
-  en: A locked uv environment, a data contract, training with a held-out evaluation, and a metric gate that blocks any model below absolute floors or worse than production. A generated model card, and a serving image with the model inside, deployed to Cloud Run with no traffic, smoke-tested, then promoted.
-  fr: Un environnement uv verrouillé, un contrat de données, un entraînement avec évaluation sur données réservées, et un seuil de métriques qui bloque tout modèle sous les planchers ou moins bon que la production. Une fiche de modèle générée et une image de service contenant le modèle, déployée sur Cloud Run sans trafic, testée puis promue.
+  en: Trains a model, checks the code, the data and the model's scores, and blocks any model that is too weak or worse than the one in production. On main, the exact model that passed is built into an image, tried on Cloud Run without traffic, then given all the traffic.
+  fr: Entraîne un modèle, vérifie le code, les données et les scores du modèle, et bloque tout modèle trop faible ou moins bon que celui en production. Sur main, le modèle exact qui a réussi est intégré à une image, essayé sur Cloud Run sans trafic, puis reçoit tout le trafic.
 platform: github-actions
 status: statically-validated
 entrypoints:
