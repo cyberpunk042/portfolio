@@ -7,16 +7,16 @@
 
 Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-page application** and hosted on **GitHub Pages**. Its delivery pipeline uses the same security discipline it describes: the secrets, SAST and SCA stages are the reusable workflows from the [DevSecOps — Enterprise example](catalog/pipelines/devsecops/enterprise/README.md), used unchanged.
 
-The site's centrepiece is a **[pipeline catalogue](#6-pipeline-catalogue)**: nine complete CI/CD examples (DevOps, DevSecOps, MLOps × Startup, Scale-up, Enterprise). Each has real, linted workflow files, an interactive job graph, highlighted source and a long-form README that explains every job, control and trade-off.
+The site's centrepiece is a **[pipeline catalogue](#6-pipeline-catalogue)**: nine complete CI/CD examples (DevOps, DevSecOps, MLOps × Startup, Scale-up, Enterprise). Each has real, linted workflow files, an interactive job graph, highlighted source and a long-form README that explains every job, control and trade-off. Alongside it, an **[infrastructure catalogue](#7-infrastructure-catalogue)** publishes the Terraform behind those pipelines: nine stacks, statically validated in CI (fmt, validate, terraform test, TFLint, Trivy, Checkov).
 
-|                              |                                                                                                      |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Live URL (once deployed)** | `https://cyberpunk042.github.io/portfolio/`                                                          |
-| **Stack**                    | React 19 · React Router 8 (framework mode, `ssr:false` + prerender) · Vite 8 · TypeScript 6 (strict) |
-| **Locales**                  | English (`/`) · French (`/fr`), typed for parity                                                     |
-| **Hosting**                  | GitHub Pages, deployed by GitHub Actions (no `gh-pages` branch)                                      |
-| **Required check**           | `security-gate`                                                                                      |
-| **Versions current as of**   | 2026-12-16                                                                                           |
+|                            |                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Live URL**               | `https://cyberpunk042.github.io/portfolio/`                                                          |
+| **Stack**                  | React 19 · React Router 8 (framework mode, `ssr:false` + prerender) · Vite 8 · TypeScript 6 (strict) |
+| **Locales**                | English (`/`) · French (`/fr`), typed for parity                                                     |
+| **Hosting**                | GitHub Pages, deployed by GitHub Actions (no `gh-pages` branch)                                      |
+| **Required check**         | `security-gate`                                                                                      |
+| **Versions current as of** | 2026-12-16                                                                                           |
 
 ![Home page, dark theme](docs/screenshots/01-home-dark.png)
 
@@ -30,11 +30,12 @@ The site's centrepiece is a **[pipeline catalogue](#6-pipeline-catalogue)**: nin
 4. [Local development](#4-local-development)
 5. [Content model & editing](#5-content-model--editing)
 6. [Pipeline catalogue](#6-pipeline-catalogue)
-7. [CI/CD and security pipeline](#7-cicd-and-security-pipeline)
-8. [Security controls of the site itself](#8-security-controls-of-the-site-itself)
-9. [One-time GitHub setup](#9-one-time-github-setup)
-10. [Validation performed & known limitations](#10-validation-performed--known-limitations)
-11. [Roadmap](#11-roadmap)
+7. [Infrastructure catalogue](#7-infrastructure-catalogue)
+8. [CI/CD and security pipeline](#8-cicd-and-security-pipeline)
+9. [Security controls of the site itself](#9-security-controls-of-the-site-itself)
+10. [One-time GitHub setup](#10-one-time-github-setup)
+11. [Validation performed & known limitations](#11-validation-performed--known-limitations)
+12. [Roadmap](#12-roadmap)
 
 ---
 
@@ -103,15 +104,19 @@ app/
 scripts/
   csp.ts                      # inline-script hashing + CSP injection
   pages-layout.ts             # 404.html fallback + basename flattening for Pages
-  verify-build.ts             # post-build gate (see §8)
+  verify-build.ts             # post-build gate (see §9)
   preview.ts                  # local server that behaves like GitHub Pages
 tests/                        # Vitest: routes, content parity, CSP, formatting, catalogue
 catalog/
   tiers.yaml                  # Startup / Scale-up / Enterprise definitions
   pipelines/<discipline>/     # devops, devsecops, mlops: discipline.yaml (controls)
     <tier>/                   # startup, scaleup, enterprise: catalog.yaml, README.md, real files
+  infrastructure/<discipline>/  # same 3 disciplines: discipline.yaml (IaC controls)
+    <tier>/                   # catalog.yaml, README.md, .github/workflows/terraform.yml, infra/ (Terraform roots + modules)
 scripts/lint-catalog.sh       # actionlint · ShellCheck · zizmor per example, in an isolated git repo
+scripts/lint-iac.sh           # terraform fmt · validate · test · TFLint · Trivy · Checkov · conftest per example
 scripts/install-lint-tools.sh # pinned, checksum-verified linters for CI
+scripts/install-iac-tools.sh  # pinned, checksum-verified Terraform/TFLint/Trivy/conftest for CI
 .github/
   workflows/ci.yml            # quality + security stages → security-gate → Pages deploy
   workflows/security-nightly.yml
@@ -189,17 +194,40 @@ Content sources: the CV (professional experience, skills, projects, stated verba
 | `README.md`                                                                              | Rendered Markdown (raw HTML disabled, relative links rewritten to GitHub, heading anchors and table of contents) |
 | Any `uses:` not pinned to a full commit SHA                                              | **Build failure**                                                                                                |
 
-**How the examples are checked** (in CI, `catalog` and `catalog-ml` jobs, §7):
+**How the examples are checked** (in CI, `catalog` and `catalog-ml` jobs, §8):
 
 - `scripts/lint-catalog.sh` copies each example into its own temporary git repository and runs `actionlint`, `ShellCheck` and `zizmor`. The copy matters: actionlint resolves local reusable workflows from the repository root, and silently skips them on nested paths.
 - The three MLOps examples run `ruff` and their **pytest** suites (11, 15 and 30 tests). The Scale-up and Enterprise suites start a real MLflow tracking server.
 - Each README ends with **Validation and known limitations**. It states what was executed locally (scripts, Helm/kustomize renders, `kubeconform`, Docker builds, trained models), what could not be (cloud deployments, keyless signing), and the defects found while building.
 
-The examples are English-only; the French site says so on each page. **IaC (Terraform) examples are next** (see Roadmap).
+The examples are English-only; the French site says so on each page. The **infrastructure catalogue (§7)** publishes the Terraform behind them.
 
 ---
 
-## 7. CI/CD and security pipeline
+## 7. Infrastructure catalogue
+
+`/infrastructure` (and `/fr/infrastructure`) publishes **9 Terraform examples** — the cloud and GitHub settings behind each pipeline of the catalogue, written as code instead of being clicked together. Same discipline × tier matrix as the pipelines, and each stack page is generated from the code at build time:
+
+|               | Startup (1–15 engineers)                                                                                          | Scale-up (15–150)                                                                                                       | Enterprise (150+)                                                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **DevOps**    | [A Cloud Run service and its keyless delivery](catalog/infrastructure/devops/startup/README.md)                   | [Two EKS environments and their gates](catalog/infrastructure/devops/scaleup/README.md)                                 | [Separate accounts, private clusters, GitOps and change control](catalog/infrastructure/devops/enterprise/README.md)                       |
+| **DevSecOps** | [An AWS account baseline and the repository's security gates](catalog/infrastructure/devsecops/startup/README.md) | [An audited, continuously checked account and a code-scanning gate](catalog/infrastructure/devsecops/scaleup/README.md) | [Org-wide detection, an immutable log archive, guardrails no account can lift](catalog/infrastructure/devsecops/enterprise/README.md)      |
+| **MLOps**     | [A model service, its keyless delivery and its prediction log](catalog/infrastructure/mlops/startup/README.md)    | [A model registry, versioned data and two serving environments](catalog/infrastructure/mlops/scaleup/README.md)         | [A project per trust boundary, private GPU clusters, ephemeral runners, GitOps serving](catalog/infrastructure/mlops/enterprise/README.md) |
+
+**What a stack page contains** (all read from the `.tf` files at build time):
+
+- **Overview** — what the stack creates, the problem it solves, how it works, with a glossary.
+- **Change workflow graph** — the jobs that check, plan and apply the infrastructure, computed from the example's own workflow files.
+- **Resource inventory** — every Terraform root (each with its own state), in apply order, with the resource and data-source blocks it declares, directly and through its modules.
+- **Highlighted source** — every file, exactly as committed.
+
+**How the examples are checked** (CI, `catalog-iac` job): `scripts/lint-iac.sh` runs `terraform fmt`, `terraform validate` on every root, `terraform test` (mock providers, no cloud account), TFLint, Trivy config scanning, Checkov and conftest policy tests per example; the example workflows are linted by `scripts/lint-catalog.sh` like the pipelines. All nine stacks are **statically validated** — none is applied to a real account; each README states its validation status.
+
+Every stack uses remote state with locking and encryption, keyless CI identity (OIDC), separate plan and apply identities, and plan-on-pull-request — the control lists live in each discipline's `catalog.yaml` and are compared against the full list on the page.
+
+---
+
+## 8. CI/CD and security pipeline
 
 ```mermaid
 flowchart LR
@@ -211,7 +239,8 @@ flowchart LR
   B["pages-build<br/>(main only)"]
   D["deploy<br/>github-pages env"]
   K["catalog · catalog-ml<br/>lint 9 examples · ML tests"]
-  Q & K & S & T & C --> G --> D
+  I["catalog-iac<br/>fmt · validate · test · TFLint · Trivy · Checkov"]
+  Q & K & I & S & T & C --> G --> D
   B --> D
 ```
 
@@ -220,8 +249,9 @@ flowchart LR
 | `quality`          | PR, push, merge queue | Any step failure                                                                                  | `contents: read`                           |
 | `catalog`          | all                   | actionlint, ShellCheck or zizmor finding in any example, or zizmor on this repository's workflows | `contents: read`                           |
 | `catalog-ml`       | all (matrix × 3)      | ruff or pytest failure in an MLOps example                                                        | `contents: read`                           |
+| `catalog-iac`      | all                   | fmt, validate, test, TFLint, Trivy, Checkov or conftest failure in a Terraform example            | `contents: read`                           |
 | `secrets`          | all                   | Any Gitleaks finding in range; TruffleHog **verified** secret                                     | `contents: read`, `security-events: write` |
-| `sast`             | all                   | Semgrep `ERROR`; CodeQL via ruleset (§9)                                                          | + `actions: read`                          |
+| `sast`             | all                   | Semgrep `ERROR`; CodeQL via ruleset (§10)                                                         | + `actions: read`                          |
 | `sca`              | all                   | Dependency Review: new vuln ≥ high or denied licence (PRs); OSV report-only                       | + `pull-requests: write`                   |
 | `security-gate`    | all                   | Every stage must be `success`                                                                     | none                                       |
 | `pages-build`      | push to `main`        | Build + verify with real Pages coordinates                                                        | `contents: read`, `pages: read`            |
@@ -246,7 +276,7 @@ Hardening that applies to every job: `permissions: {}` at workflow root, `persis
 
 ---
 
-## 8. Security controls of the site itself
+## 9. Security controls of the site itself
 
 | Control                    | Implementation                                                                                                                                                                                                              | Enforced by                                                |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -262,7 +292,7 @@ Hardening that applies to every job: `permissions: {}` at workflow root, `persis
 
 ---
 
-## 9. One-time GitHub setup
+## 10. One-time GitHub setup
 
 These are repository settings and cannot be set from code:
 
@@ -278,21 +308,28 @@ These are repository settings and cannot be set from code:
 
 ---
 
-## 10. Validation performed & known limitations
+## 11. Validation performed & known limitations
 
 ### Validated locally in this build
 
-| Check                                                      | Result                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run verify` from a clean `npm ci --ignore-scripts`    | format, typecheck, lint (`strictTypeChecked`), 31 unit tests (5 files, incl. catalogue schema/pinning/graph), build: all pass                                                                                                                                      |
-| `verify-build`                                             | 50 prerendered routes + 404.html; 51 HTML files with matching hashed CSP; no maps or metadata; all URLs under `/portfolio/`                                                                                                                                        |
-| Chromium (Playwright) against the Pages-emulating server   | All 50 routes (incl. 26 catalogue pages) hydrate with **zero console errors and zero CSP violations**; client navigation and EN↔FR switch with **0 full reloads**; `<html lang>` follows the locale; canonical URLs correct; unknown URLs render the localized 404 |
-| HTTP statuses                                              | Deep links 200, unknown paths 404, `/portfolio` → 301                                                                                                                                                                                                              |
-| `actionlint` 1.7.12 + `shellcheck` 0.11.0 on all workflows | clean                                                                                                                                                                                                                                                              |
-| `scripts/lint-catalog.sh` on all 9 catalogue examples      | actionlint 1.7.12, ShellCheck 0.11.0, zizmor 1.33.1 (offline), every action pinned to a full SHA: clean                                                                                                                                                            |
-| MLOps example test suites (ruff + pytest)                  | startup 11, scale-up 15, enterprise 30 tests pass; scale-up and enterprise registry tests run against a real MLflow server                                                                                                                                         |
-| Gitleaks 8.30.1 (checksum-verified) on the working tree    | no leaks                                                                                                                                                                                                                                                           |
-| `npm audit`                                                | 0 vulnerabilities                                                                                                                                                                                                                                                  |
+> The Playwright, route-count and linter-version rows below are the original
+> build-time snapshot (before the infrastructure catalogue landed); they are
+> kept as the record of that validation. Rows marked **2026-12-18** were
+> re-verified after the IaC catalogue shipped.
+
+| Check                                                      | Result                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run verify` from a clean `npm ci --ignore-scripts`    | format, typecheck, lint (`strictTypeChecked`), unit tests, build: all pass (**2026-12-18**: 115 tests in 10 files, incl. catalogue schema/pinning/graph, Terraform parsing, README standard)                                                                                                                                          |
+| `verify-build`                                             | Prerendered routes + 404.html; HTML files with matching hashed CSP; no maps or metadata; all URLs under `/portfolio/` (**2026-12-18**: 76 prerendered routes, up from 50 with the infrastructure catalogue)                                                                                                                           |
+| Chromium (Playwright) against the Pages-emulating server   | All routes (incl. catalogue pages) hydrate with **zero console errors and zero CSP violations**; client navigation and EN↔FR switch with **0 full reloads**; `<html lang>` follows the locale; canonical URLs correct; unknown URLs render the localized 404 _(original build snapshot; infrastructure pages not browser-tested yet)_ |
+| HTTP statuses                                              | Deep links 200, unknown paths 404, `/portfolio` → 301                                                                                                                                                                                                                                                                                 |
+| Live site check (**2026-12-18**)                           | `https://cyberpunk042.github.io/portfolio/` and `/fr/` return 200; `/infrastructure/devops/startup/` returns 200 with the correct title                                                                                                                                                                                               |
+| `actionlint` 1.7.12 + `shellcheck` 0.11.0 on all workflows | clean                                                                                                                                                                                                                                                                                                                                 |
+| `scripts/lint-catalog.sh` on all 9 pipeline examples       | actionlint 1.7.12, ShellCheck 0.11.0, zizmor 1.33.1 (offline), every action pinned to a full SHA: clean                                                                                                                                                                                                                               |
+| `scripts/lint-iac.sh` on all 9 Terraform examples          | fmt, validate, terraform test (mock providers), TFLint, Trivy, Checkov: clean in CI (`catalog-iac` job)                                                                                                                                                                                                                               |
+| MLOps example test suites (ruff + pytest)                  | startup 11, scale-up 15, enterprise 30 tests pass; scale-up and enterprise registry tests run against a real MLflow server                                                                                                                                                                                                            |
+| Gitleaks 8.30.1 (checksum-verified) on the working tree    | no leaks                                                                                                                                                                                                                                                                                                                              |
+| `npm audit`                                                | 0 vulnerabilities                                                                                                                                                                                                                                                                                                                     |
 
 Defects found and fixed during that validation: SPA fallback and basename layout incompatible with Pages; canonical URLs ending in `.data`; a React hydration error on French unknown URLs; lint running before route typegen on clean installs.
 
@@ -300,29 +337,30 @@ Defects found and fixed during that validation: SPA fallback and basename layout
 
 | Item                                                                        | Why                                                                    |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| The workflows end to end on GitHub-hosted runners, and the Pages deployment | No runner in this environment; requires the §9 settings                |
+| The workflows end to end on GitHub-hosted runners, and the Pages deployment | No runner in this environment; requires the §10 settings               |
 | OSV-Scanner                                                                 | `api.osv.dev` is not reachable from this build environment; runs in CI |
 
 ### Known limitations
 
-1. **`<meta>` CSP limits** (see §8).
+1. **`<meta>` CSP limits** (see §9).
 2. **The prerender path list is explicit** (`routes.manifest.ts`). That is deliberate: a new page is a manifest change, and `verify-build` fails if a listed page is missing.
 3. **Unknown project slugs** reached by client-side navigation request a `.data` file that does not exist (one expected 404 in the network log) before the 404 view renders.
 4. **No end-to-end tests in CI yet.** The browser checks above were run manually (see roadmap).
 
 ---
 
-## 11. Roadmap
+## 12. Roadmap
 
-| Priority | Item                                                                                                |
-| -------- | --------------------------------------------------------------------------------------------------- |
-| P1       | Playwright smoke suite in CI against `npm run preview` (hydration, CSP violations, navigation, 404) |
-| P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                              |
-| P1       | **IaC catalogue**: Terraform examples per tier (plan on PR, policy as code, drift detection)        |
-| P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts               |
-| P2       | `sitemap.xml` generated from `prerenderPaths`; Open Graph image                                     |
-| P2       | Mobile header refinement (navigation wraps at 390 px)                                               |
-| P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`                      |
+| Priority | Item                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | Playwright smoke suite in CI against `npm run preview` (hydration, CSP violations, navigation, 404) — now covering the 9 infrastructure pages too |
+| P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                                                                            |
+| P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts                                                             |
+| P2       | `sitemap.xml` generated from `prerenderPaths`; Open Graph image                                                                                   |
+| P2       | Mobile header refinement (navigation wraps at 390 px)                                                                                             |
+| P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`                                                                    |
+
+Shipped since the last revision of this roadmap: the **IaC catalogue** (9 Terraform examples, `catalog-iac` CI job, `/infrastructure` pages in EN and FR).
 
 ---
 
