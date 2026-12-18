@@ -1,7 +1,10 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { getCatalog } from "../app/catalog/catalog.server";
+import { fileAnchor, groupAnchor } from "../app/catalog/files";
 import { buildGraph, cleanLabel, triggersOf } from "../app/catalog/graph";
 import {
   DISCIPLINES,
@@ -12,7 +15,12 @@ import {
 import { getInfrastructure } from "../app/catalog/infrastructure.server";
 import { renderReadme } from "../app/catalog/markdown.server";
 import { unpinnedActions } from "../app/catalog/pinning";
-import { workflowSchema } from "../app/catalog/schema";
+import {
+  pipelineFileSchema,
+  SUMMARY_MAX_WORDS,
+  workflowSchema,
+} from "../app/catalog/schema";
+import { LOCALES, type Locale } from "../app/content/types";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
@@ -111,28 +119,159 @@ jobs:
   });
 });
 
+function fixtureRepo(): string {
+  const root = mkdtempSync(path.join(tmpdir(), "readme-links-"));
+  for (const file of [
+    "catalog/pipelines/devops/startup/.github/workflows/ci.yml",
+    "catalog/pipelines/devops/scaleup/README.md",
+    "catalog/infrastructure/mlops/enterprise/bootstrap/main.tf",
+    "docs/catalog/iac-design.md",
+  ]) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), "");
+  }
+  return root;
+}
+
+const CONTEXT = {
+  dir: "catalog/pipelines/devops/startup",
+  blobRoot: "https://github.com/o/r/blob/main",
+  base: "/portfolio",
+  files: [".github/workflows/ci.yml"],
+};
+
 describe("README rendering", () => {
-  it("disables raw HTML, rewrites relative links and collects H2s", async () => {
+  it("disables raw HTML and collects H2s with unique ids", async () => {
     const { html, headings } = await renderReadme(
       [
         "# Title",
         "## First section",
         "<script>alert(1)</script>",
-        "See [the workflow](./.github/workflows/ci.yml) and [docs](https://example.com).",
         "## First section",
       ].join("\n\n"),
-      "https://github.com/o/r/blob/main/catalog/pipelines/devops/startup",
+      { ...CONTEXT, root: fixtureRepo() },
     );
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
-    expect(html).toContain(
-      'href="https://github.com/o/r/blob/main/catalog/pipelines/devops/startup/.github/workflows/ci.yml"',
-    );
-    expect(html).toContain('rel="noreferrer"');
+    expect(html.en).not.toContain("<script>");
+    expect(html.en).toContain("&lt;script&gt;");
     expect(headings.map((h) => h.id)).toEqual([
       "first-section",
-      "first-section-2",
+      "first-section-1",
     ]);
+  });
+
+  it("keeps links to what the site renders on the site, in the reader's locale (UX-15)", async () => {
+    const { html } = await renderReadme(
+      [
+        "[workflow](./.github/workflows/ci.yml)",
+        "[setup](../scaleup/README.md#6-one-time-setup)",
+        "[bootstrap](../../../infrastructure/mlops/enterprise/bootstrap/main.tf)",
+        "[design](../../../../docs/catalog/iac-design.md#3-tiers)",
+        "[external](https://example.com)",
+      ].join("\n\n"),
+      { ...CONTEXT, root: fixtureRepo() },
+    );
+    // Own file: its entry in this page's Files section.
+    expect(html.en).toContain('href="#file-github-workflows-ci-yml"');
+    // Another example's README: that page and section, with the locale.
+    expect(html.en).toContain(
+      'href="/portfolio/pipelines/devops/scaleup#6-one-time-setup"',
+    );
+    expect(html.fr).toContain(
+      'href="/portfolio/fr/pipelines/devops/scaleup#6-one-time-setup"',
+    );
+    // Another example's file: that page's Files entry.
+    expect(html.en).toContain(
+      'href="/portfolio/infrastructure/mlops/enterprise#file-bootstrap-main-tf"',
+    );
+    // Not rendered by the site: GitHub, without leaking the referrer.
+    expect(html.en).toContain(
+      'href="https://github.com/o/r/blob/main/docs/catalog/iac-design.md#3-tiers" rel="noreferrer"',
+    );
+    expect(html.en).toContain('href="https://example.com" rel="noreferrer"');
+  });
+
+  it("fails the build on a link to a file that does not exist", async () => {
+    await expect(
+      renderReadme("[gone](./missing.tf)", {
+        ...CONTEXT,
+        root: fixtureRepo(),
+      }),
+    ).rejects.toThrow("links to a missing file: ./missing.tf");
+  });
+});
+
+describe("README links across the catalogue (UX-15)", () => {
+  it("land on an element that exists on the target page, in both locales", async () => {
+    const catalog = await getCatalog();
+    const infra = await getInfrastructure();
+    const pages = new Map<
+      string,
+      { html: Record<Locale, string>; ids: Set<string> }
+    >();
+    const add = (
+      key: string,
+      example: {
+        readme: { html: Record<Locale, string> };
+        files: { path: string }[];
+      },
+    ) => {
+      const ids = new Set(["readme", "files"]);
+      for (const m of example.readme.html.en.matchAll(/ id="([^"]+)"/g))
+        ids.add(m[1] ?? "");
+      for (const f of example.files) {
+        ids.add(fileAnchor(f.path));
+        const slash = f.path.indexOf("/");
+        ids.add(groupAnchor(slash === -1 ? null : f.path.slice(0, slash)));
+      }
+      pages.set(key, { html: example.readme.html, ids });
+    };
+    for (const d of DISCIPLINES)
+      for (const t of TIERS)
+        add(`/pipelines/${d}/${t}`, catalog.pipelines[d][t]);
+    for (const d of INFRA_DISCIPLINES)
+      for (const t of INFRA_STACKS[d]) {
+        const stack = infra.stacks[d]?.[t];
+        if (stack) add(`/infrastructure/${d}/${t}`, stack);
+      }
+
+    let internal = 0;
+    const broken: string[] = [];
+    for (const [page, { html }] of pages) {
+      for (const locale of LOCALES) {
+        const prefix = locale === "en" ? "/portfolio" : `/portfolio/${locale}`;
+        for (const m of html[locale].matchAll(/<a href="([^"]+)"/g)) {
+          const href = m[1] ?? "";
+          // Only files the site does not show (catalog.yaml) may stay on GitHub.
+          if (/\/blob\/main\/catalog\/(?!.*\/catalog\.yaml(#|$))/.test(href))
+            broken.push(
+              `${page}: GitHub link to a file the site shows ${href}`,
+            );
+          if (!href.startsWith("#") && !href.startsWith("/")) continue;
+          internal++;
+          let target = page;
+          let fragment = href.slice(1);
+          if (!href.startsWith("#")) {
+            const rest = href.slice(prefix.length);
+            const otherLocale = LOCALES.some(
+              (l) => l !== locale && l !== "en" && rest.startsWith(`/${l}/`),
+            );
+            if (!href.startsWith(`${prefix}/`) || otherLocale) {
+              broken.push(`${page} (${locale}): wrong locale ${href}`);
+              continue;
+            }
+            const hashAt = rest.indexOf("#");
+            target = hashAt === -1 ? rest : rest.slice(0, hashAt);
+            fragment = hashAt === -1 ? "" : rest.slice(hashAt + 1);
+          }
+          const dest = pages.get(target);
+          if (!dest) broken.push(`${page} (${locale}): no page ${href}`);
+          else if (fragment && !dest.ids.has(fragment))
+            broken.push(`${page} (${locale}): no #${fragment} on ${target}`);
+        }
+      }
+    }
+    expect(broken).toEqual([]);
+    expect(internal).toBeGreaterThan(400);
   });
 });
 
@@ -235,5 +374,66 @@ describe("infrastructure catalogue", () => {
         .filter((id) => !used.has(id));
       expect(unused, d).toEqual([]);
     }
+  });
+});
+
+describe("card summaries (UX-17)", () => {
+  it("rejects a summary over the word limit", () => {
+    const base = parse(
+      readFileSync("catalog/pipelines/devops/startup/catalog.yaml", "utf8"),
+    ) as Record<string, unknown>;
+    const long = Array.from({ length: SUMMARY_MAX_WORDS.en + 1 }, () => "word");
+    expect(
+      pipelineFileSchema.safeParse({
+        ...base,
+        summary: { en: long.join(" "), fr: "court" },
+      }).success,
+    ).toBe(false);
+    expect(pipelineFileSchema.safeParse(base).success).toBe(true);
+  });
+});
+
+describe("README tables (UX-19)", () => {
+  it("name every header cell, in every README", async () => {
+    const catalog = await getCatalog();
+    const infra = await getInfrastructure();
+    const readmes = [
+      ...DISCIPLINES.flatMap((d) =>
+        TIERS.map(
+          (t) => [`pipelines/${d}/${t}`, catalog.pipelines[d][t]] as const,
+        ),
+      ),
+      ...INFRA_DISCIPLINES.flatMap((d) =>
+        INFRA_STACKS[d].map(
+          (t) => [`infrastructure/${d}/${t}`, infra.stacks[d]?.[t]] as const,
+        ),
+      ),
+    ];
+    const empty = readmes
+      .filter(([, example]) =>
+        /<th[^>]*>\s*<\/th>/.test(example?.readme.html.en ?? ""),
+      )
+      .map(([name]) => name);
+    expect(readmes).toHaveLength(18);
+    expect(empty).toEqual([]);
+  });
+});
+
+describe("stack chips (UX-20)", () => {
+  it("rejects an item split by an unquoted comma", () => {
+    const base = parse(
+      readFileSync("catalog/pipelines/devops/startup/catalog.yaml", "utf8"),
+    ) as Record<string, unknown>;
+    const split = parse("[GKE Standard (private, DNS endpoint)]") as string[];
+    expect(split).toEqual(["GKE Standard (private", "DNS endpoint)"]);
+    expect(
+      pipelineFileSchema.safeParse({ ...base, stack: split }).success,
+    ).toBe(false);
+    expect(
+      pipelineFileSchema.safeParse({
+        ...base,
+        stack: ["GKE Standard (private, DNS endpoint)"],
+      }).success,
+    ).toBe(true);
   });
 });

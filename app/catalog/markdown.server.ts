@@ -7,35 +7,111 @@
  * dangerouslySetInnerHTML only because it is produced here, from repository
  * files, by this renderer.
  */
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
 import MarkdownIt from "markdown-it";
+import { BASE_PATH } from "../../site.config";
+import { IDENTITY } from "../content/identity";
+import { LOCALES, type Locale } from "../content/types";
+import { infrastructurePath, pipelinePath } from "../routes.manifest";
+import { fileAnchor, groupAnchor, groupFiles } from "./files";
 import { highlight } from "./highlight.server";
+import { exampleFileOf, sameExample, targetFragment } from "./links";
 
 export interface RenderedReadme {
-  html: string;
+  /** One rendering per locale: links into the site carry the locale. */
+  html: Record<Locale, string>;
   headings: { id: string; text: string }[];
 }
 
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "-");
+/** Where the README lives and where its links may point. */
+export interface ReadmeContext {
+  /** Repository path of the README's directory, e.g. "catalog/pipelines/devops/startup". */
+  dir: string;
+  /** GitHub URL that repository paths are appended to, e.g. "https://github.com/o/r/blob/main". */
+  blobRoot: string;
+  /** URL prefix of every site page: the base path without its trailing slash ("/portfolio"). */
+  base: string;
+  /** Repository root on disk, to check that link targets exist. */
+  root: string;
+  /** Files the page shows in its Files section, in display order. */
+  files: readonly string[];
 }
 
 /**
- * @param source   README Markdown
- * @param blobBase GitHub URL of the README's directory, used to turn relative
- *                 links ("./.github/workflows/ci.yml") into absolute ones.
+ * Heading id as GitHub computes it (github-slugger): lower case, punctuation
+ * and symbols removed, each space a hyphen. READMEs link to sections with
+ * GitHub's anchors, so the same anchor must work on the site (UX-15).
  */
-export async function renderReadme(source: string, blobBase: string): Promise<RenderedReadme> {
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .replace(/ /g, "-");
+}
+
+/** Context of a catalogue README in this repository and on this site. */
+export function readmeContext(dir: string, files: readonly { path: string }[]): ReadmeContext {
+  return {
+    dir,
+    blobRoot: `${IDENTITY.repo}/blob/main`,
+    base: BASE_PATH.replace(/\/$/, ""),
+    root: process.cwd(),
+    files: groupFiles(files).flatMap((g) => g.files.map((f) => f.path)),
+  };
+}
+
+/**
+ * Href of a relative README link (UX-15): a page or file anchor on the site
+ * when the site renders the target, its GitHub URL otherwise. Fails the build
+ * on a link to a file that does not exist, which GitHub would show as a 404.
+ */
+function resolveRelative(href: string, ctx: ReadmeContext, locale: Locale): string {
+  const hashAt = href.indexOf("#");
+  const target = hashAt === -1 ? href : href.slice(0, hashAt);
+  const fragment = hashAt === -1 ? "" : href.slice(hashAt);
+  const repoPath = path.posix.normalize(path.posix.join(ctx.dir, decodeURI(target)));
+  if (repoPath.startsWith("../")) throw new Error(`catalog: ${ctx.dir}/README.md links outside the repository: ${href}`);
+  if (!existsSync(path.join(ctx.root, repoPath))) {
+    throw new Error(`catalog: ${ctx.dir}/README.md links to a missing file: ${href}`);
+  }
+  const github = `${ctx.blobRoot}/${encodeURI(repoPath)}${fragment}`;
+  const file = exampleFileOf(repoPath);
+  if (!file) return github;
+  const isDir = statSync(path.join(ctx.root, repoPath)).isDirectory();
+
+  if (sameExample(file, ctx.dir)) {
+    if (file.file === "README.md") return fragment || "#readme";
+    if (isDir) {
+      // A top-level folder has its own heading in the Files section; a deeper
+      // one starts at its first file there.
+      if (!file.file.includes("/") && ctx.files.some((f) => f.startsWith(`${file.file}/`))) return `#${groupAnchor(file.file)}`;
+      const first = ctx.files.find((f) => f.startsWith(`${file.file}/`));
+      return first ? `#${fileAnchor(first)}` : github;
+    }
+    return ctx.files.includes(file.file) ? `#${fileAnchor(file.file)}` : github; // e.g. catalog.yaml, not shown
+  }
+  if (isDir) {
+    throw new Error(`catalog: ${ctx.dir}/README.md links to a folder of another example; link its README or a file: ${href}`);
+  }
+  const anchor = targetFragment(file, fragment);
+  const page =
+    file.collection === "pipelines"
+      ? pipelinePath(locale, file.discipline, file.tier)
+      : infrastructurePath(locale, file.discipline, file.tier);
+  return `${ctx.base}${page}${anchor}`;
+}
+
+/**
+ * @param source README Markdown
+ * @param ctx    the README's location, used to resolve its relative links
+ */
+export async function renderReadme(source: string, ctx: ReadmeContext): Promise<RenderedReadme> {
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
   const env: { headings: { id: string; text: string }[] } = { headings: [] };
 
   // Collect fences first: highlighting is async, markdown-it rendering is not.
-  const fences = md.parse(source, env).filter((t) => t.type === "fence");
+  const fences = md.parse(source, {}).filter((t) => t.type === "fence");
   const highlighted = new Map<string, string>();
   for (const f of fences) {
     const lang = f.info.trim().split(/\s+/)[0] ?? "";
@@ -78,23 +154,29 @@ export async function renderReadme(source: string, blobBase: string): Promise<Re
       }
       if (open.tag !== "h2" && open.tag !== "h3") continue;
       let id = slugify(inline.content) || "section";
-      for (let n = 2; used.has(id); n++) id = `${slugify(inline.content)}-${n}`;
+      for (let n = 1; used.has(id); n++) id = `${slugify(inline.content)}-${n}`;
       used.add(id);
       open.attrSet("id", id);
       if (open.tag === "h2") env.headings.push({ id, text: inline.content });
     }
   });
 
-  // Relative links → GitHub; external links don't leak the referrer.
+  // Relative links → the site or GitHub (resolveRelative); external links
+  // don't leak the referrer. The README's own href is kept in token.meta, so
+  // each locale's rendering resolves it afresh.
   const defaultLinkOpen = md.renderer.rules.link_open;
   md.renderer.rules.link_open = (tokens, idx, options, renderEnv, self) => {
     const token = tokens[idx];
-    const raw = token?.attrGet("href");
-    const href = raw == null ? null : String(raw);
-    if (token && href && !/^(https?:|mailto:|#)/.test(href)) {
-      token.attrSet("href", new URL(href.replace(/^\.\//, ""), `${blobBase}/`).toString());
+    if (!token) return "";
+    const locale = (renderEnv as { locale?: Locale } | undefined)?.locale;
+    if (!locale) throw new Error("renderReadme: rendered without a locale");
+    const meta = (token.meta ??= { href: token.attrGet("href") }) as { href: string | null };
+    const original = meta.href;
+    if (original != null) {
+      const href = /^(https?:|mailto:|#)/.test(original) ? original : resolveRelative(original, ctx, locale);
+      token.attrSet("href", href);
+      if (/^https?:/.test(href)) token.attrSet("rel", "noreferrer");
     }
-    if (token && /^https?:/.test(String(token.attrGet("href") ?? ""))) token.attrSet("rel", "noreferrer");
     return defaultLinkOpen
       ? defaultLinkOpen(tokens, idx, options, renderEnv, self)
       : self.renderToken(tokens, idx, options);
@@ -104,6 +186,10 @@ export async function renderReadme(source: string, blobBase: string): Promise<Re
   md.renderer.rules.table_open = () => '<div class="table-wrap" tabindex="0"><table>\n';
   md.renderer.rules.table_close = () => "</table></div>\n";
 
-  const html = md.render(source, env);
+  // Parse once (headings and ids are computed here), render once per locale.
+  const tokens = md.parse(source, env);
+  const html = Object.fromEntries(
+    LOCALES.map((locale) => [locale, md.renderer.render(tokens, md.options, { locale })]),
+  ) as Record<Locale, string>;
   return { html, headings: env.headings };
 }

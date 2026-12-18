@@ -15,7 +15,7 @@ import type { z } from "zod";
 import { IDENTITY } from "../content/identity";
 import { buildGraph, type WorkflowGraph } from "./graph";
 import { highlight, languageOf } from "./highlight.server";
-import { renderReadme, type RenderedReadme } from "./markdown.server";
+import { readmeContext, renderReadme, type RenderedReadme } from "./markdown.server";
 import {
   DISCIPLINES,
   TIERS,
@@ -162,10 +162,7 @@ async function loadPipeline(discipline: DisciplineFile, tier: Tier): Promise<Pip
   const { graphs, files } = await loadExampleFiles(dir, meta.entrypoints);
 
   const repoPath = `catalog/pipelines/${discipline.id}/${tier}`;
-  const readme = await renderReadme(
-    await readFile(path.join(dir, "README.md"), "utf8"),
-    `${IDENTITY.repo}/blob/main/${repoPath}`,
-  );
+  const readme = await renderReadme(await readFile(path.join(dir, "README.md"), "utf8"), readmeContext(repoPath, files));
 
   return {
     meta,

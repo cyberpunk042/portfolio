@@ -7,28 +7,16 @@ title:
   fr: Un projet par frontière de confiance, des grappes GPU privées, des exécuteurs éphémères et un service par GitOps, en code
 summary:
   en: >-
-    The Google Cloud, GitHub and Kubernetes side of the MLOps Enterprise pipeline, in its own repository. Four projects, one
-    per trust boundary: security (Cloud KMS keys, state, identities), ml (immutable model registry, add-only DVC bucket,
-    MLflow on Cloud Run with a passwordless, private, highly available Cloud SQL), training and serving, each a private GKE
-    cluster reached only through its IAM-checked DNS endpoint. The pipeline's runner groups are Actions Runner Controller
-    scale sets with ephemeral, restricted runners: GPU nodes that scale from zero for training, a tainted pool with read-only
-    access to InferenceServices for deployment. Their GitHub App keys go from Secret Manager into the cluster, never through
-    Terraform. Argo CD, which has no password, may create only InferenceServices for the model. Every store uses a
-    customer-managed key. Every plan is checked against policies as code, main is reached through a merge queue, training
-    is applied on merge and production only with a ticket, outside freezes and after approval, and drift is reported every
-    night.
+    The Google Cloud, GitHub and Kubernetes side of the MLOps Enterprise pipeline, in its own repository: four projects,
+    one per trust boundary, with private GKE clusters for training and serving. Ephemeral Actions Runner Controller
+    runners train on GPU nodes that scale from zero; Argo CD may create only the model's InferenceServices. Every store
+    uses a customer-managed key, and production is applied only with a ticket, outside freezes and after approval.
   fr: >-
-    Le côté Google Cloud, GitHub et Kubernetes du pipeline MLOps Enterprise, dans son propre dépôt. Quatre projets, un par
-    frontière de confiance : sécurité (clés Cloud KMS, état, identités), ml (registre de modèles immuable, bucket DVC en
-    ajout seul, MLflow sur Cloud Run avec une base Cloud SQL privée, hautement disponible et sans mot de passe),
-    entraînement et service, chacun une grappe GKE privée joignable uniquement par son point d'accès DNS vérifié par IAM.
-    Les groupes d'exécuteurs du pipeline sont des ensembles Actions Runner Controller aux exécuteurs éphémères et
-    restreints : des nœuds GPU qui partent de zéro pour l'entraînement, un pool isolé avec un accès en lecture seule aux
-    InferenceServices pour le déploiement. Leurs clés d'App GitHub passent de Secret Manager à la grappe, jamais par
-    Terraform. Argo CD, sans mot de passe, ne peut créer que les InferenceServices du modèle. Chaque stockage utilise une
-    clé gérée par le client. Chaque plan est vérifié par des politiques en code, main n'est atteint que par une file de
-    fusion, l'entraînement est appliqué à la fusion et la production seulement avec un billet, hors des périodes de gel et
-    après approbation, et les dérives sont signalées chaque nuit.
+    Le côté Google Cloud, GitHub et Kubernetes du pipeline MLOps Enterprise, dans son propre dépôt : quatre projets, un
+    par frontière de confiance, avec des grappes GKE privées pour l'entraînement et le service. Des exécuteurs éphémères
+    Actions Runner Controller entraînent sur des nœuds GPU qui partent de zéro ; Argo CD ne peut créer que les
+    InferenceServices du modèle. Chaque stockage utilise une clé gérée par le client, et la production n'est appliquée
+    qu'avec un billet, hors des périodes de gel et après approbation.
 tool: terraform
 clouds: [gcp, github]
 status: statically-validated
@@ -45,7 +33,7 @@ roots:
   - training/runners
   - serving/cluster
   - serving/platform
-stack: [Terraform 1.17, google provider 8.12, github provider 6.13, helm provider 3.3, kubernetes provider 3.6, GKE Standard (private, DNS endpoint), Dataplane V2, GPU node pools, Actions Runner Controller 0.15, Argo CD 3.6, Secret Manager secret sync, Cloud KMS, Cloud Run, Cloud SQL for PostgreSQL, Cloud SQL Auth Proxy, MLflow 3.18, Artifact Registry, Cloud Storage, Workload Identity Federation, GitHub Apps, Conftest, TFLint, Trivy, Checkov]
+stack: [Terraform 1.17, google provider 8.12, github provider 6.13, helm provider 3.3, kubernetes provider 3.6, "GKE Standard (private, DNS endpoint)", Dataplane V2, GPU node pools, Actions Runner Controller 0.15, Argo CD 3.6, Secret Manager secret sync, Cloud KMS, Cloud Run, Cloud SQL for PostgreSQL, Cloud SQL Auth Proxy, MLflow 3.18, Artifact Registry, Cloud Storage, Workload Identity Federation, GitHub Apps, Conftest, TFLint, Trivy, Checkov]
 controls:
   - remote-state
   - keyless-ci

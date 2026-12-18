@@ -8,7 +8,7 @@ One repository holds the model code, its pipeline (`ml-ci-cd.yml`) and this code
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 1–15 engineers, one or two of them doing ML alongside product work |
 | Models | One model in production, trained on a CI runner in minutes |

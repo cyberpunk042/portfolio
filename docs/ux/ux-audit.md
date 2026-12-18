@@ -6,6 +6,7 @@
 | **Build audited** | `main` at `b1ef22f` (after the pipeline catalogue was merged)                                              |
 | **Date**          | 2026-12-16                                                                                                 |
 | **Status**        | All 12 findings fixed, one commit each; re-measured on the final build in [§7](#7-results-after-the-fixes) |
+| **Follow-up**     | [Round 2](./ux-audit-round-2.md): the Infrastructure catalogue and long pages on phones                    |
 
 ## 1. Why this audit exists
 

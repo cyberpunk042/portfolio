@@ -16,7 +16,7 @@ import { IDENTITY } from "../content/identity";
 import { checkControls, CATALOG_ROOT, getCatalog, loadExampleFiles, readYaml, type CatalogFile } from "./catalog.server";
 import type { WorkflowGraph } from "./graph";
 import { DISCIPLINES, INFRA_STACKS, TIERS, type Discipline, type Tier } from "./ids";
-import { renderReadme, type RenderedReadme } from "./markdown.server";
+import { readmeContext, renderReadme, type RenderedReadme } from "./markdown.server";
 import { disciplineFileSchema, stackFileSchema, type DisciplineFile, type StackFile } from "./schema";
 import { countByType, isLocalSource, parseTerraformFile, type TerraformBlock } from "./terraform";
 
@@ -151,7 +151,7 @@ async function loadStack(discipline: DisciplineFile, tier: Tier): Promise<Stack>
   const repoPath = `catalog/infrastructure/${discipline.id}/${tier}`;
   return {
     meta,
-    readme: await renderReadme(await readFile(path.join(dir, "README.md"), "utf8"), `${IDENTITY.repo}/blob/main/${repoPath}`),
+    readme: await renderReadme(await readFile(path.join(dir, "README.md"), "utf8"), readmeContext(repoPath, files)),
     graphs,
     files,
     inventory,

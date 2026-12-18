@@ -6,7 +6,7 @@ The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/de
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 1–15 engineers, one product, nobody dedicated to infrastructure |
 | Cloud | One Google Cloud project per product |

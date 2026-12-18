@@ -23,7 +23,7 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 15–100 engineers, several teams, one or two people who own security |
 | Cloud | One AWS account for the product, staging and production side by side (as in [DevOps · Scale-up](../../devops/scaleup/README.md)) |

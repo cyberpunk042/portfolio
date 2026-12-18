@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface TocItem {
   id: string;
@@ -6,11 +6,21 @@ export interface TocItem {
   children?: readonly { id: string; label: string }[];
 }
 
-/** Distance below the viewport top at which a heading counts as "reached". */
+/**
+ * Distance below the viewport top at which a heading counts as "reached":
+ * below the sticky header and, on narrow screens, the section bar (UX-16).
+ * The bar is measured even while it is not shown yet, so the line does not
+ * move when it appears.
+ */
 function readingLine(): number {
   const header = document.querySelector(".site-header");
   const sticky = header && getComputedStyle(header).position === "sticky";
-  return (sticky ? header.getBoundingClientRect().height : 0) + 24;
+  const bar = document.querySelector(".section-bar");
+  return (
+    (sticky ? header.getBoundingClientRect().height : 0) +
+    (bar ? bar.getBoundingClientRect().height : 0) +
+    24
+  );
 }
 
 /**
@@ -63,15 +73,145 @@ function useActiveSection(ids: readonly string[]): string | null {
   return active;
 }
 
+function TocList({
+  items,
+  active,
+}: {
+  items: readonly TocItem[];
+  active: string | null;
+}) {
+  const activeTop = topOf(items, active)?.id ?? null;
+  return (
+    <ol>
+      {items.map((item) => (
+        <li key={item.id}>
+          <a
+            href={`#${item.id}`}
+            aria-current={active === item.id ? "location" : undefined}
+            className={
+              activeTop === item.id && active !== item.id
+                ? "page-toc__ancestor"
+                : undefined
+            }
+          >
+            {item.label}
+          </a>
+          {item.children && item.children.length > 0 ? (
+            <ol>
+              {item.children.map((c) => (
+                <li key={c.id}>
+                  <a
+                    href={`#${c.id}`}
+                    aria-current={active === c.id ? "location" : undefined}
+                  >
+                    {c.label}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Top-level entry that is, or contains, the active section. */
+function topOf(items: readonly TocItem[], active: string | null) {
+  return items.find(
+    (i) => i.id === active || (i.children ?? []).some((c) => c.id === active),
+  );
+}
+
 /**
- * "On this page" list with the current section highlighted (UX-3). Without
- * JavaScript it is a plain list of jump links.
+ * Narrow screens (UX-16): a bar fixed under the header that names the
+ * current section and opens the page's contents in a popover (Escape and a
+ * tap outside close it; the browser wires aria-expanded). Shown once the
+ * reader has scrolled into the page; hidden on wide screens, where the rail
+ * itself is sticky. Without JavaScript it never shows.
+ */
+function SectionBar({
+  label,
+  currentLabel,
+  items,
+  active,
+}: {
+  label: string;
+  currentLabel: string;
+  items: readonly TocItem[];
+  active: string | null;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  // On opening, bring the current entry into the panel's view.
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const onToggle = () => {
+      if (!element.matches(":popover-open")) return;
+      element
+        .querySelector('[aria-current="location"]')
+        ?.scrollIntoView({ block: "nearest" });
+    };
+    element.addEventListener("toggle", onToggle);
+    return () => {
+      element.removeEventListener("toggle", onToggle);
+    };
+  }, []);
+  const top = topOf(items, active);
+  const child =
+    top && top.id !== active
+      ? top.children?.find((c) => c.id === active)
+      : undefined;
+  return (
+    <div className={`section-bar${top ? " section-bar--active" : ""}`}>
+      <p className="section-bar__current">
+        <span className="visually-hidden">{currentLabel}: </span>
+        {top ? top.label : null}
+        {child ? (
+          <>
+            <span aria-hidden="true"> › </span>
+            <span className="visually-hidden">, </span>
+            {child.label}
+          </>
+        ) : null}
+      </p>
+      <button
+        type="button"
+        className="section-bar__button"
+        popoverTarget="section-bar-contents"
+      >
+        {label}
+      </button>
+      <div
+        ref={panel}
+        id="section-bar-contents"
+        className="section-bar__panel page-toc"
+        popover="auto"
+        aria-label={label}
+        onClick={(event) => {
+          // A followed link closes the panel; the browser then scrolls.
+          if ((event.target as Element).closest("a"))
+            panel.current?.hidePopover();
+        }}
+      >
+        <TocList items={items} active={active} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "On this page" list with the current section highlighted (UX-3), and its
+ * narrow-screen section bar (UX-16). Without JavaScript it is a plain list of
+ * jump links.
  */
 export function PageToc({
   label,
+  currentLabel,
   items,
 }: {
   label: string;
+  currentLabel: string;
   items: readonly TocItem[];
 }) {
   const ids = items.flatMap((i) => [
@@ -79,47 +219,21 @@ export function PageToc({
     ...(i.children ?? []).map((c) => c.id),
   ]);
   const active = useActiveSection(ids);
-  const activeTop =
-    items.find(
-      (i) => i.id === active || (i.children ?? []).some((c) => c.id === active),
-    )?.id ?? null;
 
   return (
-    <nav className="page-toc" aria-label={label}>
-      <p className="rail__title" aria-hidden="true">
-        {label}
-      </p>
-      <ol>
-        {items.map((item) => (
-          <li key={item.id}>
-            <a
-              href={`#${item.id}`}
-              aria-current={active === item.id ? "location" : undefined}
-              className={
-                activeTop === item.id && active !== item.id
-                  ? "page-toc__ancestor"
-                  : undefined
-              }
-            >
-              {item.label}
-            </a>
-            {item.children && item.children.length > 0 ? (
-              <ol>
-                {item.children.map((c) => (
-                  <li key={c.id}>
-                    <a
-                      href={`#${c.id}`}
-                      aria-current={active === c.id ? "location" : undefined}
-                    >
-                      {c.label}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <>
+      <nav className="page-toc" aria-label={label}>
+        <p className="rail__title" aria-hidden="true">
+          {label}
+        </p>
+        <TocList items={items} active={active} />
+      </nav>
+      <SectionBar
+        label={label}
+        currentLabel={currentLabel}
+        items={items}
+        active={active}
+      />
+    </>
   );
 }

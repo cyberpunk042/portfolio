@@ -11,7 +11,7 @@ The promise of the pipeline, **CI never holds cluster credentials**, holds here 
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 100+ engineers, many services in one monorepo, a platform team, a change-approval process with tickets and freezes |
 | Cloud | An AWS organisation: one account for shared services, one per environment, IAM Identity Center for people |

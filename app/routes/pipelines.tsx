@@ -4,7 +4,7 @@ import { catalogIndexView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
-import { pipelinePath } from "../routes.manifest";
+import { pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/pipelines";
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -29,6 +29,11 @@ export default function Pipelines({ loaderData }: Route.ComponentProps) {
     <section className="page">
       <h1>{ui.title}</h1>
       <p className="lead">{ui.intro}</p>
+      <p className="cross-link">
+        <Link to={pagePath("infrastructure", locale)}>
+          {UI[locale].infra.toInfrastructure} →
+        </Link>
+      </p>
 
       <dl className="tier-legend">
         {tiers.map((t) => (

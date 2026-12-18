@@ -1,12 +1,12 @@
 import { Link } from "react-router";
 import { CatalogCard } from "../components/CatalogCard";
-import { isDiscipline } from "../catalog/ids";
+import { INFRA_DISCIPLINES, isDiscipline } from "../catalog/ids";
 import { disciplineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
-import { pagePath, pipelinePath } from "../routes.manifest";
+import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/pipeline-discipline";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -50,6 +50,13 @@ export default function PipelineDiscipline({
     <section className="page">
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
+      {INFRA_DISCIPLINES.includes(id) ? (
+        <p className="cross-link">
+          <Link to={infrastructurePath(locale, id)}>
+            {UI[locale].infra.toInfrastructure} →
+          </Link>
+        </p>
+      ) : null}
 
       <section className="section">
         <h2 id="compare-title">{ui.compare}</h2>

@@ -7,19 +7,17 @@ title:
   fr: Détection pour toute l'organisation, une archive de journaux que personne ne peut modifier et des garde-fous qu'aucun compte ne peut lever, en code
 summary:
   en: >-
-    The AWS organisation and the GitHub organisation, secured from a dedicated security repository whose CI never holds management-account credentials. A security account,
-    delegated administrator of GuardDuty, Security Hub (central configuration, FSBP and CIS 3.0), Inspector, Access Analyzer, AWS Config and StackSets, enrols every existing and
-    new account. Every API call goes to an organisation trail and every configuration change to a log-archive account, under an Object Lock COMPLIANCE archive. SCPs keep any
-    account from switching the security services off, creating IAM users or leaving the home region; an RCP draws a data perimeter around the organisation; an EC2 declarative
-    policy blocks public AMIs and snapshots. On GitHub, actions are allow-listed and pinned by SHA, and every default branch requires the central security workflow and CodeQL
-    results.
+    The AWS and GitHub organisations, secured from a dedicated security repository whose CI never holds
+    management-account credentials. A security account administers GuardDuty, Security Hub, Inspector, Access Analyzer
+    and AWS Config for every account; an organisation trail and a log-archive account keep an Object Lock archive. SCPs,
+    an RCP data perimeter and an EC2 declarative policy set the guardrails; on GitHub, actions are allow-listed and
+    pinned by SHA.
   fr: >-
-    L'organisation AWS et l'organisation GitHub, sécurisées depuis un dépôt de sécurité dédié dont la CI ne détient jamais d'identifiants du compte de gestion. Un compte de
-    sécurité, administrateur délégué de GuardDuty, Security Hub (configuration centrale, FSBP et CIS 3.0), Inspector, Access Analyzer, AWS Config et StackSets, inscrit chaque
-    compte existant et nouveau. Chaque appel d'API part vers une piste d'organisation et chaque changement de configuration vers un compte d'archivage, sous une archive Object
-    Lock en mode COMPLIANCE. Des SCP empêchent tout compte de désactiver les services de sécurité, de créer des utilisateurs IAM ou de quitter la région d'attache; une RCP trace
-    un périmètre de données autour de l'organisation; une politique déclarative EC2 bloque les AMI et instantanés publics. Sur GitHub, les actions sont sur liste blanche et
-    épinglées par SHA, et chaque branche par défaut exige le workflow de sécurité central et les résultats CodeQL.
+    Les organisations AWS et GitHub, sécurisées depuis un dépôt de sécurité dédié dont la CI ne détient jamais
+    d'identifiants du compte de gestion. Un compte de sécurité administre GuardDuty, Security Hub, Inspector, Access
+    Analyzer et AWS Config pour chaque compte ; une piste d'organisation et un compte d'archivage conservent une archive
+    Object Lock. Des SCP, un périmètre de données par RCP et une politique déclarative EC2 posent les garde-fous ; sur
+    GitHub, les actions sont sur liste blanche et épinglées par SHA.
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

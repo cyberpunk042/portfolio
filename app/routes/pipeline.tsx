@@ -107,6 +107,7 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
           />
           <PageToc
             label={ui.onThisPage}
+            currentLabel={ui.currentSection}
             items={[
               { id: "overview", label: ui.overview },
               { id: "graph", label: ui.graph },

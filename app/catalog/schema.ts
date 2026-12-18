@@ -12,6 +12,31 @@ export type { Discipline, Tier } from "./ids";
 const localized = z.object({ en: z.string().min(1), fr: z.string().min(1) }).strict();
 export type Localized = z.infer<typeof localized>;
 
+/**
+ * Word limits of a card summary (UX-17). Summaries are read side by side on
+ * the index pages and as the lead of each page; past these lengths the index
+ * turns into a wall of text (round-2 audit: 61-164 words made the
+ * infrastructure index 5 screens long). French runs about 20 % longer.
+ */
+export const SUMMARY_MAX_WORDS = { en: 70, fr: 90 } as const;
+const words = (text: string) => text.trim().split(/\s+/).length;
+const cardSummary = z
+  .object({
+    en: z
+      .string()
+      .min(1)
+      .refine((s) => words(s) <= SUMMARY_MAX_WORDS.en, {
+        error: `at most ${String(SUMMARY_MAX_WORDS.en)} words`,
+      }),
+    fr: z
+      .string()
+      .min(1)
+      .refine((s) => words(s) <= SUMMARY_MAX_WORDS.fr, {
+        error: `at most ${String(SUMMARY_MAX_WORDS.fr)} words`,
+      }),
+  })
+  .strict();
+
 export const tiersFileSchema = z
   .object({
     tiers: z
@@ -47,18 +72,40 @@ export const disciplineFileSchema = z
 
 export const STATUSES = ["statically-validated", "executed"] as const;
 
+/**
+ * A stack chip (UX-20). In a YAML flow sequence an unquoted comma ends the
+ * item, so "GKE Standard (private, DNS endpoint)" silently became two chips;
+ * unbalanced brackets are the trace that split leaves behind.
+ */
+function balanced(text: string): boolean {
+  let depth = 0;
+  for (const c of text) {
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
+}
+const stackItem = z
+  .string()
+  .min(1)
+  .refine(balanced, {
+    error:
+      "unbalanced brackets: quote an item that contains a comma in a [a, b] list",
+  });
+
 export const pipelineFileSchema = z
   .object({
     id: z.string().regex(/^[a-z]+-[a-z]+$/),
     discipline: z.enum(DISCIPLINES),
     tier: z.enum(TIERS),
     title: localized,
-    summary: localized,
+    summary: cardSummary,
     platform: z.literal("github-actions"),
     status: z.enum(STATUSES),
     /** Workflows drawn as graphs, in display order (relative paths). */
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
-    stack: z.array(z.string().min(1)).min(1),
+    stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
   .strict();
@@ -72,14 +119,14 @@ export const stackFileSchema = z
     /** Id of the pipeline that deploys to this infrastructure. */
     pipeline: z.string().regex(/^[a-z]+-[a-z]+$/),
     title: localized,
-    summary: localized,
+    summary: cardSummary,
     tool: z.literal("terraform"),
     clouds: z.array(z.enum(["aws", "gcp", "azure", "github"])).min(1),
     status: z.enum(STATUSES),
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
     /** Terraform root modules (directories with their own state), in apply order. */
     roots: z.array(z.string().regex(/^[a-z0-9][a-z0-9/_-]*$/)).min(1),
-    stack: z.array(z.string().min(1)).min(1),
+    stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
   .strict();

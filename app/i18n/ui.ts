@@ -83,6 +83,7 @@ export interface UiStrings {
     compareIntro: string;
     control: string;
     onThisPage: string;
+    currentSection: string;
     overview: string;
     graph: string;
     graphIntro: string;
@@ -137,6 +138,10 @@ export interface UiStrings {
     status: Record<"statically-validated" | "executed", string>;
     clouds: string;
     pipeline: string;
+    /** Link from the pipelines index and discipline pages to the matching infrastructure page (UX-18). */
+    toInfrastructure: string;
+    /** Link from the infrastructure index and discipline pages to the matching pipelines page (UX-18). */
+    toPipelines: string;
     /** Link from a pipeline page to its stack. */
     deploysTo: string;
     /** Home page section. */
@@ -257,6 +262,7 @@ export const UI: Record<Locale, UiStrings> = {
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
       onThisPage: "On this page",
+      currentSection: "Current section",
       overview: "Overview",
       graph: "Pipeline graph",
       graphIntro:
@@ -324,6 +330,8 @@ export const UI: Record<Locale, UiStrings> = {
       clouds: "Providers",
       pipeline: "Pipeline",
       deploysTo: "The infrastructure it deploys to",
+      toInfrastructure: "The infrastructure these pipelines deploy to",
+      toPipelines: "The pipelines that deploy to these stacks",
       homeIntro:
         "The Terraform behind the pipelines: what each one deploys to, with its own plan, policy and apply workflow.",
       open: "Open the infrastructure catalogue",
@@ -441,6 +449,7 @@ export const UI: Record<Locale, UiStrings> = {
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",
       onThisPage: "Sur cette page",
+      currentSection: "Section en cours",
       overview: "Aperçu",
       graph: "Graphe du pipeline",
       graphIntro:
@@ -510,6 +519,8 @@ export const UI: Record<Locale, UiStrings> = {
       clouds: "Fournisseurs",
       pipeline: "Pipeline",
       deploysTo: "L'infrastructure sur laquelle il déploie",
+      toInfrastructure: "L'infrastructure sur laquelle déploient ces pipelines",
+      toPipelines: "Les pipelines qui déploient sur ces piles",
       homeIntro:
         "Le Terraform derrière les pipelines : ce sur quoi chacun déploie, avec son propre workflow de plan, de politiques et d'application.",
       open: "Ouvrir le catalogue d'infrastructure",

@@ -16,7 +16,7 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 
 ## 1. Who this is for
 
-| | |
+| Aspect | Detail |
 |---|---|
 | Team | 1–15 engineers, nobody dedicated to security |
 | Cloud | One AWS account, no AWS Organizations yet |

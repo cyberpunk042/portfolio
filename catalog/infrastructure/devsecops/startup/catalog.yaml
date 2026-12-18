@@ -7,9 +7,15 @@ title:
   fr: La base de sécurité d'un compte AWS et les barrières du dépôt, en code
 summary:
   en: >-
-    What the Startup security pipeline leaves to settings, and the account it protects — Dependabot alerts and security updates, a main ruleset that requires security-gate from GitHub Actions only, and an AWS baseline: a multi-region CloudTrail signed and encrypted, GuardDuty with every protection plan explicit, IAM Access Analyzer, public sharing blocked, encrypted volumes and IMDSv2 by default, a security contact, a budget, and high-severity findings e-mailed. Its apply identity can reach only those services and cannot create any IAM principal.
+    What the Startup security pipeline leaves to settings, and the account it protects: Dependabot alerts and security
+    updates, a main ruleset that requires security-gate, and an AWS baseline — a signed, encrypted multi-region
+    CloudTrail, GuardDuty, IAM Access Analyzer, public sharing blocked, encryption and IMDSv2 by default, a budget, and
+    high-severity findings e-mailed. Its apply identity cannot create any IAM principal.
   fr: >-
-    Ce que le pipeline de sécurité Startup laisse aux réglages, et le compte qu'il protège — alertes et mises à jour de sécurité Dependabot, une règle sur main qui exige security-gate de GitHub Actions seulement, et une base AWS : CloudTrail multirégion signé et chiffré, GuardDuty avec chaque plan de protection explicite, IAM Access Analyzer, partage public bloqué, volumes chiffrés et IMDSv2 par défaut, un contact de sécurité, un budget, et les constats graves envoyés par courriel. Son identité d'apply n'atteint que ces services et ne peut créer aucun principal IAM.
+    Ce que le pipeline de sécurité Startup laisse aux réglages, et le compte qu'il protège : alertes et mises à jour de
+    sécurité Dependabot, une règle sur main qui exige security-gate, et une base AWS — CloudTrail multirégion signé et
+    chiffré, GuardDuty, IAM Access Analyzer, partage public bloqué, chiffrement et IMDSv2 par défaut, un budget, et les
+    constats graves envoyés par courriel. Son identité d'apply ne peut créer aucun principal IAM.
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

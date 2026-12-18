@@ -121,6 +121,7 @@ export default function StackPage({ loaderData }: Route.ComponentProps) {
           />
           <PageToc
             label={ui.onThisPage}
+            currentLabel={ui.currentSection}
             items={[
               { id: "overview", label: ui.overview },
               {

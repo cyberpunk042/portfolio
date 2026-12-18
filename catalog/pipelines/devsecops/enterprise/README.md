@@ -6,7 +6,7 @@
 >
 > **Scoped to:** GitHub Actions · open-source scanners · container deployed to Kubernetes for DAST · pipeline YAML + this document.
 
-| | |
+| Field | Value |
 |---|---|
 | **Status** | Reference implementation, statically validated (see §12) |
 | **Versions current as of** | 2026-12-16 |

@@ -7,16 +7,16 @@ title:
   fr: Un service de modèle, sa livraison sans clé et son journal de prédictions, en code
 summary:
   en: >-
-    Everything the MLOps Startup pipeline needs on Google Cloud: an Artifact Registry repository for images that carry their
-    model, the Cloud Run service sized for it, deploy and runtime identities, and Workload Identity Federation bound to the
-    repository's numeric ID. From the first day the model serves, every prediction it makes is routed to a partitioned
-    BigQuery dataset with a retention limit, so "what did the model see, and what did it answer?" always has an answer.
+    Everything the MLOps Startup pipeline needs on Google Cloud: an Artifact Registry repository for images that carry
+    their model, a Cloud Run service sized for it, deploy and runtime identities, and Workload Identity Federation. From
+    day one, every prediction is logged to a partitioned BigQuery dataset with a retention limit, so "what did the model
+    see, and what did it answer?" always has an answer.
   fr: >-
     Tout ce dont le pipeline MLOps Startup a besoin sur Google Cloud : un dépôt Artifact Registry pour des images qui
-    portent leur modèle, le service Cloud Run dimensionné pour lui, des identités de déploiement et d'exécution, et une
-    fédération d'identité liée à l'ID numérique du dépôt. Dès le premier jour de service, chaque prédiction est acheminée
-    vers un jeu de données BigQuery partitionné avec une durée de conservation, pour qu'on puisse toujours répondre à
-    « qu'a vu le modèle, et qu'a-t-il répondu ? ».
+    portent leur modèle, un service Cloud Run dimensionné pour lui, des identités de déploiement et d'exécution, et une
+    fédération d'identité. Dès le premier jour, chaque prédiction est consignée dans un jeu de données BigQuery
+    partitionné avec une durée de conservation, pour qu'on puisse toujours répondre à « qu'a vu le modèle, et qu'a-t-il
+    répondu ? ».
 tool: terraform
 clouds: [gcp]
 status: statically-validated
