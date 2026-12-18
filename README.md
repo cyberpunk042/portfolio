@@ -356,11 +356,10 @@ Defects found and fixed during that validation: SPA fallback and basename layout
 | P1       | Playwright smoke suite in CI against `npm run preview` (hydration, CSP violations, navigation, 404) — now covering the 9 infrastructure pages too |
 | P1       | Lighthouse CI budget (performance, accessibility ≥ 95)                                                                                            |
 | P2       | Run selected catalogue examples end to end in sandbox repositories and cloud accounts                                                             |
-| P2       | `sitemap.xml` generated from `prerenderPaths`; Open Graph image                                                                                   |
 | P2       | Mobile header refinement (navigation wraps at 390 px)                                                                                             |
 | P3       | Custom domain behind a header-capable proxy for full CSP and `frame-ancestors`                                                                    |
 
-Shipped since the last revision of this roadmap: the **IaC catalogue** (9 Terraform examples, `catalog-iac` CI job, `/infrastructure` pages in EN and FR).
+Shipped since the last revision of this roadmap: the **IaC catalogue** (9 Terraform examples, `catalog-iac` CI job, `/infrastructure` pages in EN and FR); `sitemap.xml` generated from `prerenderPaths`, and an Open Graph card (`og-image.png`; `og:image` + `twitter:card` on every page) — both gated by `verify-build`.
 
 ---
 

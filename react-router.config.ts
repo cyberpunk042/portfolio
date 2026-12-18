@@ -4,6 +4,7 @@ import { BASE_PATH } from "./site.config.ts";
 import { prerenderPaths } from "./app/routes.manifest.ts";
 import { applyContentSecurityPolicy } from "./scripts/csp.ts";
 import { relocateForPages } from "./scripts/pages-layout.ts";
+import { writeSitemap } from "./scripts/sitemap.ts";
 
 /**
  * Static hosting on GitHub Pages: no runtime server.
@@ -26,6 +27,7 @@ export default {
   async buildEnd({ reactRouterConfig }) {
     const client = path.join(reactRouterConfig.buildDirectory, "client");
     await relocateForPages(client, BASE_PATH);
+    await writeSitemap(client);
     await applyContentSecurityPolicy(client);
   },
 } satisfies Config;

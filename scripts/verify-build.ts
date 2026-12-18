@@ -50,6 +50,12 @@ for (const p of prerenderPaths) {
 if (!existsSync(path.join(CLIENT, "404.html")))
   problems.push("missing 404.html");
 
+// 2b. Open Graph card and sitemap (both referenced by the site / search engines)
+if (!existsSync(path.join(CLIENT, "og-image.png")))
+  problems.push("missing og-image.png (Open Graph card)");
+if (!existsSync(path.join(CLIENT, "sitemap.xml")))
+  problems.push("missing sitemap.xml");
+
 // 3. CSP integrity
 const htmlFiles = await listHtmlFiles(CLIENT);
 for (const file of htmlFiles) {
