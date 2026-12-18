@@ -1,18 +1,30 @@
 # DevSecOps — Enterprise: architecture & operations
 
-**What this is.** A complete security pipeline for a large organisation with compliance obligations: it scans secrets, code, libraries and container images on every change, publishes only images that passed, attacks a disposable copy of the running application, and lets Kubernetes refuse any image that does not carry the pipeline's signature. It is the full answer to the request quoted below.
+**What this is.** A complete security pipeline for a large organisation with compliance obligations. It scans secrets, code, libraries and container images on every change, and publishes only images that passed. It attacks a disposable copy of the running application. And it lets Kubernetes refuse any image that does not carry the pipeline's signature. It is the full answer to the request quoted below.
 
-**The problem it solves.** At this size a single missed finding can become a reportable incident, and auditors want evidence, not promises: which checks ran on the exact image in production, who built it, and which risks were accepted, by whom, until when. One scanner per category misses things another would catch. Passive web checks miss what only an actual attack reveals. And a signature means nothing if the cluster runs unsigned images anyway.
+**The problem it solves.** At this size a single missed finding can become a reportable incident. Auditors want evidence, not promises: which checks ran on the exact image in production, who built it, and which risks were accepted, by whom, until when. One scanner per category misses things another would catch. Passive web checks miss what only an actual attack reveals. And a signature means nothing if the cluster runs unsigned images anyway.
 
 **How it works**, in five steps:
 
 1. **Static checks, on every change.** Two tools per category: Gitleaks and TruffleHog for secrets (TruffleHog also tests whether a found credential still works), CodeQL and Semgrep for code, Dependency Review and OSV-Scanner for libraries. Each blocks only on findings that matter, and reports everything else to GitHub's Security tab.
 2. **Build once, scan the file.** The container image is built into a single file. Syft lists its contents, and Trivy and Grype both scan it; a fixable serious vulnerability or a secret inside the image blocks the change.
-3. **Publish exactly what was scanned.** For trusted changes only (not from forks or Dependabot), that same file is pushed to the registry, the pushed fingerprint is checked against the scanned one, and the image is signed with its contents list and scan result attached, without any stored signing key.
+3. **Publish exactly what was scanned.** For trusted changes only (not from forks or Dependabot), that same file is pushed to the registry. The pushed fingerprint is checked against the scanned one. The image is then signed, with its contents list and scan result attached, without any stored signing key.
 4. **Attack a disposable copy.** The published image is deployed into a temporary, locked-down namespace of a dedicated test cluster. ZAP crawls it and runs an active scan for up to 30 minutes; a High-risk finding blocks the change. The namespace is deleted afterwards.
 5. **One check, then the cluster checks again.** `security-gate` passes only when every stage passed. In production, Kyverno admits only images signed by this pipeline from `main`, with both attachments present. Accepted risks live in reviewed exception files, each with a ticket reference, and an expiry date where the tool supports one (§8).
 
-**What you need:** GitHub Code Security on private repositories, a dedicated Kubernetes cluster for the attack tests (Amazon EKS in this example; §6 shows the changes for Google GKE and Azure AKS), Kyverno on your clusters, and the organisation settings in §10. Plan a staged rollout (§11). **What you get:** two independent scanners wherever a miss is expensive, images whose scan, contents list and signature all refer to the same bytes, a real attack test on every trusted change, and clusters that refuse anything that did not come through the pipeline.
+**What you need:**
+
+- GitHub Code Security on private repositories;
+- a dedicated Kubernetes cluster for the attack tests: Amazon EKS in this example, and §6 shows the changes for Google GKE and Azure AKS;
+- Kyverno on your clusters, and the organisation settings in §10;
+- a staged rollout plan (§11).
+
+**What you get:**
+
+- two independent scanners wherever a miss is expensive;
+- images whose scan, contents list and signature all refer to the same bytes;
+- a real attack test on every trusted change;
+- clusters that refuse anything that did not come through the pipeline.
 
 > **Catalogue tier:** Enterprise (150+ engineers, compliance obligations). Builds on [Scale-up](../scaleup/README.md) with verified-secret detection, a second engine per scan category, active DAST in an ephemeral namespace, admission enforcement and expiring exceptions. This repository's own CI reuses `_secrets.yml`, `_sast.yml` and `_sca.yml` from this folder unchanged (a unit test fails if the copies drift).
 
@@ -287,7 +299,16 @@ flowchart LR
   GH[(GitHub OIDC)] -->|AssumeRoleWithWebIdentity| IAM[IAM role] -->|EKS access entry| Cluster
 ```
 
-**Sequence:** OIDC → kubeconfig → namespace (+ quota + NetworkPolicy) → `helm upgrade --install` with `image.repository` + `image.digest` → port-forward + readiness loop on `health-path` → ZAP AF plan → reports → teardown (`always()`), nightly janitor deletes `managed-by=devsecops-dast` namespaces older than 6 h.
+**Sequence:**
+
+1. OIDC sign-in, then kubeconfig.
+2. Namespace, with its quota and NetworkPolicy.
+3. `helm upgrade --install` with `image.repository` and `image.digest`.
+4. Port-forward, and a readiness loop on `health-path`.
+5. The ZAP AF plan, then its reports.
+6. Teardown, which always runs (`always()`).
+
+A nightly janitor deletes `managed-by=devsecops-dast` namespaces older than 6 h.
 
 **Why port-forward rather than Ingress:** no DNS/TLS/ingress-class dependency per run, and the target is never exposed beyond the runner. Port-forward traffic is not subject to NetworkPolicy, so the namespace can deny all egress outside itself while ZAP still reaches the app — the system under attack cannot pivot.
 

@@ -1,13 +1,21 @@
 # MLOps · Scale-up — a model registry, versioned data and two serving environments, as code
 
-**What this is.** The Terraform code, in its own repository, for the [MLOps · Scale-up pipeline](../../../pipelines/mlops/scaleup/README.md) on Google Cloud: a shared project with the image registry, the versioned training-data store and an MLflow model registry with its database, a staging project and a production project that each serve the model and log its predictions, every identity the ML pipeline uses, and the GitHub environments, reviewers and rules that gate it.
+**What this is.** The Terraform code, in its own repository, for the [MLOps · Scale-up pipeline](../../../pipelines/mlops/scaleup/README.md) on Google Cloud. It creates:
 
-**The problem it solves.** The pipeline needs a dozen pieces set up consistently: a data store a pull request can read but not change, a model registry only CI can reach, separate staging and production, and identities that each do one thing. Built by hand, the permissions grow too wide and the two environments drift apart. A model registry also holds the record of every model ever shipped, so its database password, backups and deletion protection matter.
+- a shared project with the image registry, the versioned training-data store, and an MLflow model registry with its database;
+- a staging project and a production project, each serving the model and logging its predictions;
+- every identity the ML pipeline uses;
+- the GitHub environments, reviewers and rules that gate it.
+
+**The problem it solves.** The pipeline needs a dozen pieces set up consistently. A pull request must be able to read the data store but not change it. Only CI may reach the model registry. Staging and production must be separate, and each identity must do one thing. Built by hand, the permissions grow too wide and the two environments drift apart. A model registry also holds the record of every model ever shipped, so its database password, backups and deletion protection matter.
 
 **How it works**, in four steps:
 
 1. **An administrator applies the bootstrap.** Everything that decides who may do what lives here and nowhere else: every service account, every trust between GitHub and Google, every project-level permission. The identities Terraform's own pipeline uses can create resources and grant access to *those* resources, but none of them can change who administers a project.
-2. **The shared resources apply first.** The image registry (with a cache of the images it pulls from GHCR), the data store, where training can add a data version but never delete or overwrite one, and MLflow on Cloud Run, reachable only with a Google-signed token, backed by a PostgreSQL database whose password never appears in a plan or in the state.
+2. **The shared resources apply first.**
+   - The image registry, with a cache of the images it pulls from GHCR.
+   - The data store, where training can add a data version but never delete or overwrite one.
+   - MLflow on Cloud Run, reachable only with a Google-signed token. Its PostgreSQL database password never appears in a plan or in the state.
 3. **Staging, then production, from one module.** Both call the same code and differ only in their arguments: service name, maximum instances, and reviewers. Production waits for a reviewer other than the author.
 4. **Each identity does one thing.** Pull requests read the data and the registry; `main` trains and builds; one deployer per environment may deploy that one service only, and only from its GitHub environment.
 
@@ -149,7 +157,7 @@ Each root keeps its state under its own prefix of the state bucket: `bootstrap/`
 
 ### 3.1 `bootstrap`: identities, trust, and what Terraform needs before it can run
 
-The rule of this root: **anything that decides who can do what at project level is here, and nothing else is.** The CI identities can create resources and grant access to *those resources* (a repository, a bucket, a service, a dataset, a secret), but none of them holds an IAM administration role. None can create a service account, change a trust, or grant a project-level role. The [identities file](./bootstrap/identities.tf) says so in its header, and a test asserts the exact role list of every apply identity.
+The rule of this root: **anything that decides who can do what at project level is here, and nothing else is.** The CI identities can create resources, and grant access to *those resources*: a repository, a bucket, a service, a dataset, a secret. None of them holds an IAM administration role. None can create a service account, change a trust, or grant a project-level role. The [identities file](./bootstrap/identities.tf) says so in its header, and a test asserts the exact role list of every apply identity.
 
 | Resource | File | Notes |
 |---|---|---|

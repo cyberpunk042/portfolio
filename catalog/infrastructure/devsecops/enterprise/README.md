@@ -1,6 +1,11 @@
 # DevSecOps · Enterprise — organisation-wide detection, a log archive nobody can edit, and guardrails no account can lift, as code
 
-**What this is.** The Terraform code, owned by the security team, that extends security to every account of an AWS organisation and every repository of a GitHub organisation: one log archive nobody can edit, threat detection and posture checks enrolled in every account automatically, organisation-wide rules that no account administrator can lift, and a minimum standard for every repository. It builds on [DevSecOps · Scale-up](../scaleup/README.md), which did the same for one account and one repository.
+**What this is.** The Terraform code, owned by the security team, that extends security to every account of an AWS organisation and every repository of a GitHub organisation. It builds on [DevSecOps · Scale-up](../scaleup/README.md), which did the same for one account and one repository. It provides:
+
+- one log archive nobody can edit;
+- threat detection and posture checks, enrolled in every account automatically;
+- organisation-wide rules that no account administrator can lift;
+- a minimum standard for every repository.
 
 **The problem it solves.** With many accounts and many teams, security cannot depend on each team turning things on. A new account may have no logging; an administrator of a compromised account could switch detection off or delete the evidence; data could be shared with outsiders; and one repository without code scanning is a gap in every audit. The security team also needs one place to see every finding, not one per account.
 
@@ -12,7 +17,19 @@
 4. **Rules no account can lift.** Organisation policies stop anyone, even an account's administrator, from disabling these services, touching the logs, leaving the organisation, creating IAM users or using another region. A data perimeter blocks access from outside the organisation, and public sharing of machine images and disk snapshots is blocked.
 5. **A floor for every repository.** In GitHub, only allow-listed actions pinned to a commit may run, workflow tokens are read-only by default, and every default branch must pass the central security workflow and CodeQL.
 
-**What you need:** an AWS organisation with a log-archive and a security account, an administrator with management-account access for the bootstrap, GitHub Enterprise Cloud with Code Security, a central security-workflow repository, and a test organisational unit to roll the rules out gradually (§6.6). **What you get:** evidence for every account that no account administrator can destroy, every finding in one place, controls that a compromised account cannot switch off, and the same minimum in every repository.
+**What you need:**
+
+- an AWS organisation with a log-archive and a security account;
+- an administrator with management-account access, for the bootstrap;
+- GitHub Enterprise Cloud with Code Security, and a central security-workflow repository;
+- a test organisational unit, to roll the rules out gradually (§6.6).
+
+**What you get:**
+
+- evidence for every account that no account administrator can destroy;
+- every finding in one place;
+- controls that a compromised account cannot switch off;
+- the same minimum in every repository.
 
 The infrastructure behind the [DevSecOps · Enterprise pipeline](../../../pipelines/devsecops/enterprise/README.md). The pipeline gates every change in every repository. This stack does the same for the estate those changes run in, across the whole AWS organisation and the whole GitHub organisation:
 

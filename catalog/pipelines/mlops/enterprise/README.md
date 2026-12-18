@@ -1,6 +1,12 @@
 # MLOps — Enterprise: signed, fair and reviewed models, released as GitOps canaries
 
-**What this is.** The machine-learning release pipeline for a large organisation whose models affect customers and are audited. It trains on the company's own runners with GPUs (the small example model does not need one; §3.2), blocks models that are less accurate or unfair to an age group, signs the model files, has a model-risk team approve each release, sends 10 % of production traffic to the new model before the rest, and retrains automatically when production data drifts away from the training data.
+**What this is.** The machine-learning release pipeline for a large organisation whose models affect customers and are audited. It:
+
+- trains on the company's own runners with GPUs (the small example model does not need one; §3.2);
+- blocks models that are less accurate, or unfair to an age group;
+- signs the model files, and has a model-risk team approve each release;
+- sends 10 % of production traffic to the new model before the rest;
+- retrains automatically when production data drifts away from the training data.
 
 **The problem it solves.** At this size, "the model passed its tests" is not enough. An auditor or regulator can ask, for any prediction: which exact model file made it, who built it from which code and data, whether it was checked for fairness, and who accepted the risk. A model can also be accurate overall yet systematically miss one group of customers. And a release that misbehaves in production must be stopped quickly, before it reaches everyone. The [Scale-up](../scaleup/README.md) tier, which this one builds on, answers none of these.
 
@@ -10,10 +16,22 @@
 2. **Sign and record.** The model and its reports are bundled, signed with the workflow's identity, and given a signed record of how and where they were built. The bundle is registered in MLflow.
 3. **Build only from verified files.** Before the container image is built, the signature and the build record are checked again. A file that was swapped in the registry or the bucket fails here.
 4. **Staging, then a human decision.** The pipeline writes the new image into the staging folder of a GitOps repository; Argo CD deploys it to Kubernetes, and a runner inside the cluster waits until it is ready and tests it. The model-risk team then approves or rejects, and the name of the approver is written onto the model's record.
-5. **Production, 10 % first.** Production receives the new model as a canary taking 10 % of traffic. After it has served traffic for a while, someone runs `ml-canary.yml`: if the canary has had enough requests, it compares their error rate and response time with the current model's, then sends the canary 100 % of traffic, or 0 % to roll it back. With too few requests it changes nothing.
+5. **Production, 10 % first.** Production receives the new model as a canary taking 10 % of traffic. After it has served traffic for a while, someone runs `ml-canary.yml`. If the canary has had enough requests, it compares their error rate and response time with the current model's. Then it sends the canary 100 % of traffic, or 0 % to roll it back. With too few requests it changes nothing.
 6. **Watch for drift.** Every night, yesterday's production inputs are compared with the data the current model was trained on. If too many features have shifted, a new release starts with fresh data, and it goes through every step above.
 
-**What you need:** a Google Cloud organisation with a Kubernetes cluster for GPU training runners and a serving cluster with KServe, Argo CD and Prometheus, an MLflow registry, a GitOps repository, and a model-risk team in GitHub (§6); the [infrastructure stack](../../../infrastructure/mlops/enterprise/README.md) creates the cloud side. **What you get:** for any prediction, proof of which signed bytes made it, from which code and data, checked for fairness and approved by whom; a production release that reaches 10 % of traffic first; and a rollback in minutes.
+**What you need:**
+
+- a Google Cloud organisation with a Kubernetes cluster for GPU training runners;
+- a serving cluster with KServe, Argo CD and Prometheus;
+- an MLflow registry, a GitOps repository, and a model-risk team in GitHub (§6).
+
+The [infrastructure stack](../../../infrastructure/mlops/enterprise/README.md) creates the cloud side.
+
+**What you get:**
+
+- for any prediction, proof of which signed bytes made it, from which code and data, checked for fairness and approved by whom;
+- a production release that reaches 10 % of traffic first;
+- a rollback in minutes.
 
 > **Size:** 150+ engineers, an ML platform team, a model risk function, models that affect customers and are subject to audit.
 > **Goal:** for any prediction served in production, you can prove:

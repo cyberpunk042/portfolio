@@ -1,12 +1,12 @@
 # DevOps · Startup — a Cloud Run service and its keyless delivery, as code
 
-**What this is.** The Terraform code that creates everything the [DevOps · Startup pipeline](../../../pipelines/devops/startup/README.md) deploys to and authenticates with, on Google Cloud: the container registry, the Cloud Run service, the identities the pipeline uses, and the trust between GitHub and Google that replaces keys.
+**What this is.** The Terraform code that creates, on Google Cloud, everything the [DevOps · Startup pipeline](../../../pipelines/devops/startup/README.md) deploys to and signs in with. That is the container registry, the Cloud Run service, the identities the pipeline uses, and the trust between GitHub and Google that replaces keys.
 
 **The problem it solves.** The pipeline's setup section asks you to type a series of `gcloud` commands. Done by hand, that setup cannot be reviewed, is easy to get subtly wrong (a permission too wide, a branch not restricted), and cannot be recreated if the project is lost. Small teams also tend to give CI broad rights "to make it work", which means anyone who can change a workflow can take over the project.
 
 **How it works**, in three steps:
 
-1. **An administrator runs the bootstrap once.** It takes over the state bucket you created with one `gcloud` command, and creates the link that lets GitHub runs from this one repository sign in to Google, and two identities for Terraform itself: one that can only read (for pull requests) and one that can change things (for `main` only, and unable to give itself or anyone else more power than deploying).
+1. **An administrator runs the bootstrap once.** It takes over the state bucket you created with one `gcloud` command. It creates the link that lets GitHub runs from this one repository sign in to Google. And it creates two identities for Terraform itself: one that can only read, for pull requests, and one that can change things, for `main` only. The second cannot give itself, or anyone else, more power than deploying.
 2. **Pull requests show a plan.** A change to the `infra/` folder gets a read-only plan in the job summary, so the reviewer sees exactly what will change.
 3. **`main` applies it.** After merge, the workflow applies the change: the image registry, the service, and the identities the delivery pipeline and the running service use. Terraform owns the service's settings; the delivery pipeline owns which image runs, so neither undoes the other.
 

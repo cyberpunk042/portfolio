@@ -17,7 +17,13 @@
 > **Goal:** the bytes that passed staging are the bytes that reach production, and production changes need a second pair of eyes.
 > **Platform:** GitHub Actions → Amazon ECR → Amazon EKS with Helm 4, authenticated with OIDC (no stored keys).
 
-What changes from [Startup](../startup/README.md): CI and release split into two workflows, deployment logic moves into a reusable workflow, a staging environment and a production approval appear, tests run against real services, Kubernetes manifests are validated before any cluster sees them, and every image carries signed build provenance.
+What changes from [Startup](../startup/README.md):
+
+- CI and release split into two workflows, and deployment logic moves into a reusable workflow;
+- a staging environment and a production approval appear;
+- tests run against real services;
+- Kubernetes manifests are validated before any cluster sees them;
+- every image carries signed build provenance.
 
 
 ### How to read this page

@@ -2,7 +2,14 @@
 
 **What this is.** One GitHub Actions workflow that runs four free security scanners on every pull request and blocks the merge if the change adds a security problem. It works on private repositories without paying for GitHub's security add-on.
 
-**The problem it solves.** Small teams have no security specialist, yet the same four mistakes keep reaching production: a password or key committed to the code, code that lets an attacker inject commands or queries, a library with a known vulnerability, and cloud or container settings that leave something open. GitHub's own scanners for these cost extra on private repositories. And a first scan of an existing codebase usually finds dozens of old issues; if every pull request were blocked until all of them were fixed, the team would switch the check off within a week.
+**The problem it solves.** Small teams have no security specialist, yet the same four mistakes keep reaching production:
+
+- a password or key committed to the code;
+- code that lets an attacker inject commands or queries;
+- a library with a known vulnerability;
+- cloud or container settings that leave something open.
+
+GitHub's own scanners for these cost extra on private repositories. And a first scan of an existing codebase usually finds dozens of old issues; if every pull request were blocked until all of them were fixed, the team would switch the check off within a week.
 
 **How it works**, in three steps:
 

@@ -1,12 +1,16 @@
 # DevOps · Scale-up — two EKS environments and their gates, as code
 
-**What this is.** The Terraform code that creates the AWS and GitHub side of the [DevOps · Scale-up pipeline](../../../pipelines/devops/scaleup/README.md): a Kubernetes cluster for staging and another for production, each in its own network, the image registry, the roles the pipeline signs in as, and the GitHub environments, approvals and branch rules that decide who may deploy. It lives in its own repository, with its own reviewers.
+**What this is.** The Terraform code that creates the AWS and GitHub side of the [DevOps · Scale-up pipeline](../../../pipelines/devops/scaleup/README.md). It lives in its own repository, with its own reviewers, and creates:
+
+- a Kubernetes cluster for staging and another for production, each in its own network;
+- the image registry, and the roles the pipeline signs in as;
+- the GitHub environments, approvals and branch rules that decide who may deploy.
 
 **The problem it solves.** Two environments built by hand slowly become different, and then staging no longer proves anything about production. Approvals configured by clicking in GitHub can be removed by clicking. And the usual shortcut, giving the infrastructure pipeline administrator rights, means a mistake or a compromised workflow in staging can reach production, or grant itself more power.
 
 **How it works**, in four steps:
 
-1. **An administrator runs the bootstrap once.** It sets up the state storage, the trust between GitHub and AWS, and Terraform's own roles: one that can only read, and one per scope (`global`, `staging`, `production`) that can change only its own resources. A permissions boundary caps every role Terraform creates, so no role can be made more powerful than the platform allows.
+1. **An administrator runs the bootstrap once.** It sets up the state storage and the trust between GitHub and AWS. It also creates Terraform's own roles: one that can only read, and one per scope (`global`, `staging`, `production`) that can change only its own resources. A permissions boundary caps every role Terraform creates, so no role can be made more powerful than the platform allows.
 2. **Pull requests show plans.** Every part of the stack is planned read-only, in parallel, and the plans appear in the job summaries for review.
 3. **`main` applies in order.** After merge, the shared resources are applied first, then staging, then production. Each part is planned and that exact saved plan is applied. Production waits for a reviewer other than the author.
 4. **Staging and production come from one module.** Both environments call the same code and list only what differs (network ranges, number of NAT gateways, deletion protection, reviewers, quotas), so they cannot drift apart by accident.

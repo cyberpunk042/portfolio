@@ -1,6 +1,14 @@
 # MLOps · Enterprise — a project per trust boundary, private GPU clusters, ephemeral runners and GitOps serving, as code
 
-**What this is.** The Terraform code, in its own repository, for everything the [MLOps · Enterprise pipeline](../../../pipelines/mlops/enterprise/README.md) runs on: four Google Cloud projects (security, ml, training, serving), a private Kubernetes cluster for GPU training and another for serving models, the self-hosted GitHub runners inside them, Argo CD deploying the model from the GitOps repository, and the GitHub settings the pipeline relies on. Changes to the serving side follow change control: ticket, freeze calendar, approval.
+**What this is.** The Terraform code, in its own repository, for everything the [MLOps · Enterprise pipeline](../../../pipelines/mlops/enterprise/README.md) runs on:
+
+- four Google Cloud projects: security, ml, training and serving;
+- a private Kubernetes cluster for GPU training, and another for serving models;
+- the self-hosted GitHub runners inside them;
+- Argo CD, deploying the model from the GitOps repository;
+- the GitHub settings the pipeline relies on.
+
+Changes to the serving side follow change control: ticket, freeze calendar, approval.
 
 **The problem it solves.** An audited ML platform must show separation of duties in a form a reviewer can read: who can train, who can deploy, who can approve, and what each identity can touch. Training on GPUs means running your own CI machines, which become a target if they are long-lived or reachable from the internet. Keys must be under the company's control, a stolen token must not reach production data, and a manual change in the console must be noticed. Doing all of that by hand, across four projects and two clusters, is not reviewable.
 
@@ -12,7 +20,18 @@
 4. **Training applies on merge; the rest under change control.** The training cluster and its runners are applied after each merge. The `ml` and `serving` parts are applied only through `production.yml`: a change ticket, the freeze calendar, and a change approver.
 5. **Drift is reported every night.** Every part is planned read-only, and one GitHub issue lists what differs from the code.
 
-**What you need:** a Google Cloud organisation where you can create four projects, an administrator for the bootstrap, GitHub Apps for Terraform and for the two runner groups, a GitOps repository, and the setup in §6, applied in the order of §6.6. **What you get:** the whole Enterprise ML platform from reviewed code, separation of duties readable in Terraform, no public cluster endpoint, keys under your control on every store, production changes only with a ticket and an approver, and drift noticed the next morning.
+**What you need:**
+
+- a Google Cloud organisation where you can create four projects, and an administrator for the bootstrap;
+- GitHub Apps for Terraform and for the two runner groups, and a GitOps repository;
+- the setup in §6, applied in the order of §6.6.
+
+**What you get:**
+
+- the whole Enterprise ML platform from reviewed code, with separation of duties readable in Terraform;
+- no public cluster endpoint, and keys under your control on every store;
+- production changes only with a ticket and an approver;
+- drift noticed the next morning.
 
 The Google Cloud, GitHub and Kubernetes side of the [MLOps — Enterprise pipeline](../../../pipelines/mlops/enterprise/README.md). It lives in its own infrastructure repository, which the pipeline's repository never writes to.
 

@@ -1,6 +1,13 @@
 # DevOps · Enterprise — separate accounts, private clusters, GitOps and change control, as code
 
-**What this is.** The Terraform code for the platform behind the [DevOps · Enterprise pipeline](../../../pipelines/devops/enterprise/README.md): three AWS accounts (shared services, staging, production), a private Kubernetes cluster in each environment with Argo CD deploying from the GitOps repository, one image registry per service, and the GitHub rules (merge queue, environments, who may push to the GitOps repository) that the pipeline depends on. Production infrastructure changes follow the same change control as production releases: ticket, freeze calendar, approval.
+**What this is.** The Terraform code for the platform behind the [DevOps · Enterprise pipeline](../../../pipelines/devops/enterprise/README.md). It creates:
+
+- three AWS accounts: shared services, staging and production;
+- a private Kubernetes cluster in each environment, with Argo CD deploying from the GitOps repository;
+- one image registry per service;
+- the GitHub rules the pipeline depends on: the merge queue, the environments, and who may push to the GitOps repository.
+
+Production infrastructure changes follow the same change control as production releases: ticket, freeze calendar, approval.
 
 **The problem it solves.** At this size, a mistake in staging must not be able to touch production, and "be careful" is not a control. People forget rules in review; consoles get changed by hand and nobody notices; and an infrastructure pipeline with cluster credentials is exactly what an attacker would target. Auditors also expect production infrastructure changes to carry a ticket and an approver, just like application releases.
 
@@ -12,14 +19,29 @@
 4. **Production applies under change control.** `production.yml` is started by hand with a change ticket. It checks the freeze calendar, waits for a change approver who is not the author, checks the calendar again, and records the ticket in the AWS session name, so CloudTrail shows it.
 5. **Drift is reported every night.** Every part is planned read-only; one GitHub issue lists what differs from the code and is closed when a night is clean.
 
-**What you need:** an AWS organisation with three accounts and IAM Identity Center for people, an administrator with access to the management account for the bootstrap, two GitHub Apps for Terraform plus the pipeline's own GitOps App, an AWS connection to GitHub for Argo CD, and the setup in §6. **What you get:** staging and production fully isolated, CI with no path into the clusters, written rules enforced on every plan, production infrastructure changed only with a ticket and an approval, and drift noticed the next morning.
+**What you need:**
+
+- an AWS organisation with three accounts, and IAM Identity Center for people;
+- an administrator with access to the management account, for the bootstrap;
+- two GitHub Apps for Terraform, plus the pipeline's own GitOps App;
+- an AWS connection to GitHub for Argo CD, and the setup in §6.
+
+**What you get:**
+
+- staging and production fully isolated, and CI with no path into the clusters;
+- written rules enforced on every plan;
+- production infrastructure changed only with a ticket and an approval;
+- drift noticed the next morning.
 
 The infrastructure behind the [DevOps · Enterprise pipeline](../../../pipelines/devops/enterprise/README.md): everything its "One-time setup" section asked for, written as Terraform, plus what an enterprise platform adds around it.
-- **AWS:** three accounts (shared services, staging, production) reached through hub roles; one ECR repository per service; in each environment a private EKS Auto Mode cluster with Argo CD as an **EKS managed capability**, and a CodeBuild-hosted GitHub Actions runner inside the VPC.
+- **AWS:**
+  - three accounts (shared services, staging, production), reached through hub roles;
+  - one ECR repository per service;
+  - in each environment, a private EKS Auto Mode cluster with Argo CD as an **EKS managed capability**, and a CodeBuild-hosted GitHub Actions runner inside the VPC.
 - **GitHub:** the application repository's variables, environments and `main` ruleset with a **merge queue**; the GitOps repository's ruleset, where only the pipeline's App may push.
 - **Kubernetes:** the namespaces Argo CD deploys to, the cluster registration, an AppProject and the ApplicationSet that turns `apps/<service>/overlays/<env>` into Applications.
 
-The promise of the pipeline, **CI never holds cluster credentials**, holds here too: the API endpoints are private, Argo CD reaches its cluster through AWS, and the one Terraform root that talks to Kubernetes runs on a runner inside the VPC.
+The promise of the pipeline, **CI never holds cluster credentials**, holds here too. The API endpoints are private, and Argo CD reaches its cluster through AWS. The one Terraform root that talks to Kubernetes runs on a runner inside the VPC.
 
 > **Status: statically validated.** It has been formatted and validated against the real `hashicorp/aws` 6.75, `integrations/github` 6.13 and `hashicorp/kubernetes` 3.6 schemas. It has been linted with TFLint, scanned with Trivy and Checkov, and unit-tested with `terraform test` against mock providers: 75 tests across 7 roots and 7 modules. Its 6 plan policies have 14 tests of their own ([§10](#10-validation-and-known-limitations)). It has not been applied to real accounts from this repository.
 

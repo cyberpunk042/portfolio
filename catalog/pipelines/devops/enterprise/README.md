@@ -1,6 +1,6 @@
 # DevOps — Enterprise: monorepo delivery with a merge queue, GitOps and change control
 
-**What this is.** The delivery automation for a large organisation: many teams, many services in one repository (a monorepo), and rules about who may change production and when. It tests only the services a change touches, merges through a queue so `main` always works, and never lets the pipeline reach a cluster directly: it writes the new version into a Git repository, and Argo CD, running next to the clusters, applies it. Production changes need a change ticket, an approval, and must fall outside any change freeze.
+**What this is.** The delivery automation for a large organisation: many teams, many services in one repository (a monorepo), and rules about who may change production and when. It tests only the services a change touches, and merges through a queue so `main` always works. The pipeline never reaches a cluster directly: it writes the new version into a Git repository, and Argo CD, running next to the clusters, applies it. Production changes need a change ticket, an approval, and must fall outside any change freeze.
 
 **The problem it solves.** At this size, three things break the [Scale-up](../scaleup/README.md) approach. Testing every service on every change becomes slow and expensive. Two changes that each pass on their own can still break `main` once both are merged. And auditors ask who approved each production change, under which ticket, and whether it happened during a freeze; holding production cluster credentials in CI also becomes a risk nobody wants to own.
 
@@ -11,7 +11,20 @@
 3. **Release to staging.** On `main`, each changed service is built once and pushed to Amazon ECR with a signed record of how it was built. The pipeline then writes the new image digest into the staging folder of a separate deployment repository (the GitOps repository) in one commit. Argo CD sees the commit and updates staging.
 4. **Promote to production.** Someone starts `promote.yml` for one service with a change ticket. It checks the ticket format and the freeze calendar (a declared emergency skips the calendar), waits for a reviewer other than the requester, checks the calendar again, then copies the digest running in staging into the production folder. Nothing is rebuilt.
 
-**What you need:** Amazon Web Services (AWS) accounts with Amazon EKS clusters running Argo CD, a separate GitOps repository, a GitHub App that may write to it, a freeze calendar, and a one-time setup of rulesets and environments (§6). The [infrastructure stack](../../../infrastructure/devops/enterprise/README.md) creates most of it. **What you get:** CI time that grows with the size of the change rather than the repository, a `main` that never breaks from two green pull requests, no cluster credentials in CI, and every production change traceable to a ticket, an approver and a Git commit.
+**What you need:**
+
+- Amazon Web Services (AWS) accounts with Amazon EKS clusters running Argo CD;
+- a separate GitOps repository, and a GitHub App that may write to it;
+- a freeze calendar, and a one-time setup of rulesets and environments (§6).
+
+The [infrastructure stack](../../../infrastructure/devops/enterprise/README.md) creates most of it.
+
+**What you get:**
+
+- CI time that grows with the size of the change, not of the repository;
+- a `main` that never breaks from two green pull requests;
+- no cluster credentials in CI;
+- every production change traceable to a ticket, an approver and a Git commit.
 
 > **Size:** 150+ engineers, many services, a platform team, audit and change-management obligations.
 > **Goal:**

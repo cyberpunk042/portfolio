@@ -1,8 +1,14 @@
 # MLOps — Scale-up: versioned data, a model registry and champion / challenger releases
 
-**What this is.** The pipeline for a small machine-learning team with several models and data that is refreshed regularly. Training data is versioned outside Git, every model is recorded in a registry with what it was built from, and a new model replaces the one in production only if it scores better on the same data, has run in staging, and a person has approved it. It keeps the [Startup](../startup/README.md) churn example, so you can compare the two directly.
+**What this is.** The pipeline for a small machine-learning team with several models and data that is refreshed regularly. Training data is versioned outside Git, and every model is recorded in a registry with what it was built from. A new model replaces the one in production only if it scores better on the same data, has run in staging, and a person has approved it. It keeps the [Startup](../startup/README.md) churn example, so you can compare the two directly.
 
-**The problem it solves.** Once data outgrows Git and models are retrained every week, three questions become hard to answer: which data and code produced the model now in production, is the new model really better or was it just tested on easier rows, and who decided to ship it. The Startup tier answers none of them: the data lives in Git, production's scores are a file someone commits by hand, and `main` goes straight to production.
+**The problem it solves.** Once data outgrows Git and models are retrained every week, three questions become hard to answer:
+
+- Which data and code produced the model now in production?
+- Is the new model really better, or was it just tested on easier rows?
+- Who decided to ship it?
+
+The Startup tier answers none of them: the data lives in Git, production's scores are a file someone commits by hand, and `main` goes straight to production.
 
 **How it works**, in five steps:
 

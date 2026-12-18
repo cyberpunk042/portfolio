@@ -6,8 +6,13 @@
 
 **How it works**, in three steps:
 
-1. **An administrator runs the bootstrap once.** It sets up the encrypted state storage, the trust between GitHub and AWS, and two roles: a read-only one for pull requests, and one for `main` that may touch only the security services below and cannot create any user, role or policy. It also writes the GitHub settings: Dependabot alerts and fixes, and a rule on `main` requiring a reviewed pull request with the `security-gate` and `terraform-ok` checks.
-2. **The pipeline applies the baseline.** Pull requests get a read-only plan; `main` applies, through a GitHub environment. The baseline is: an audit trail of every action in every region, GuardDuty threat detection, a list of everything shared outside the account, account-wide blocks on public sharing, encrypted disks and safer instance settings by default, and a monthly spending alert.
+1. **An administrator runs the bootstrap once.** It sets up the encrypted state storage and the trust between GitHub and AWS. It creates two roles: a read-only one for pull requests, and one for `main` that may touch only the security services below. That second role cannot create any user, role or policy. The bootstrap also writes the GitHub settings: Dependabot alerts and fixes, and a rule on `main` requiring a reviewed pull request with the `security-gate` and `terraform-ok` checks.
+2. **The pipeline applies the baseline.** Pull requests get a read-only plan; `main` applies, through a GitHub environment. The baseline is:
+   - an audit trail of every action, in every region;
+   - GuardDuty threat detection, and a list of everything shared outside the account;
+   - account-wide blocks on public sharing;
+   - encrypted disks and safer instance settings by default;
+   - a monthly spending alert.
 3. **Serious findings reach a person.** A GuardDuty finding of high severity, or any use of the root login, is emailed to the alert addresses you list. GuardDuty publishes findings every 15 minutes.
 
 **What you need:** one AWS account, an administrator for the bootstrap, one or more email addresses for alerts, and the setup in §6. **What you get:** a record of every action in the account, an alert when root is used or a serious threat is detected, no way to share data publicly by accident, and a pipeline that cannot grant itself new powers.
@@ -374,7 +379,12 @@ The first four are in [Scale-up](../scaleup/README.md).
 
 **What the tests check:**
 
-- Bootstrap: each role's exact trust, and legacy subjects; that the apply role's only IAM action is `CreateServiceLinkedRole`; the state-key deny; that the plan role writes lock files only; the ruleset's checks and empty bypass list, and a team of one; the environment and its reviewers; the names contract; input validation.
+- Bootstrap:
+  - each role's exact trust, and legacy subjects;
+  - that the apply role's only IAM action is `CreateServiceLinkedRole`, and the state-key deny;
+  - that the plan role writes lock files only;
+  - the ruleset's checks and empty bypass list, and a team of one;
+  - the environment and its reviewers, the names contract, and input validation.
 - Baseline: a multi-region, validated trail; that only this trail writes logs; key use limited to named services; that findings and root use reach the topic; that every GuardDuty plan is explicit; the account defaults; the names contract; input validation.
 
 **The tests were checked against regressions.** Each of these was introduced deliberately, made a test fail, then was reverted:

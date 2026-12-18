@@ -1,12 +1,12 @@
 # MLOps · Startup: a model service, its keyless delivery and its prediction log, as code
 
-**What this is.** The Terraform code that creates everything the [MLOps · Startup pipeline](../../../pipelines/mlops/startup/README.md) needs on Google Cloud: the image registry, the Cloud Run service that serves the model, the identities the pipeline uses, the keyless trust between GitHub and Google, and a log of every prediction the model makes, kept for 90 days.
+**What this is.** The Terraform code that creates everything the [MLOps · Startup pipeline](../../../pipelines/mlops/startup/README.md) needs on Google Cloud. That is the image registry, the Cloud Run service that serves the model, the identities the pipeline uses, and the keyless trust between GitHub and Google. It also keeps a log of every prediction the model makes, for 90 days.
 
 **The problem it solves.** The pipeline's setup section asks you to create these by hand, which cannot be reviewed or recreated. And a model in production raises a question ordinary software does not: "why did the model say that?". It comes with the first customer complaint or the first drop in a business number, and only data recorded *before* that moment can answer it. Without a prediction log from day one, nobody can tell whether the model changed or the customers did.
 
 **How it works**, in three steps:
 
-1. **An administrator runs the bootstrap once.** As in [DevOps · Startup](../../devops/startup/README.md): it takes over the state bucket, links GitHub runs from this repository to Google, and creates a read-only identity for pull requests and an apply identity for `main` that, at project level, can grant one role only (`roles/run.developer`).
+1. **An administrator runs the bootstrap once.** As in [DevOps · Startup](../../devops/startup/README.md), it takes over the state bucket and links GitHub runs from this repository to Google. It creates a read-only identity for pull requests, and an apply identity for `main`. At project level, the apply identity can grant one role only (`roles/run.developer`).
 2. **Pull requests plan, `main` applies.** The workflow creates the image registry, the identities, and the Cloud Run service. Terraform owns the service's settings; the delivery pipeline owns which image (and so which model) runs.
 3. **Every prediction is kept.** The service writes one line per prediction: the inputs, the probability and the model version. A log sink copies only those lines into a BigQuery table, split by day, and each day is deleted automatically after 90 days.
 

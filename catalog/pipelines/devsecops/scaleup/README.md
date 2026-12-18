@@ -11,7 +11,13 @@
 3. **Scan what you ship.** The container image is built once into a file. Every scanner reads that file. On `main`, that same file is pushed to the registry, the pipeline checks that the pushed fingerprint equals the scanned one, then signs the image and attaches its list of contents, without any stored signing key.
 4. **Test the running application.** When a deployment to staging succeeds, ZAP visits the site without attacking it and fails on a short list of serious findings, such as missing security headers or unsafe cookies.
 
-**What you need:** GitHub's Code Security add-on on private repositories (public repositories have it free), a service with a `Dockerfile` at the root (the example one is for Node.js), and a deployment pipeline that records a GitHub deployment to `staging` (§5, §6). **What you get:** the same security checks in every team, findings in one place, images whose scan, contents list and signature all refer to the same bytes, and a first test of the live application.
+**What you need:**
+
+- GitHub's Code Security add-on on private repositories (public repositories have it free);
+- a service with a `Dockerfile` at the root (the example one is for Node.js);
+- a deployment pipeline that records a GitHub deployment to `staging` (§5, §6).
+
+**What you get:** the same security checks in every team, findings in one place, images whose scan, contents list and signature all refer to the same bytes, and a first test of the live application.
 
 > **Size:** 15–150 engineers, several teams, a first security engineer or a part-time security champion.
 > **Goal:**
