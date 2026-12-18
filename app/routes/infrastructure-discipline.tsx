@@ -6,7 +6,7 @@ import { pageContext } from "../content/index.server";
 import { count, UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
-import { infrastructurePath, pagePath } from "../routes.manifest";
+import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/infrastructure-discipline";
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -59,6 +59,9 @@ export default function InfrastructureDiscipline({
     <section className="page">
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
+      <p className="cross-link">
+        <Link to={pipelinePath(locale, id)}>{infra.toPipelines} →</Link>
+      </p>
 
       <section className="section">
         <h2 id="compare-title">{ui.compare}</h2>
