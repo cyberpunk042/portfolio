@@ -344,6 +344,18 @@ Conftest evaluates [`policy/terraform.rego`](./policy/terraform.rego) on `terraf
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment, and `.github/CODEOWNERS` names the placeholder organisation `@ORG`. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `.github/CODEOWNERS` | `@ORG` and the team names | Your organisation's login, and its team slugs: `gh api orgs/<org>/teams --jq '.[].slug'` |
+| `ml/github/terraform.tfvars` | `gitops_app_client_id`; `model_risk_reviewers.teams` | §6.4: `gh api apps/<app-slug> --jq .client_id`; `gh api orgs/<org>/teams/<team-slug> --jq .id` |
+| `training/runners/terraform.tfvars`, `serving/platform/terraform.tfvars` | `runner_app`: `id`, `installation_id`, a different App for each cluster | §6.3: `gh api apps/<app-slug> --jq .id`; the installation ID is the number at the end of the installation's settings page address |
+| `bootstrap/terraform.tfvars` (copied from `bootstrap/terraform.tfvars.example`, §6.1) | The bootstrap inputs | §6.1. An administrator applies bootstrap by hand, so the apply job's check does not cover this file: review it before `terraform apply`. |
+
+
 ### 6.1 Projects and bootstrap (an administrator)
 
 1. **Projects.** Create four projects with billing (`security`, `ml`, `training`, `serving`) and a state bucket name.

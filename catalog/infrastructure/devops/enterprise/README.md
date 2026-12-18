@@ -363,6 +363,17 @@ A root is affected when its directory, a module it uses (directly or through ano
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment, and `.github/CODEOWNERS` names the placeholder organisation `@ORG`. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `.github/CODEOWNERS` | `@ORG` and the team names | Your organisation's login, and its team slugs: `gh api orgs/<org>/teams --jq '.[].slug'` |
+| `shared/github/terraform.tfvars` | `gitops_app`: `client_id`, `app_id` | The GitOps App of §6.4: `gh api apps/<app-slug> --jq '{client_id: .client_id, app_id: .id}'` |
+| `envs/staging/platform/terraform.tfvars`, `envs/production/platform/terraform.tfvars` | `identity_center` (`instance_arn`, `region`); the two group IDs in `argocd_rbac`; in production, `break_glass_role_arns` | §6.5: `aws sso-admin list-instances`, then `aws identitystore list-groups --identity-store-id <id> --filters AttributePath=DisplayName,AttributeValue=<group>`. The incident role's ARN is in IAM, in the production account, under `aws-reserved/sso.amazonaws.com/` |
+
+
 ### 6.1 Accounts and state buckets
 
 Create (or choose) three member accounts of your AWS organisation, and enable IAM Identity Center. In each account, create the state bucket:
@@ -515,7 +526,7 @@ While this stack was written, its checks caught one defect of mine. The copied `
 - Cross-account pulls of KMS-encrypted (AWS-managed key) images were not exercised. If nodes fail to pull, check the ECR and KMS documentation for cross-account pulls in your region.
 - The EKS capabilities API is new (2026). If `aws_eks_capability` or its log delivery types change, the provider's changelog is the reference.
 - The runner's first job registers through the connection. If no runner picks the job up, check the webhook in the CodeBuild console and the connection's repository access.
-- `terraform.tfvars` and `CODEOWNERS` hold example IDs and an `ORG` placeholder: replace them before the first apply.
+- `terraform.tfvars` and `CODEOWNERS` hold example IDs and an `ORG` placeholder. §6, "Values to replace", lists them; the apply job refuses to run until they are replaced.
 
 ## 11. Files
 

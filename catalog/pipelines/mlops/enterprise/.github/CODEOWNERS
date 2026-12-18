@@ -1,8 +1,10 @@
+# Who must approve a change, by path. Replace ORG with your organisation and
+# the team names with yours.
 # Release criteria and the model-loading trust list change only with the model
 # risk team's review (enforced by the ruleset's "require review from Code Owners").
-/metrics/thresholds.json      @example-org/model-risk
-/metrics/fairness.json        @example-org/model-risk
-/metrics/drift.json           @example-org/model-risk
-/deploy/canary-analysis.json  @example-org/model-risk @example-org/sre
-/src/churn/model_io.py        @example-org/model-risk @example-org/security
-/.github/workflows/           @example-org/ml-platform
+/metrics/thresholds.json      @ORG/model-risk
+/metrics/fairness.json        @ORG/model-risk
+/metrics/drift.json           @ORG/model-risk
+/deploy/canary-analysis.json  @ORG/model-risk @ORG/sre
+/src/churn/model_io.py        @ORG/model-risk @ORG/security
+/.github/workflows/           @ORG/ml-platform

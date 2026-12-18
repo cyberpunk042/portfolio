@@ -291,6 +291,15 @@ The pipeline deploys into this namespace with `helm upgrade --install` **without
 
 ## 6. One-time setup
 
+### Values to replace
+
+The values committed in this example are not yours. Each one ends with an `# EXAMPLE` comment. Replace the value, then delete the comment. Until every one is gone, the apply job stops at its first step, **No example values left**, before it asks for any credential, and prints the lines that remain.
+
+| File | Values | Where to find yours |
+|---|---|---|
+| `envs/staging/platform/main.tf`, `envs/production/platform/main.tf` | `app_url` | Your application's address in that environment. It becomes the environment variable `APP_URL`, which the pipeline's post-deploy smoke test calls |
+
+
 ### 6.1 Bootstrap (an administrator, once)
 
 ```bash

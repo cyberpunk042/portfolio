@@ -161,6 +161,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # The committed example values are not yours: each one carries an
+      # EXAMPLE comment in this root's files, and CODEOWNERS names @ORG.
+      # This runs before any credential is requested, so a refusal assumes
+      # nothing. README, "Values to replace", lists each one.
+      - name: No example values left
+        env:
+          ROOT: ${{ inputs.scope }} # the root directory is named after its scope
+        run: |
+          found=0
+          grep -rns --include='*.tf' --include='*.tfvars' '# EXAMPLE' "${ROOT}" && found=1
+          grep -ns '@ORG/' .github/CODEOWNERS && found=1
+          if [ "$found" = 1 ]; then
+            echo "::error::Replace the values listed above with your own and delete their EXAMPLE comment (README, Values to replace)."
+            exit 1
+          fi
+
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.TF_APPLY_ROLE_ARN }}
