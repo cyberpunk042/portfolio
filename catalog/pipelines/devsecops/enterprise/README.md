@@ -371,7 +371,7 @@ All SHAs were resolved from `git ls-remote --tags` (peeled) on 2026-12-16.
 | Semgrep | 1.189.0 | PyPI version pin | `_sast.yml` input |
 | Trivy | v0.77.0 | installed by pinned `setup-trivy` | `trivy-version` input |
 | Cosign | v3.1.6 | verified by `cosign-installer` | `cosign-release` input |
-| ZAP | `ghcr.io/zaproxy/zaproxy:stable` | **pin to digest — see §12** | `zap-image` input |
+| ZAP | 2.17.0 | image digest `sha256:9624669d…9f328af` | `zap-image` input |
 
 Bump procedure for checksum-pinned binaries:
 
@@ -464,12 +464,10 @@ The role needs `eks:DescribeCluster` plus an **EKS access entry** mapped to a Ku
 
 ### Known limitations (deliberate, documented)
 
-1. **ZAP image is tag-referenced (`:stable`).** My build environment could not reach `ghcr.io` to resolve the digest. Resolve once and set `zap-image` to `ghcr.io/zaproxy/zaproxy@sha256:<digest>`:
-   `crane digest ghcr.io/zaproxy/zaproxy:stable` (or `skopeo inspect --format '{{.Digest}}' docker://ghcr.io/zaproxy/zaproxy:stable`).
-2. **Semgrep is version-pinned, not hash-pinned.** PyPI release files are immutable, but transitive deps resolve at install time. For hash-locking, commit a `requirements.txt` generated with `pip-compile --generate-hashes` and install with `--require-hashes`.
-3. **Single-platform image.** Multi-arch requires scanning each platform manifest; extend the matrix per platform and sign the index.
-4. **ZAP SARIF is not uploaded to Code Scanning** — its locations are URLs, not repository files. It is kept as an artifact with HTML/JSON.
-5. **Port-forward throughput** limits very large active scans; for those, run ZAP in-cluster (Job in the same namespace) and collect reports from a volume.
+1. **Semgrep is version-pinned, not hash-pinned.** PyPI release files are immutable, but transitive deps resolve at install time. For hash-locking, commit a `requirements.txt` generated with `pip-compile --generate-hashes` and install with `--require-hashes`.
+2. **Single-platform image.** Multi-arch requires scanning each platform manifest; extend the matrix per platform and sign the index.
+3. **ZAP SARIF is not uploaded to Code Scanning** — its locations are URLs, not repository files. It is kept as an artifact with HTML/JSON.
+4. **Port-forward throughput** limits very large active scans; for those, run ZAP in-cluster (Job in the same namespace) and collect reports from a volume.
 6. **CodeQL gating depends on the ruleset**, not job exit code — without §10 item 5, CodeQL is advisory.
 7. **Grype and Dependency Review have no native exception expiry** — enforce via review/triage.
 
