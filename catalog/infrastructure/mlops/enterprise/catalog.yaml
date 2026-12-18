@@ -33,7 +33,7 @@ roots:
   - training/runners
   - serving/cluster
   - serving/platform
-stack: [Terraform 1.17, google provider 8.12, github provider 6.13, helm provider 3.3, kubernetes provider 3.6, GKE Standard (private, DNS endpoint), Dataplane V2, GPU node pools, Actions Runner Controller 0.15, Argo CD 3.6, Secret Manager secret sync, Cloud KMS, Cloud Run, Cloud SQL for PostgreSQL, Cloud SQL Auth Proxy, MLflow 3.18, Artifact Registry, Cloud Storage, Workload Identity Federation, GitHub Apps, Conftest, TFLint, Trivy, Checkov]
+stack: [Terraform 1.17, google provider 8.12, github provider 6.13, helm provider 3.3, kubernetes provider 3.6, "GKE Standard (private, DNS endpoint)", Dataplane V2, GPU node pools, Actions Runner Controller 0.15, Argo CD 3.6, Secret Manager secret sync, Cloud KMS, Cloud Run, Cloud SQL for PostgreSQL, Cloud SQL Auth Proxy, MLflow 3.18, Artifact Registry, Cloud Storage, Workload Identity Federation, GitHub Apps, Conftest, TFLint, Trivy, Checkov]
 controls:
   - remote-state
   - keyless-ci

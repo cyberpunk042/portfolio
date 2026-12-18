@@ -72,6 +72,28 @@ export const disciplineFileSchema = z
 
 export const STATUSES = ["statically-validated", "executed"] as const;
 
+/**
+ * A stack chip (UX-20). In a YAML flow sequence an unquoted comma ends the
+ * item, so "GKE Standard (private, DNS endpoint)" silently became two chips;
+ * unbalanced brackets are the trace that split leaves behind.
+ */
+function balanced(text: string): boolean {
+  let depth = 0;
+  for (const c of text) {
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
+}
+const stackItem = z
+  .string()
+  .min(1)
+  .refine(balanced, {
+    error:
+      "unbalanced brackets: quote an item that contains a comma in a [a, b] list",
+  });
+
 export const pipelineFileSchema = z
   .object({
     id: z.string().regex(/^[a-z]+-[a-z]+$/),
@@ -83,7 +105,7 @@ export const pipelineFileSchema = z
     status: z.enum(STATUSES),
     /** Workflows drawn as graphs, in display order (relative paths). */
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
-    stack: z.array(z.string().min(1)).min(1),
+    stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
   .strict();
@@ -104,7 +126,7 @@ export const stackFileSchema = z
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
     /** Terraform root modules (directories with their own state), in apply order. */
     roots: z.array(z.string().regex(/^[a-z0-9][a-z0-9/_-]*$/)).min(1),
-    stack: z.array(z.string().min(1)).min(1),
+    stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
   .strict();

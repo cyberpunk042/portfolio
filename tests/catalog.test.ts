@@ -418,3 +418,22 @@ describe("README tables (UX-19)", () => {
     expect(empty).toEqual([]);
   });
 });
+
+describe("stack chips (UX-20)", () => {
+  it("rejects an item split by an unquoted comma", () => {
+    const base = parse(
+      readFileSync("catalog/pipelines/devops/startup/catalog.yaml", "utf8"),
+    ) as Record<string, unknown>;
+    const split = parse("[GKE Standard (private, DNS endpoint)]") as string[];
+    expect(split).toEqual(["GKE Standard (private", "DNS endpoint)"]);
+    expect(
+      pipelineFileSchema.safeParse({ ...base, stack: split }).success,
+    ).toBe(false);
+    expect(
+      pipelineFileSchema.safeParse({
+        ...base,
+        stack: ["GKE Standard (private, DNS endpoint)"],
+      }).success,
+    ).toBe(true);
+  });
+});
