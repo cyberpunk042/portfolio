@@ -1,10 +1,58 @@
 # DevSecOps — Startup: free security gates that work on any repository
 
+**What this is.** One GitHub Actions workflow that runs four free security scanners on every pull request and blocks the merge if the change adds a security problem. It works on private repositories without paying for GitHub's security add-on.
+
+**The problem it solves.** Small teams have no security specialist, yet the same four mistakes keep reaching production: a password or key committed to the code, code that lets an attacker inject commands or queries, a library with a known vulnerability, and cloud or container settings that leave something open. GitHub's own scanners for these cost extra on private repositories. And a first scan of an existing codebase usually finds dozens of old issues; if every pull request were blocked until all of them were fixed, the team would switch the check off within a week.
+
+**How it works**, in three steps:
+
+1. **Four scanners run side by side** on each pull request: Gitleaks looks for secrets in the new commits, Semgrep looks for dangerous code patterns, OSV-Scanner looks up every library version in a public vulnerability database, and Trivy checks Dockerfiles, Kubernetes and Terraform files for insecure settings.
+2. **Only new problems block.** Gitleaks reads only the pull request's commits, and Semgrep and OSV-Scanner compare the pull request with the code it starts from, so they fail only on what the change adds; older problems are reported, not blocked. Trivy is the exception: it checks every configuration file each time, so an existing HIGH or CRITICAL setting must be fixed or explicitly accepted (§7) once, when you adopt the pipeline.
+3. **One check decides.** A final job, `security-gate`, passes only if all four scanners passed. It is the only check `main` requires, so adding a scanner later never means changing the branch rules. Once a week, a scheduled run scans the whole repository and its full history, and lists every known issue: that list is your security backlog.
+
+**What you need:** a GitHub repository on any plan and the four setup steps in §6. Nothing to install on a server and no account to create. **What you get:** new secrets, injectable code, vulnerable libraries and insecure configuration stopped before they merge, and a weekly list of the older issues to pay down at your own pace.
+
 > **Size:** 1–15 engineers, no security team.
 > **Goal:** stop the four most common self-inflicted security problems at the pull request: leaked secrets, injectable code, known-vulnerable dependencies, and insecure infrastructure configuration.
 > **Cost:** €0. Every tool is open source; nothing requires GitHub's paid Code Security add-on, **even on a private repository**.
 
 One workflow, [`.github/workflows/security.yml`](./.github/workflows/security.yml), four scanners, one required check.
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Decide whether this fits your team | §1, then §9 |
+| See what runs, and when | §2 |
+| Understand what each scanner does and what makes it fail | §3 |
+| Know how the pipeline itself is protected | §4 |
+| Set it up | §5, then §6 |
+| Handle a finding, a false alarm or an accepted risk | §7 |
+| Know why free tools were chosen over GitHub's paid ones | §8 |
+| Know what was tested, and what was not | §10 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration) | Checking every change automatically as soon as it is proposed. |
+| Secret | A password, API key or token. Once committed, it stays in Git history even if deleted later, so it must be replaced (rotated), not just removed. |
+| SAST (static application security testing) | Reading source code, without running it, to find dangerous patterns such as user input built into a database query. Here, Semgrep. |
+| Semgrep severities: ERROR (blocks), WARNING (shown only), INFO (shown only) | How serious a Semgrep rule says a finding is. Only ERROR fails the pull request; the others appear as notes on the changed lines. |
+| OSV (Open Source Vulnerabilities) | A free public database of known vulnerabilities in open-source libraries, used by OSV-Scanner. |
+| CVE (Common Vulnerabilities and Exposures), GHSA (GitHub Security Advisory) | Identifiers for a published vulnerability. The same problem often has several, called aliases. |
+| CVSS (Common Vulnerability Scoring System) | A 0–10 score of how severe a vulnerability is. |
+| IaC (infrastructure as code) | Infrastructure described in files, such as Terraform, Kubernetes YAML or a Dockerfile, so it can be reviewed and scanned like code. |
+| Trivy severities: CRITICAL (blocks), HIGH (blocks) | Trivy's two most serious levels. Lower levels are reported but do not fail the job. |
+| Baseline, merge base | The commit a pull request starts from. Scanning it too lets the pipeline report only what the pull request adds. |
+| Required check, ruleset | A ruleset is a set of GitHub rules on `main`; a required check must pass before anything merges. Here, only `security-gate`. |
+| Dependabot | GitHub's free service that alerts on vulnerable libraries and opens pull requests that update them. |
+| Pinned to a SHA (Secure Hash Algorithm digest) | An action or download identified by its fingerprint instead of a version name, so it cannot be swapped for something else. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub's Security tab. That tab needs the paid add-on on private repositories, so this tier does not use it. |
+| SBOM (software bill of materials; plural SBOMs), DAST (dynamic application security testing) | An SBOM lists everything inside a built image. DAST attacks the running application to find flaws. Both arrive at the next tier. |
+| AWS (Amazon Web Services), S3 (Simple Storage Service) | Used in examples: an AWS-style key, a public S3 storage bucket. |
 
 ---
 

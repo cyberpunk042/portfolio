@@ -1,5 +1,19 @@
 # DevSecOps — Enterprise: architecture & operations
 
+**What this is.** A complete security pipeline for a large organisation with compliance obligations: it scans secrets, code, libraries and container images on every change, publishes only images that passed, attacks a disposable copy of the running application, and lets Kubernetes refuse any image that does not carry the pipeline's signature. It is the full answer to the request quoted below.
+
+**The problem it solves.** At this size a single missed finding can become a reportable incident, and auditors want evidence, not promises: which checks ran on the exact image in production, who built it, and which risks were accepted, by whom, until when. One scanner per category misses things another would catch. Passive web checks miss what only an actual attack reveals. And a signature means nothing if the cluster runs unsigned images anyway.
+
+**How it works**, in five steps:
+
+1. **Static checks, on every change.** Two tools per category: Gitleaks and TruffleHog for secrets (TruffleHog also tests whether a found credential still works), CodeQL and Semgrep for code, Dependency Review and OSV-Scanner for libraries. Each blocks only on findings that matter, and reports everything else to GitHub's Security tab.
+2. **Build once, scan the file.** The container image is built into a single file. Syft lists its contents, and Trivy and Grype both scan it; a fixable serious vulnerability or a secret inside the image blocks the change.
+3. **Publish exactly what was scanned.** For trusted changes only (not from forks or Dependabot), that same file is pushed to the registry, the pushed fingerprint is checked against the scanned one, and the image is signed with its contents list and scan result attached, without any stored signing key.
+4. **Attack a disposable copy.** The published image is deployed into a temporary, locked-down namespace of a dedicated test cluster. ZAP crawls it and runs an active scan for up to 30 minutes; a High-risk finding blocks the change. The namespace is deleted afterwards.
+5. **One check, then the cluster checks again.** `security-gate` passes only when every stage passed. In production, Kyverno admits only images signed by this pipeline from `main`, with both attachments present. Accepted risks live in reviewed exception files, each with a ticket reference, and an expiry date where the tool supports one (§8).
+
+**What you need:** GitHub Code Security on private repositories, a dedicated Kubernetes cluster for the attack tests (Amazon EKS in this example; §6 shows the changes for Google GKE and Azure AKS), Kyverno on your clusters, and the organisation settings in §10. Plan a staged rollout (§11). **What you get:** two independent scanners wherever a miss is expensive, images whose scan, contents list and signature all refer to the same bytes, a real attack test on every trusted change, and clusters that refuse anything that did not come through the pipeline.
+
 > **Catalogue tier:** Enterprise (150+ engineers, compliance obligations). Builds on [Scale-up](../scaleup/README.md) with verified-secret detection, a second engine per scan category, active DAST in an ephemeral namespace, admission enforcement and expiring exceptions. This repository's own CI reuses `_secrets.yml`, `_sast.yml` and `_sca.yml` from this folder unchanged (a unit test fails if the copies drift).
 
 > **Request (verbatim):** "in CI/CD i want a complete corpo pipeline: SAST, DAST, SCA, secrets scanning, and container image scanning"
@@ -12,6 +26,52 @@
 | **Versions current as of** | 2026-12-16 |
 | **Entry point** | `.github/workflows/devsecops.yml` |
 | **Single required check** | `security-gate` |
+
+
+### How to read this page
+
+| If you want to… | Read |
+|---|---|
+| Understand the principles behind every choice | §1 |
+| See what runs, on which event | §2 |
+| Look up one scanner: what it checks, what blocks | §3, then the summary in §4 |
+| Understand how the published image is proven to be the scanned one | §5 |
+| Understand the attack test and its isolation | §6 |
+| Make the cluster refuse unsigned images | §7 |
+| Accept a risk or dismiss a false alarm | §8 |
+| Update a scanner or an action | §9 |
+| Set it up and roll it out | §10, then §11 |
+| Know what was tested, and what was not | §12 |
+
+### Words used on this page
+
+| Term | What it means here |
+|---|---|
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
+| CI (continuous integration), CD (continuous delivery) | CI checks every change automatically; CD deploys it. |
+| Principles P1 (least privilege) to P8 (untrusted code gets no credentials) | The eight rules in §1 that every other section applies. P2 (immutable dependencies), P3 (scan what you ship), P4 (two engines), P5 (gate on signal), P6 (evidence travels with the image), P7 (one required check). |
+| SAST (static application security testing) | Reading source code, without running it, to find dangerous patterns. Here, CodeQL and Semgrep. |
+| SCA (software composition analysis) | Checking the libraries you depend on for known vulnerabilities (CVEs, plural of CVE: Common Vulnerabilities and Exposures) and licences. |
+| DAST (dynamic application security testing), ZAP (Zed Attack Proxy) | DAST tests the running application from the outside. ZAP is the open-source tool that does it; here it runs an *active* scan, which sends real attack payloads, so it only ever targets a disposable copy. |
+| Verified secret | A credential that TruffleHog confirmed still works by asking the service that issued it. Only verified secrets block; unverified candidates are warnings. |
+| Code Security, code scanning, SARIF (Static Analysis Results Interchange Format) | GitHub's paid security add-on (free on public repositories). Code scanning collects findings in the Security tab; SARIF is the file format scanners send them in. |
+| OCI (Open Container Initiative) archive, digest | An image saved as one file, and its fingerprint (`sha256:…`). The same digest means the same bytes. |
+| SBOM (software bill of materials) | The list of every package inside an image, produced by Syft. |
+| Keyless signing, cosign, OIDC (OpenID Connect) | cosign signs with a short-lived certificate issued for this workflow's identity, proved with GitHub's OIDC token, so there is no signing key to store. |
+| Attestation | A signed statement attached to an image. Here two: its SBOM, and its vulnerability scan result. |
+| GHCR (GitHub Container Registry) | GitHub's registry for container images, `ghcr.io`. |
+| GHA (GitHub Actions) cache | Build layers stored by GitHub Actions between runs, so rebuilding an unchanged layer is skipped. |
+| Ephemeral namespace | A Kubernetes namespace created for one run and deleted after it (a nightly job removes any left behind). |
+| Amazon EKS, Google GKE, Azure AKS (each cloud's Kubernetes service) | Managed Kubernetes on AWS, Google Cloud and Azure. EKS is implemented here. |
+| IAM (Identity and Access Management) role, RBAC (role-based access control) | The AWS identity the attack-test job assumes, and the Kubernetes permissions it is mapped to: only its own namespaces, never cluster-admin. |
+| TLS (Transport Layer Security) | The encryption behind HTTPS; a reason port-forwarding was chosen, since it needs none per run (§6). |
+| Kyverno, admission | Kyverno is a policy engine inside Kubernetes. Admission is the moment Kubernetes accepts or refuses a new or changed workload (pod CREATE (new) and UPDATE (changed) requests). |
+| CRD (CustomResourceDefinition) | A new kind of Kubernetes object added by a tool, such as Kyverno's policy type. |
+| Exception file | A reviewed file listing accepted findings, with a ticket and, where the tool supports it, an expiry date (§8). |
+| CODEOWNERS (the code owners file) | A GitHub file naming the team that must approve changes to each path; here the security team owns workflows, exception files and policies. |
+| CLI (command-line interface), MIT (a permissive open-source licence), TOML (a configuration file format) | Used in §3 and §12. |
+| Pinned to a commit SHA (Secure Hash Algorithm; plural SHAs) | An action identified by the fingerprint of one exact commit instead of a movable version name (§9). |
+| Merge queue | A GitHub feature that tests approved pull requests combined with `main` before merging them (`merge_group` event). |
 
 ---
 
