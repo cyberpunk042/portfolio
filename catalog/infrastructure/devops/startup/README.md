@@ -40,7 +40,7 @@ The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/de
 | State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
 | Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
 | Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
-| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
 | `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
 | TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
 | CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
@@ -52,6 +52,9 @@ The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/de
 | Artifact Registry, immutable tags | Google's image registry. Immutable tags cannot be moved to another image once set. |
 | Cloud Run, revision | Google's service that runs containers without managing servers. Each deployment creates a revision; traffic can be split between revisions. |
 | GitHub environment, ruleset | An environment (`infrastructure`) records every apply and can require reviewers. A ruleset is the set of rules on `main`, such as required checks. |
+| AWS (Amazon Web Services), GCP (Google Cloud Platform) | Amazon's and Google's clouds. |
+| CMEK (customer-managed encryption keys) | Encryption with keys the company controls, instead of Google-managed ones. This stack keeps Google-managed keys for the state on purpose (§8); the scanner finding that flags it is accepted inline. |
+| Scanner rule IDs (e.g. GCP-0066 (a Trivy rule)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
 
 ## 1. Who this is for
 

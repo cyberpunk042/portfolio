@@ -84,6 +84,7 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 | GitHub environment | `infra-account` and `infra-github`: the gates an apply must pass, with a security reviewer. |
 | GitHub App | An app installed on chosen repositories with chosen permissions; one reads GitHub settings for plans, one changes them for applies. |
 | ADRs (architecture decision records) | Short documents recording a design decision and its reason; one place to note why a control was disabled. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
 
 ## 1. Who this is for
 

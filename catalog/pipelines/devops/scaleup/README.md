@@ -54,6 +54,7 @@ What changes from [Startup](../startup/README.md): CI and release split into two
 | IAM (Identity and Access Management) role | An AWS identity with a fixed set of permissions that a trusted party can assume for a short time. Here: one role to push images, one per environment to deploy. |
 | Provenance, SLSA (Supply-chain Levels for Software Artifacts) | A signed statement saying which repository, commit and workflow built an image. SLSA is the framework that defines it. |
 | Amazon RDS (Relational Database Service) | AWS's managed database service, mentioned for the PostgreSQL version it offers. |
+| Argo CD (a continuous delivery (CD) tool) | The GitOps tool the next tier uses; §8 explains why this tier pushes with Helm instead. |
 
 ---
 

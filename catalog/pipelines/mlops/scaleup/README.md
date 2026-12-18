@@ -49,7 +49,7 @@ This tier keeps the [Startup](../startup/README.md) churn project: the data cont
 | Term | What it means here |
 |---|---|
 | ML (machine learning), MLOps (machine-learning operations) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. |
-| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
 | CI (continuous integration) | Checking every change automatically as soon as it is proposed. |
 | DVC (Data Version Control), remote, pointer | DVC versions large data outside Git. The data sits in a *remote* (here a storage bucket); Git keeps only a small *pointer* file (`data/train.csv.dvc`) with its fingerprint. |
 | DAG (directed acyclic graph), `dvc repro` | The steps in [`dvc.yaml`](./dvc.yaml) and what each depends on. `dvc repro` runs them in that order and re-runs only the steps whose inputs changed. |
@@ -68,6 +68,7 @@ This tier keeps the [Startup](../startup/README.md) churn project: the data cont
 | Candidate | A new Cloud Run revision started with no traffic and a `candidate` tag, so it can be tested on its own address first. |
 | GitHub environment | A named target (`staging`, `production`) with its own variables and, for production, required reviewers. |
 | GHCR (GitHub Container Registry), GPUs (graphics processing units) | GHCR is GitHub's image registry, where the uv image comes from. GPUs are the accelerators that the next tier trains on. |
+| UTC (Coordinated Universal Time) | The time zone of the weekly schedule. |
 
 ---
 

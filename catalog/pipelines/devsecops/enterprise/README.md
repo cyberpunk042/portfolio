@@ -72,6 +72,13 @@
 | CLI (command-line interface), MIT (a permissive open-source licence), TOML (a configuration file format) | Used in §3 and §12. |
 | Pinned to a commit SHA (Secure Hash Algorithm; plural SHAs) | An action identified by the fingerprint of one exact commit instead of a movable version name (§9). |
 | Merge queue | A GitHub feature that tests approved pull requests combined with `main` before merging them (`merge_group` event). |
+| Severity levels: ERROR (error), CRITICAL (critical), HIGH (high) | Semgrep blocks on ERROR; Trivy and Grype block on fixable CRITICAL and HIGH vulnerabilities. |
+| CVE (Common Vulnerabilities and Exposures; plural CVEs), GHSA (GitHub Security Advisory) | Identifiers of published vulnerabilities. |
+| Licences: GPL (GNU General Public License), AGPL (Affero GPL), SSPL (Server Side Public License), BUSL (Business Source License) | Licences the dependency review denies by default, because of the obligations they place on your own code. |
+| AF (Automation Framework) | ZAP's plan format, [`.zap/af-plan.yaml`](./.zap/af-plan.yaml), describing each step of the scan. |
+| OS (operating system) packages | The system libraries inside an image, scanned along with the application's own libraries. |
+| AWS (Amazon Web Services) STS (Security Token Service) | Amazon's cloud and its credential service; an example of a provider TruffleHog asks to verify a key. |
+| HTML (the web page format) | One of the ZAP report formats. |
 
 ---
 

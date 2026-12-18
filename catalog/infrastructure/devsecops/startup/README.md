@@ -72,6 +72,8 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 | TLS (Transport Layer Security) | The encryption on a connection; the buckets refuse anything without it. |
 | SIEM (security information and event management) | A paid tool that collects and correlates security logs; not needed at this size. |
 | Dependabot, ruleset, GitHub environment | Dependabot alerts on vulnerable libraries and opens fixes. A ruleset is the set of rules on `main`. The `infrastructure` environment is the gate the apply job must pass. |
+| ACLs (access control lists) | An older per-object S3 permission system, disabled by bucket-owner-enforced ownership. |
+| SOC (System and Organization Controls) 2, ISO (International Organization for Standardization) 27001 | Security audits a growing company meets next; the next tier collects their evidence. |
 
 ## 1. Who this is for
 

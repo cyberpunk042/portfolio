@@ -43,7 +43,7 @@ One repository holds the model code, its pipeline (`ml-ci-cd.yml`) and this code
 | State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
 | Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
 | Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
-| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
 | `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
 | TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
 | CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
@@ -57,6 +57,10 @@ One repository holds the model code, its pipeline (`ml-ci-cd.yml`) and this code
 | Log sink | A Cloud Logging rule that copies matching log entries somewhere else; here, only prediction lines, into BigQuery. |
 | BigQuery, partition, SQL (Structured Query Language) | BigQuery is Google's data warehouse, queried with SQL. A partitioned table is split by day, so a query on one week reads only that week, and old days can expire on their own. |
 | GitHub environment, ruleset | An environment (`infrastructure`) records every apply; a ruleset is the set of rules on `main`. |
+| CMEK (customer-managed encryption keys) | Encryption with keys the company controls, instead of Google-managed ones. This stack keeps Google-managed keys for the state on purpose (§8); the scanner finding that flags it is accepted inline. |
+| Scanner rule IDs (e.g. GCP-0066 (a Trivy rule)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
+| IAM (Identity and Access Management) | Google Cloud's permission system: who may do what on which resource. |
+| DVC (Data Version Control) | A tool that versions training data outside Git; it arrives at the next tier. |
 
 ## 1. Who this is for
 

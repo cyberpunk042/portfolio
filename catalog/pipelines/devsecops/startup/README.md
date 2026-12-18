@@ -53,6 +53,7 @@ One workflow, [`.github/workflows/security.yml`](./.github/workflows/security.ym
 | SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub's Security tab. That tab needs the paid add-on on private repositories, so this tier does not use it. |
 | SBOM (software bill of materials; plural SBOMs), DAST (dynamic application security testing) | An SBOM lists everything inside a built image. DAST attacks the running application to find flaws. Both arrive at the next tier. |
 | AWS (Amazon Web Services), S3 (Simple Storage Service) | Used in examples: an AWS-style key, a public S3 storage bucket. |
+| UTC (Coordinated Universal Time) | The time zone of the weekly schedule. |
 
 ---
 

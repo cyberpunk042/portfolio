@@ -78,6 +78,12 @@ The promise of the pipeline, **CI never holds cluster credentials**, holds here 
 | CloudTrail | AWS's record of every API call, with the session name that here carries the change ticket. |
 | RBAC (role-based access control), namespace | Kubernetes' own permission system, and a partition of the cluster. Argo CD may edit only `<service>-<env>` namespaces. |
 | MLOps (machine-learning operations) | Mentioned in §9 for model-serving object types a later tier would add. |
+| CIDR (Classless Inter-Domain Routing) range | A block of network addresses, such as `10.20.0.0/16`. |
+| CODEOWNERS (the code owners file) | A GitHub file naming who must approve changes to each path. |
+| OCI (Open Container Initiative) | The standard format for container images; ECR stores the build provenance as OCI attachments (referrers) next to each image. |
+| Kubernetes objects: HPA (HorizontalPodAutoscaler), PDB (PodDisruptionBudget), Ingress | The kinds of objects Argo CD may create for an application: automatic scaling, a minimum of running copies during maintenance, and an entry point for web traffic. |
+| CSI (Container Storage Interface) driver | A plugin that mounts secrets from a secrets manager as files, so they never sit in Kubernetes Secrets. |
+| SLOs (service level objectives) | Targets such as availability or response time, mentioned for automated canary analysis (§9). |
 
 ## 1. Who this is for
 

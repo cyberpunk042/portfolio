@@ -65,6 +65,8 @@ What changes from [Startup](../startup/README.md):
 | DAST (dynamic application security testing), ZAP (Zed Attack Proxy) | DAST tests the running application from the outside. ZAP is the open-source tool that does it; its *baseline* scan only observes and never sends attacks. |
 | ZAP rule outcomes: FAIL (breaks the build), WARN (reported), IGNORE (dropped) | Set per rule in [`.zap/rules.tsv`](./.zap/rules.tsv). |
 | HSTS (HTTP Strict Transport Security), CSP (Content Security Policy) | Two response headers ZAP checks: HSTS makes browsers use HTTPS only; CSP limits which scripts a page may run. |
+| Licences: AGPL (Affero General Public License), SSPL (Server Side Public License) | Licences the dependency review denies, because of the obligations they place on your own code. |
+| CVEs (Common Vulnerabilities and Exposures) | Identifiers of published vulnerabilities. |
 
 ---
 

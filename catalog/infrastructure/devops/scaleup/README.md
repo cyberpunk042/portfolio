@@ -68,6 +68,9 @@ It lives in its **own repository**, next to the application repository, with its
 | CloudTrail, flow logs | CloudTrail records every AWS API call. Flow logs record network connections accepted and refused in the VPC. |
 | GitHub App | An app installed on chosen repositories with chosen permissions. Here, `infra-reader` lets plans read GitHub settings, `infra-writer` lets applies change them. |
 | Amazon RDS (Relational Database Service) | AWS's managed database service, mentioned for when the application needs one (§8). |
+| CIDR (Classless Inter-Domain Routing) range | A block of network addresses, such as `10.20.0.0/16`. |
+| OCI (Open Container Initiative) | The standard format for container images; ECR stores the build provenance as OCI attachments (referrers) next to each image. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
 
 ## 1. Who this is for
 

@@ -59,7 +59,7 @@ This tier keeps everything from [Scale-up](../scaleup/README.md): DVC, champion/
 | Term | What it means here |
 |---|---|
 | ML (machine learning), MLOps (machine-learning operations), AI (artificial intelligence) | ML: software that learns its behaviour from data. MLOps: the practices that train, check, ship and watch models as reliably as ordinary code. A responsible-AI function reviews the risks of such systems. |
-| Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
+| Pull request (PR; plural PRs) | A proposed change to `main`, reviewed and checked before it is merged. |
 | CI (continuous integration), CD (continuous delivery) | CI checks every change automatically; CD deploys it. Argo CD is the tool that does the deploying here. |
 | Champion, challenger | The model in production, and the new candidate. Both are scored on the same held-out rows (inherited from [Scale-up](../scaleup/README.md)). |
 | DVC (Data Version Control), GCS (Google Cloud Storage) | DVC versions training data outside Git; the data sits in a GCS bucket. |
@@ -73,7 +73,7 @@ This tier keeps everything from [Scale-up](../scaleup/README.md): DVC, champion/
 | OIDC (OpenID Connect) | The short-lived token GitHub gives each job, proving which repository, workflow and branch it runs from; used for signing and for cloud access. |
 | KMS (Key Management Service) | A cloud service that holds signing keys; an alternative to keyless signing (§4). |
 | GitOps, overlay, GitHub App | The deployment is a folder in a separate Git repository; an overlay is the per-environment part of it. The pipeline writes there with a short-lived GitHub App token, and Argo CD applies what Git says. |
-| Kubernetes, GKE (Google Kubernetes Engine), CRD (CustomResourceDefinition) | Kubernetes runs containers across a cluster; GKE is Google's managed version. A CRD is a new kind of object added by a tool, such as KServe's InferenceService. |
+| Kubernetes, GKE (Google Kubernetes Engine), CRD (CustomResourceDefinition; plural CRDs) | Kubernetes runs containers across a cluster; GKE is Google's managed version. A CRD is a new kind of object added by a tool, such as KServe's InferenceService. |
 | KServe, InferenceService, Knative | KServe serves models on Kubernetes; an InferenceService is one model deployment. In Serverless mode it uses Knative, which splits traffic between revisions. |
 | Canary | A new version that receives a small share of real traffic (10 %) while the old one keeps the rest, so a problem affects few customers. |
 | Prometheus, PromQL, p95, 5xx, pp | Prometheus stores metrics; PromQL is its query language. p95: the response time 95 % of requests beat. 5xx: server-error responses. pp: percentage points. |
@@ -81,6 +81,8 @@ This tier keeps everything from [Scale-up](../scaleup/README.md): DVC, champion/
 | K-S (Kolmogorov-Smirnov) test, chi-square, Wasserstein, Jensen-Shannon | Statistical comparisons Evidently picks by sample size (§3.8). |
 | Model card | A short document written with every model: purpose, data, scores, fairness table, limits and training machine. |
 | HTML (the web page format), CLI (command-line interface), UTC (Coordinated Universal Time) | The drift report format, the `model_signing` tool, and the time zone of the schedules. |
+| CODEOWNERS (the code owners file) | A GitHub file naming who must approve changes to each path. |
+| ROC (receiver operating characteristic) AUC (area under the curve) | How well the model ranks customers who leave above those who stay, from 0.5 (guessing) to 1.0. |
 
 ---
 

@@ -70,6 +70,8 @@ What changes from [Scale-up](../scaleup/README.md):
 | Freeze window, TSV (tab-separated values) | A period when production changes are not allowed, such as a holiday sale. The calendar is [`deploy/change-freezes.tsv`](./deploy/change-freezes.tsv), a text table with tabs between columns. |
 | DORA (DevOps Research and Assessment) metrics | Four measures of delivery: how often you deploy, how long a change takes to reach production, how often a deployment fails, and how fast you recover (§3.5). |
 | MLOps (machine-learning operations) | The same delivery practices applied to machine-learning models; mentioned in §9 for its canary pattern. |
+| CVE (Common Vulnerabilities and Exposures) | The usual identifier of a published vulnerability. |
+| UTC (Coordinated Universal Time) | The time zone of the freeze calendar. |
 
 ---
 

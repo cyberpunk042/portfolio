@@ -45,7 +45,7 @@ It lives in its **own repository**, next to the ML repository, with its own revi
 | State, state bucket | Terraform's record of what it created, stored in a cloud storage bucket so every run sees the same picture. Losing it means Terraform no longer knows what it owns. |
 | Root (root module) | A folder Terraform is run in, with its own state. Separate roots can be applied by different people, at different times, with different permissions. |
 | Bootstrap | The root an administrator applies once by hand: it creates what CI needs before CI can run Terraform itself, such as the identities CI uses. |
-| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, AWS, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
+| Provider, lock file | A provider is the Terraform plugin for one platform (Google Cloud, Amazon Web Services, GitHub). The lock file `.terraform.lock.hcl` records their exact versions and checksums. |
 | `terraform test`, mock provider | Terraform's built-in unit tests. A mock provider answers instead of the real cloud, so the tests run without an account. |
 | TFLint, Trivy | Checks run on the Terraform files: TFLint for mistakes and conventions, Trivy for insecure settings. |
 | CI (continuous integration) | Checking every change automatically as soon as it is proposed; here, the workflow that plans and applies this Terraform. |
@@ -65,6 +65,10 @@ It lives in its **own repository**, next to the ML repository, with its own revi
 | Cloud Run, service agent | Google's service that runs containers. A service agent is the identity Google itself uses for it, for example to pull images from another project. |
 | BigQuery, log sink | Each environment's predictions are copied by a log sink into a BigQuery dataset, as in [MLOps · Startup](../startup/README.md). |
 | GitHub environment, ruleset | An environment (`infra-production`, `production`, …) is a gate with its own rules and reviewers; a ruleset is the set of rules on `main`. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
+| IAM (Identity and Access Management) | Google Cloud's permission system: who may do what on which resource. |
+| VPC (Virtual Private Cloud), private IPs (IP addresses) | A private network, and addresses reachable only inside it. The database avoids both by using Cloud SQL's connectors instead (§8). |
+| Scanner rule IDs (e.g. GCP-0017, GCP-0066 (Trivy rules)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
 
 ## 1. Who this is for
 

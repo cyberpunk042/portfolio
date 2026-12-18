@@ -52,6 +52,7 @@ Everything happens in one file, [`.github/workflows/ci-cd.yml`](./.github/workfl
 | Service account | A Google Cloud identity for software rather than a person. Here `gha-deployer` deploys, and `web-runtime` is the identity the application runs as. |
 | Pinned to a commit SHA | Each third-party action is referenced by the exact commit it was published from (a 40-character SHA), not by a version name its author could later point elsewhere. |
 | Dependabot | GitHub's bot that opens pull requests to update dependencies. |
+| GKE (Google Kubernetes Engine), EKS (Elastic Kubernetes Service) | Google's and Amazon's managed Kubernetes, mentioned as the alternative to Cloud Run (§8). |
 
 ---
 

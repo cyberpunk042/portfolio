@@ -91,6 +91,10 @@ It grows out of [DevSecOps · Scale-up](../scaleup/README.md): what that stack d
 | GitHub Enterprise Cloud, organisation ruleset, `GITHUB_TOKEN` | GitHub's top plan, which allows rules over every repository of the organisation. `GITHUB_TOKEN` is the token each workflow run receives; read-only by default here. |
 | Pinned to a commit SHA (Secure Hash Algorithm) | An action identified by the fingerprint of one exact commit, which cannot be moved, instead of a version name. |
 | GitHub App | An app installed with chosen permissions; Terraform uses one to change the GitHub organisation's settings. |
+| CODEOWNERS (the code owners file) | A GitHub file naming who must approve changes to each path. |
+| SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
+| Severity levels HIGH (high) and CRITICAL (critical) | Security Hub's two most serious levels; findings at these levels are emailed. |
+| VPC (Virtual Private Cloud) endpoint | A private connection from a network to an AWS service; part of a possible future data perimeter (§10). |
 
 ## 1. Who this is for
 
