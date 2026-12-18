@@ -1,0 +1,15 @@
+# Who must approve a change, by path (the infra ruleset requires a code
+# owner's review). Replace ORG and the team names with yours.
+*                     @ORG/ml-platform-team
+# The identities CI runs as, the gates that protect them, and the rules
+# every plan must pass.
+/bootstrap/           @ORG/ml-platform-team @ORG/security-team
+/policy/              @ORG/ml-platform-team @ORG/security-team
+/.github/             @ORG/ml-platform-team @ORG/security-team
+/scripts/             @ORG/ml-platform-team @ORG/security-team
+# Who may run code on the clusters and with which credentials.
+/modules/arc/         @ORG/ml-platform-team @ORG/security-team
+# Production: the ML project and the serving cluster.
+/ml/                  @ORG/ml-platform-team @ORG/change-approvers
+/serving/             @ORG/ml-platform-team @ORG/change-approvers
+/change-freezes.tsv   @ORG/ml-platform-team @ORG/change-approvers

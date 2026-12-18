@@ -1,0 +1,257 @@
+# Terraform for the platform of the MLOps · Enterprise pipeline: the ML
+# project (registry, DVC remote, MLflow, inference samples), the training
+# and serving GKE clusters, their runner scale sets, Argo CD, and the ML
+# repository's settings.
+#
+#   check          every PR, queue      fmt, validate, tests, TFLint, Trivy,
+#                  entry and push       Checkov (SARIF → code scanning),
+#                                       Conftest policy tests, scripts; no
+#                                       cloud credentials
+#   changes        every run            the roots the change affects
+#                                       (scripts/affected-roots.sh)
+#   plan           pull requests and    each affected root planned read-only
+#                  merge queue          and checked against policy/, in
+#                                       parallel; plans in the job summaries
+#   terraform-ok   pull requests and    the one required check (ruleset); in
+#                  merge queue          the queue it passes on the merged
+#                                       result, one entry at a time
+#   training-*     push to main         each affected training root planned,
+#                                       then that saved plan applied behind
+#                                       infra-training
+#
+# The ml and serving roots are production: production.yml applies them,
+# with a change ticket, outside freezes and after a change approver's
+# review. bootstrap/ is checked and tested here but applied by an
+# administrator (README §6.1): the identities CI runs as must not be able to
+# change themselves.
+name: terraform
+
+on:
+  pull_request:
+  # The ruleset's merge queue (bootstrap/github.tf) waits for terraform-ok
+  # on the merged result before anything reaches main.
+  merge_group:
+  push:
+    branches: [main]
+  # Re-apply training (e.g. after a failed apply).
+  workflow_dispatch:
+
+permissions: {}
+
+# Pull requests: newest push wins. Queue entries: one group each (their ref
+# is unique). main: runs queue, never cancelled, so applies happen in merge
+# order.
+concurrency:
+  group: terraform-${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.77.0"
+  CONFTEST_VERSION: "0.71.1"
+  CONFTEST_SHA256: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985"
+  CHECKOV_IMAGE: "bridgecrew/checkov:3.4.15@sha256:acd111fb24e3d81856817aa2fbd113f39f0d40fcc895fb7670e5421731a053bc"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  check:
+    name: Format, validate, test, lint, scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write # Checkov SARIF → code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      # Every root and every module with tests; no backend, no credentials:
+      # the tests run against mock providers. Roots install exactly the
+      # providers of their lock file.
+      - name: terraform validate and test
+        run: |
+          mapfile -t dirs < <(find . -path '*/.terraform' -prune -o -path '*/tests/*.tftest.hcl' -printf '%h\n' | sed 's#/tests$##' | sort -u)
+          for dir in "${dirs[@]}"; do
+            echo "::group::${dir}"
+            lock=()
+            [[ -f "$dir/.terraform.lock.hcl" ]] && lock=(-lockfile=readonly)
+            terraform -chdir="$dir" init -backend=false "${lock[@]}"
+            terraform -chdir="$dir" validate
+            terraform -chdir="$dir" test
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for downloading the ruleset
+        run: |
+          tflint --init
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+      # Accepted findings are inline #trivy:ignore / #checkov:skip comments
+      # with their reason, next to the resource they concern.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: .
+          format: table
+          exit-code: "1"
+
+      # A second engine with its own rule set: Trivy and Checkov each catch
+      # things the other does not. Image pinned by digest.
+      - name: Checkov
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo "$CHECKOV_IMAGE" \
+            --directory . --framework terraform --skip-path '\.terraform' --skip-download \
+            --quiet --compact \
+            --output cli --output sarif --output-file-path console,checkov.sarif
+
+      - if: ${{ !cancelled() && hashFiles('checkov.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+      # The policies plans are checked against have tests of their own.
+      - name: Conftest policy tests
+        run: |
+          curl -fsSLo conftest.tar.gz "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          echo "${CONFTEST_SHA256}  conftest.tar.gz" | sha256sum -c -
+          tar -xzf conftest.tar.gz conftest
+          ./conftest fmt --check policy
+          ./conftest verify --no-color --policy policy
+
+      - name: Scripts
+        run: |
+          shellcheck scripts/*.sh
+          # The freeze calendar must parse; inside a freeze is not an error
+          # here (exit 1), a malformed calendar is (exit 2).
+          scripts/check-change-window.sh change-freezes.tsv || [[ $? -eq 1 ]]
+
+  changes:
+    name: Affected roots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      roots: ${{ steps.affected.outputs.roots }}
+      ids: ${{ steps.affected.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full commit graph, no file contents: `git diff --name-only`
+          # needs the base commit, not its blobs.
+          fetch-depth: 0
+          filter: blob:none
+      - id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) roots="$(scripts/affected-roots.sh "$PR_BASE" "$HEAD")" ;;
+            # The queue entry's commit is main plus this pull request: its
+            # diff from main is exactly what would land.
+            merge_group) roots="$(scripts/affected-roots.sh "$QUEUE_BASE" "$HEAD")" ;;
+            push) roots="$(scripts/affected-roots.sh "$BEFORE" "$HEAD")" ;;
+            *) roots="$(scripts/affected-roots.sh --all)" ;;
+          esac
+          echo "Affected roots: $(jq -c '[.[].id]' <<< "$roots")"
+          echo "roots=${roots}" >> "$GITHUB_OUTPUT"
+          echo "ids=$(jq -c '[.[].id]' <<< "$roots")" >> "$GITHUB_OUTPUT"
+
+  # Pull requests and queue entries: plan every affected root, production
+  # included (read-only). Plans that depend on another root's unapplied
+  # change show it as unknown values, not as errors.
+  plan:
+    name: Plan ${{ matrix.id }}
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+      && needs.changes.outputs.roots != '[]'
+    needs: [check, changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.roots) }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with:
+      id: ${{ matrix.id }}
+      root: ${{ matrix.root }}
+      scope: ${{ matrix.scope }}
+    secrets:
+      GH_PLAN_APP_KEY: ${{ secrets.GH_PLAN_APP_KEY }}
+
+  # The one required check. "skipped" plans pass only when no root was
+  # affected, so a failed change detection can never look like "nothing to
+  # plan".
+  terraform-ok:
+    name: terraform-ok
+    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+    needs: [check, changes, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Checks and plans succeeded
+        env:
+          CHECK: ${{ needs.check.result }}
+          CHANGES: ${{ needs.changes.result }}
+          PLAN: ${{ needs.plan.result }}
+          ROOTS: ${{ needs.changes.outputs.ids }}
+        run: |
+          echo "check=${CHECK} changes=${CHANGES} plan=${PLAN} roots=${ROOTS}"
+          [[ "$CHECK" == success && "$CHANGES" == success ]] || exit 1
+          [[ "$PLAN" == success ]] && exit 0
+          [[ "$PLAN" == skipped && "$ROOTS" == '[]' ]] && exit 0
+          exit 1
+
+  # main: the affected training roots, cluster first. A root that is not
+  # affected is skipped and the chain continues; a failure stops it. Every
+  # link needs `check` itself: always() would otherwise let a link run after
+  # a failed check whose direct dependant was skipped.
+  training-cluster:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+      && contains(fromJSON(needs.changes.outputs.ids), 'training-cluster')
+    needs: [check, changes]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with: { id: training-cluster, root: training/cluster, scope: training, apply: true }
+
+  training-runners:
+    if: >-
+      always() && !failure() && !cancelled()
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+      && contains(fromJSON(needs.changes.outputs.ids), 'training-runners')
+    needs: [check, changes, training-cluster]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with: { id: training-runners, root: training/runners, scope: training, apply: true }

@@ -1,0 +1,21 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+plan.json
+plan.txt
+crash.log
+# Shared identifiers (projects, repositories) reach every root from the
+# repository's variables (TF_VAR_*), set by bootstrap. A root's own
+# non-secret settings (App IDs, reviewer IDs) are its committed
+# terraform.tfvars, reviewed like code. Any other *.tfvars stays local,
+# bootstrap's included: it names the projects and is applied by hand.
+*.tfvars
+!terraform.tfvars
+!*.tfvars.example
+/bootstrap/terraform.tfvars
+# bootstrap's first apply uses a local backend (README §6.1).
+backend_override.tf
+# Lock files belong to root modules, not to reusable modules.
+modules/**/.terraform.lock.hcl

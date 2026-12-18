@@ -1,0 +1,99 @@
+# Nightly drift detection: plan every root, read-only, and keep one open
+# issue listing the roots whose real state differs from main.
+#
+# A non-empty plan means one of two things, and the issue says which roots:
+#   - someone changed the infrastructure outside Terraform (console, CLI):
+#     revert it, or codify it in a pull request;
+#   - main holds a change the ml or serving roots have not received yet
+#     (production.yml not run): run it, or accept the gap knowingly.
+name: drift
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # 04:17 UTC daily
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: drift
+  cancel-in-progress: false
+
+jobs:
+  roots:
+    name: All roots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      roots: ${{ steps.all.outputs.roots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: all
+        run: echo "roots=$(scripts/affected-roots.sh --all)" >> "$GITHUB_OUTPUT"
+
+  plan:
+    name: Plan ${{ matrix.id }}
+    needs: roots
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.roots.outputs.roots) }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with:
+      id: ${{ matrix.id }}
+      root: ${{ matrix.root }}
+      scope: ${{ matrix.scope }}
+      report-drift: true
+    secrets:
+      GH_PLAN_APP_KEY: ${{ secrets.GH_PLAN_APP_KEY }}
+
+  report:
+    name: Drift issue
+    if: always() && !cancelled()
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drift-*
+          path: drift
+          merge-multiple: true
+
+      # One issue, labelled "drift" (create the label once), updated in
+      # place: a long-lived drift is one thread, not a new issue a night.
+      - name: Open, update or close the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --label drift --state open --json number --jq '.[0].number // empty')"
+          if compgen -G "drift/*.md" > /dev/null; then
+            {
+              echo "Nightly plan found differences between main and the infrastructure ([run](${RUN_URL}))."
+              echo
+              cat drift/*.md
+            } > body.md
+            if [[ -n "$existing" ]]; then
+              gh issue edit "$existing" --body-file body.md
+              gh issue comment "$existing" --body "Still drifting: ${RUN_URL}"
+            else
+              gh issue create --title "Infrastructure drift" --label drift --body-file body.md
+            fi
+          elif [[ "$PLAN_RESULT" == success && -n "$existing" ]]; then
+            gh issue close "$existing" --comment "No drift in ${RUN_URL}."
+          fi
+          # A plan that failed is not "no drift": the run fails visibly.
+          [[ "$PLAN_RESULT" == success ]]

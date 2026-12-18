@@ -1,0 +1,7 @@
+# Production change freezes for the ml and serving roots (production.yml).
+# One per line, tab-separated, times in UTC:
+# start (ISO 8601)	end (ISO 8601, exclusive)	reason
+# Model promotions are gated by the ML repository's own environments; this
+# calendar covers the infrastructure they run on.
+2026-12-18T22:00:00Z	2027-01-05T13:00:00Z	Year-end freeze
+2027-03-31T00:00:00Z	2027-04-01T12:00:00Z	Fiscal quarter close
