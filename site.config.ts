@@ -13,6 +13,18 @@ function normalise(base: string): string {
 
 export const BASE_PATH = normalise(fromEnv ?? "/portfolio/");
 
-/** Public origin of the deployed site, used for canonical and hreflang URLs. */
-export const SITE_ORIGIN =
-  process.env.PORTFOLIO_SITE_ORIGIN ?? "https://cyberpunk042.github.io";
+/**
+ * Public origin of the deployed site, used for canonical, hreflang and Open
+ * Graph URLs. `actions/configure-pages` reports its `origin` output without
+ * a scheme (e.g. "cyberpunk042.github.io"), so a scheme-less value is
+ * normalised to https — the only scheme GitHub Pages serves on — instead of
+ * being concatenated verbatim into every absolute URL.
+ */
+function normaliseOrigin(origin: string): string {
+  const trimmed = origin.replace(/\/+$/, "");
+  return /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+export const SITE_ORIGIN = normaliseOrigin(
+  process.env.PORTFOLIO_SITE_ORIGIN ?? "https://cyberpunk042.github.io",
+);
