@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NavigationType, useLocation, useNavigationType } from "react-router";
+import {
+  CARRY_KEY,
+  resolveCarriedSection,
+  type CarriedSection,
+} from "./carrySection";
 
 export interface TocItem {
   id: string;
@@ -201,6 +207,34 @@ function SectionBar({
 }
 
 /**
+ * After the catalogue switcher opened this page, scroll to the counterpart of
+ * the section the reader was on (carrySection.ts). Before paint, so the top
+ * of the page never flashes. Only on that forward navigation: Back and
+ * Forward keep <ScrollRestoration>'s saved position, and every other
+ * navigation carries no section.
+ */
+function useCarriedSection(items: readonly TocItem[]) {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  // Once per navigation: a later render of the same page never scrolls.
+  const handled = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (handled.current === location.key) return;
+    handled.current = location.key;
+    if (navigationType === NavigationType.Pop) return;
+    const state = location.state as Record<string, unknown> | null;
+    const carried = state?.[CARRY_KEY] as CarriedSection | undefined;
+    if (!carried) return;
+    const id = resolveCarriedSection(items, carried);
+    const target = id ? document.getElementById(id) : null;
+    // The switcher asked the router not to reset the scroll: without a
+    // counterpart, the top of the page is the right place.
+    if (target) target.scrollIntoView({ block: "start" });
+    else window.scrollTo(0, 0);
+  }, [items, location.key, location.state, navigationType]);
+}
+
+/**
  * "On this page" list with the current section highlighted (UX-3), and its
  * narrow-screen section bar (UX-16). Without JavaScript it is a plain list of
  * jump links.
@@ -219,6 +253,7 @@ export function PageToc({
     ...(i.children ?? []).map((c) => c.id),
   ]);
   const active = useActiveSection(ids);
+  useCarriedSection(items);
 
   return (
     <>
