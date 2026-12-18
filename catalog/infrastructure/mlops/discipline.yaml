@@ -15,3 +15,14 @@ controls:
   - { id: deletion-protection, label: { en: "Deletion protection on stateful resources", fr: "Protection contre la suppression des ressources à état" } }
   - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }
   - { id: prediction-log, label: { en: "Every prediction logged to a partitioned dataset with retention", fr: "Chaque prédiction journalisée dans un jeu de données partitionné avec conservation" } }
+  - { id: state-per-environment, label: { en: "One state per environment", fr: "Un état par environnement" } }
+  - { id: reviewed-plan, label: { en: "The reviewed plan is the one applied", fr: "Le plan relu est celui qui est appliqué" } }
+  - { id: apply-approval, label: { en: "Approval before production apply", fr: "Approbation avant l'apply en production" } }
+  - { id: github-as-code, label: { en: "GitHub environments, variables and rulesets as code", fr: "Environnements, variables et règles GitHub en code" } }
+  - { id: no-secrets-in-state, label: { en: "No secret in state or plan", fr: "Aucun secret dans l'état ni le plan" } }
+  - { id: second-scanner, label: { en: "Second misconfiguration engine", fr: "Second moteur d'analyse de configuration" } }
+  - { id: no-iam-admin-in-ci, label: { en: "Identities and project roles created by bootstrap only", fr: "Identités et rôles de projet créés par le bootstrap uniquement" } }
+  - { id: environment-bound-identities, label: { en: "Apply and deploy identities bound to one GitHub environment", fr: "Identités d'apply et de déploiement liées à un environnement GitHub" } }
+  - { id: project-per-environment, label: { en: "One Google Cloud project per environment", fr: "Un projet Google Cloud par environnement" } }
+  - { id: private-model-registry, label: { en: "Model registry behind IAM, no password to share", fr: "Registre de modèles derrière IAM, sans mot de passe à partager" } }
+  - { id: append-only-data, label: { en: "Training data can be added, never rewritten", fr: "Les données d'entraînement s'ajoutent, sans jamais être réécrites" } }

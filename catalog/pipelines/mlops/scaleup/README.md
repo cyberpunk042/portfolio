@@ -220,7 +220,9 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 
 ## 6. One-time setup
 
-1. **MLflow server** on Cloud Run, authenticated (no `allUsers` invoker):
+Steps 1 to 4 and 6 are Terraform in [MLOps · Scale-up infrastructure](../../../infrastructure/mlops/scaleup/README.md), which sets the variables of §5.1 and §5.2 under these names (a unit test fails if they drift). What it builds, for reference:
+
+1. **MLflow server** on Cloud Run, authenticated (no `allUsers` invoker), with its backend in Cloud SQL and its artifacts in a bucket. It is equivalent to:
 
    ```bash
    mlflow server --host 0.0.0.0 --port 8080 \
@@ -231,12 +233,12 @@ It is idempotent, so re-running the job is safe. The next PR and the next schedu
 
    - `--artifacts-destination` with the default `--serve-artifacts` means clients upload and download **through the server**, so CI never needs bucket credentials for models.
    - `--allowed-hosts` is MLflow 3's Host-header check.
-   - Grant `roles/run.invoker` on the service to the reader and trainer service accounts.
-2. **DVC remote** bucket: `roles/storage.objectViewer` for reader, `roles/storage.objectAdmin` for trainer. Both also need read access on the data platform's export bucket, which `dvc update` reads.
-3. **Workload Identity provider** restricted to this repository, as in [DevOps — Startup §6.1](../../devops/startup/README.md#61-google-cloud). Bind the trainer service account only to `ref:refs/heads/main` so PR branches can never impersonate it.
+   - `roles/run.invoker` on the service goes to the reader and trainer service accounts only.
+2. **DVC remote** bucket: `roles/storage.objectViewer` for the reader. The trainer gets `objectViewer` and `objectCreator`, so it can add data versions but never delete or overwrite one. Both also need read access on the data platform's export bucket, which `dvc update` reads; that bucket is not the stack's, and its `data_platform_grants` output lists what to ask for.
+3. **Workload Identity provider** restricted to this repository by ID. The trainer and builder service accounts are bound only to `ref:refs/heads/main`, so PR branches can never impersonate them. Each deployer is bound only to its environment.
 4. **Environments:** `staging` with no reviewers; `production` with required reviewers and "prevent self-review"; both restricted to `main`.
-5. **First data import:** `dvc import-url …`, `dvc push`, `dvc repro`, then commit `data/train.csv.dvc` and `dvc.lock`.
-6. Ruleset on `main`: require `Lint & tests` and `Reproduce & compare with champion`.
+5. **First data import** (by hand): `dvc import-url …`, `dvc push`, `dvc repro`, then commit `data/train.csv.dvc` and `dvc.lock`.
+6. **Ruleset on `main`:** require `Lint & tests` and `Reproduce & compare with champion`.
 
 ---
 
