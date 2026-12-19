@@ -11,6 +11,7 @@ import {
 import type { Route } from "./+types/root";
 import { SiteFooter } from "./components/SiteFooter";
 import { Breadcrumbs } from "./components/Breadcrumbs";
+import { SelectionAsk } from "./components/SelectionAsk";
 import { SiteHeader } from "./components/SiteHeader";
 import { useKeptPlace } from "./components/keepPlace";
 import { useLocale } from "./i18n/use-locale";
@@ -71,6 +72,7 @@ function Chrome({ children }: { children: ReactNode }) {
         {children}
       </main>
       <SiteFooter />
+      <SelectionAsk />
     </>
   );
 }

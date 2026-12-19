@@ -572,6 +572,40 @@ a:hover {
   color: var(--accent);
 }
 
+/* Toolbar over selected text (SelectionAsk.tsx): two links that open an
+   assistant with the passage pre-filled. Placed by script, in document
+   coordinates, so it scrolls with the text it belongs to. */
+.selection-ask {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.selection-ask__link {
+  padding: var(--space-1) var(--space-3);
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.selection-ask__link:hover,
+.selection-ask__link:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-on-soft);
+}
+@media print {
+  .selection-ask {
+    display: none;
+  }
+}
+
 /* Catalogue cards: for whom, what it is, why, how, with what, then where the
    card leads. The "why" stands out: it is what a newcomer reads first. */
 .catalog-card h3 {
