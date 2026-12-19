@@ -12,7 +12,7 @@ import {
   DISCIPLINES,
   INFRA_DISCIPLINES,
   INFRA_STACKS,
-  TIERS,
+  PIPELINES,
 } from "./catalog/ids.ts";
 import { LOCALES, DEFAULT_LOCALE, type Locale } from "./content/types.ts";
 
@@ -113,7 +113,8 @@ export const prerenderPaths: string[] = LOCALES.flatMap((locale) => [
   ...PROJECT_SLUGS.map((slug) => projectPath(slug, locale)),
   ...DISCIPLINES.flatMap((d) => [
     pipelinePath(locale, d),
-    ...TIERS.map((t) => pipelinePath(locale, d, t)),
+    // Only published pipelines, like stacks below.
+    ...PIPELINES[d].map((t) => pipelinePath(locale, d, t)),
   ]),
   // Only published stacks: an unpublished one has no page, not an empty page.
   ...INFRA_DISCIPLINES.flatMap((d) => [

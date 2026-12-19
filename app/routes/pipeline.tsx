@@ -9,7 +9,7 @@ import {
   FilesSection,
   ReadmeSection,
 } from "../components/ExampleSections";
-import { isDiscipline, isTier } from "../catalog/ids";
+import { hasPipeline, isDiscipline, isTier } from "../catalog/ids";
 import { pipelineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
@@ -25,7 +25,11 @@ export const links: Route.LinksFunction = () => [
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const { locale, seo } = pageContext(request);
-  if (!isDiscipline(params.discipline) || !isTier(params.tier)) {
+  if (
+    !isDiscipline(params.discipline) ||
+    !isTier(params.tier) ||
+    !hasPipeline(params.discipline, params.tier)
+  ) {
     // React Router contract: a thrown Response becomes an ErrorResponse (404).
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     throw new Response(null, { status: 404, statusText: "Not Found" });
@@ -102,6 +106,8 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
             unit={ui.engineers}
             disciplines={switcher.disciplines}
             tiers={switcher.tiers}
+            available={switcher.available}
+            unavailableLabel={ui.notPublished}
             current={{ discipline: discipline.id, tier: tier.id }}
             pathFor={(d, t) => pipelinePath(locale, d, t)}
           />

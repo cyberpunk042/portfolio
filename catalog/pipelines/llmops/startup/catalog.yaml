@@ -1,0 +1,29 @@
+id: llmops-startup
+discipline: llmops
+tier: startup
+title:
+  en: Evaluate, gate and ship an LLM assistant on Azure
+  fr: Évaluer, valider et livrer un assistant LLM sur Azure
+summary:
+  en: On every pull request, a support assistant answers 40 written questions on the real model. A separate judge model scores each answer, safety checks run, and a gate blocks weak answers, invented facts, successful attacks and runaway token costs. On main, the image becomes a Container Apps revision with no traffic, is evaluated again where it runs, then takes all the traffic.
+  fr: À chaque pull request, un assistant de support répond à 40 questions écrites sur le vrai modèle. Un modèle juge distinct note chaque réponse, des vérifications de sécurité s'exécutent, et une barrière bloque les réponses faibles, les faits inventés, les attaques réussies et les coûts en jetons hors de contrôle. Sur main, l'image devient une révision Container Apps sans trafic, est réévaluée là où elle tourne, puis reçoit tout le trafic.
+why:
+  en: "An LLM feature can get worse with no code change: a reworded prompt, a cheaper model, a silent upgrade. Each change is scored on the same questions by a judge that stays fixed."
+  fr: "Une fonctionnalité LLM peut se dégrader sans qu'une ligne de code change : une invite reformulée, un modèle moins cher, une mise à jour silencieuse du modèle. Chaque changement est noté sur les mêmes questions, par un juge qui ne change pas avec lui."
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/llm-ci-cd.yml
+stack: [GitHub Actions, uv, OpenAI SDK, Azure AI Evaluation, FastAPI, Docker, Microsoft Foundry, Azure Container Apps, Entra ID]
+controls:
+  - locked-environment
+  - code-quality
+  - versioned-prompts
+  - eval-gate
+  - separate-judge
+  - safety-gate
+  - refusal-check
+  - token-budget
+  - keyless-ci
+  - authenticated-endpoint
+  - canary-eval

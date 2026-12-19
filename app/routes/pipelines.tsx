@@ -59,9 +59,14 @@ export default function Pipelines({ loaderData }: Route.ComponentProps) {
         >
           <div className="section__header">
             <h2 id={`discipline-${d.id}`}>{d.title}</h2>
-            <Link to={pipelinePath(locale, d.id)}>{ui.compareLink} →</Link>
+            <Link to={pipelinePath(locale, d.id)}>
+              {d.partial ? ui.disciplineLink : ui.compareLink} →
+            </Link>
           </div>
           <p className="prose muted">{d.summary}</p>
+          {d.partial ? (
+            <p className="callout callout--info">{ui.partial}</p>
+          ) : null}
           <div className="grid grid--3">
             {d.pipelines.map((p) => (
               <CatalogCard

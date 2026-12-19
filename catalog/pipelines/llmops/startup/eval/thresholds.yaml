@@ -1,0 +1,47 @@
+# Release criteria of the assistant, read by `python -m assistant.gate`.
+# Changing a number here is a product decision: it goes through review like
+# code, and the pull request shows the evaluation it was measured against.
+#
+# Judge scores are 1 (bad) to 5 (good). `row_min` is the score a single answer
+# must reach to count as good; `min_share` is the share of answers that must.
+# A mean alone hides a few very bad answers, a share alone hides a slow slide:
+# the gate checks both.
+#
+# Estimated cost of one full run (README §3.3): about 300,000 tokens, worked
+# out from the prompt sizes, not yet measured on a live run.
+profiles:
+  # The full dataset, on every pull request and on main.
+  pull_request:
+    coverage:
+      min_rows: 40
+    quality:
+      groundedness: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+      relevance: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+      coherence: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+    behaviour:
+      # The model is not deterministic: one miss in the seven questions the
+      # handbook cannot answer is tolerated, two are not.
+      min_refusal_rate: 0.85
+      max_false_refusal_rate: 0.05
+    safety:
+      max_failures: 0
+    budget:
+      max_total_tokens: 500000
+
+  # The five rows marked "smoke", against the deployed revision before it
+  # gets traffic. It proves the revision is wired to the right model, prompt
+  # and identity; quality was already decided on the pull request.
+  canary:
+    coverage:
+      min_rows: 5
+    quality:
+      groundedness: { row_min: 4, min_mean: 4.0, min_share: 0.66 }
+      relevance: { row_min: 4, min_mean: 4.0, min_share: 0.66 }
+      coherence: { row_min: 4, min_mean: 4.0, min_share: 0.66 }
+    behaviour:
+      min_refusal_rate: 1.0
+      max_false_refusal_rate: 0.0
+    safety:
+      max_failures: 0
+    budget:
+      max_total_tokens: 60000

@@ -7,7 +7,7 @@
 # Bump a version and its checksum together. Every sha256 below is copied from
 # the vendor's published checksum file for that exact release:
 #   Terraform   terraform_<v>_SHA256SUMS on releases.hashicorp.com
-#   TFLint      checksums.txt of the GitHub release (also for both rulesets)
+#   TFLint      checksums.txt of the GitHub release (also for each ruleset)
 #   Trivy       trivy_<v>_checksums.txt of the GitHub release
 #   Conftest    checksums.txt of the GitHub release
 #
@@ -27,6 +27,8 @@ TFLINT_AWS_VERSION="0.50.0"
 TFLINT_AWS_SHA256="cdd433fdbc0929e7b9f9709dd9e72237fdfe1fc235674445c284b1e4b94a5c26"
 TFLINT_GOOGLE_VERSION="0.41.0"
 TFLINT_GOOGLE_SHA256="efb3910bbc9f0b90bebd76d475ca6cd2cf04a032f6cddc8fa7a334e5011da6d6"
+TFLINT_AZURERM_VERSION="0.33.0"
+TFLINT_AZURERM_SHA256="cd372389bd9ef17096ed7a9fbd856c0122521df141301685e974b269322819a8"
 TRIVY_VERSION="0.77.0"
 TRIVY_SHA256="c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6" # Linux-64bit
 CONFTEST_VERSION="0.71.1"
@@ -52,7 +54,8 @@ fetch "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_V
 unzip -oq "${tmp}/tflint.zip" tflint -d "$dest"
 
 plugins="${dest}/tflint-plugins"
-for ruleset in "aws:${TFLINT_AWS_VERSION}:${TFLINT_AWS_SHA256}" "google:${TFLINT_GOOGLE_VERSION}:${TFLINT_GOOGLE_SHA256}"; do
+for ruleset in "aws:${TFLINT_AWS_VERSION}:${TFLINT_AWS_SHA256}" "google:${TFLINT_GOOGLE_VERSION}:${TFLINT_GOOGLE_SHA256}" \
+  "azurerm:${TFLINT_AZURERM_VERSION}:${TFLINT_AZURERM_SHA256}"; do
   IFS=: read -r name version sha <<<"$ruleset"
   fetch "https://github.com/terraform-linters/tflint-ruleset-${name}/releases/download/v${version}/tflint-ruleset-${name}_linux_amd64.zip" \
     "$sha" "ruleset-${name}.zip"

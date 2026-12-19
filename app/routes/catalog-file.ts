@@ -14,7 +14,7 @@
  */
 import { getCatalog } from "../catalog/catalog.server";
 import { fileAnchor } from "../catalog/files";
-import { hasStack, isDiscipline, isTier } from "../catalog/ids";
+import { hasPipeline, hasStack, isDiscipline, isTier } from "../catalog/ids";
 import { getInfrastructure } from "../catalog/infrastructure.server";
 import type { Route } from "./+types/catalog-file";
 
@@ -35,8 +35,8 @@ export async function loader({ params }: Route.LoaderArgs) {
   const anchor = name.slice(0, -".html".length);
 
   let files: readonly { path: string; html: string }[] | undefined;
-  if (collection === "pipelines")
-    files = (await getCatalog()).pipelines[discipline][tier].files;
+  if (collection === "pipelines" && hasPipeline(discipline, tier))
+    files = (await getCatalog()).pipelines[discipline][tier]?.files;
   else if (collection === "infrastructure" && hasStack(discipline, tier))
     files = (await getInfrastructure()).stacks[discipline]?.[tier]?.files;
 

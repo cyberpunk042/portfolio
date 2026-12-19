@@ -4,9 +4,9 @@
  */
 import { IDENTITY } from "../content/identity";
 import type { Locale } from "../content/types";
-import { getCatalog, type CatalogFile, type Pipeline } from "./catalog.server";
+import { getCatalog, requirePipeline, type CatalogFile, type Pipeline } from "./catalog.server";
 import { fragmentPath, type Collection } from "./example-files";
-import { CLOUD_NAMES, hasStack, INFRA_DISCIPLINES, INFRA_STACKS } from "./ids";
+import { CLOUD_NAMES, hasPipeline, hasStack, INFRA_DISCIPLINES, INFRA_STACKS, PIPELINES } from "./ids";
 import { getInfrastructure, type Stack } from "./infrastructure.server";
 import { DISCIPLINES, TIERS, type Discipline, type Localized, type Tier } from "./schema";
 
@@ -87,7 +87,9 @@ export async function catalogIndexView(locale: Locale) {
       id: d,
       title: pick(catalog.disciplines[d].title, locale),
       summary: pick(catalog.disciplines[d].summary, locale),
-      pipelines: TIERS.map((t) => card(catalog.pipelines[d][t], locale)),
+      pipelines: PIPELINES[d].map((t) => card(requirePipeline(catalog, d, t), locale)),
+      /** True while some of the discipline's tiers are still to come. */
+      partial: PIPELINES[d].length < TIERS.length,
     })),
   };
 }
@@ -95,27 +97,34 @@ export async function catalogIndexView(locale: Locale) {
 export async function disciplineView(discipline: Discipline, locale: Locale) {
   const catalog = await getCatalog();
   const d = catalog.disciplines[discipline];
-  const pipelines = TIERS.map((t) => catalog.pipelines[discipline][t]);
+  const published = PIPELINES[discipline];
+  const pipelines = published.map((t) => requirePipeline(catalog, discipline, t));
   return {
     id: discipline,
     title: pick(d.title, locale),
     summary: pick(d.summary, locale),
-    tiers: await tiersView(locale),
+    /** Only the published tiers: an unpublished one has no column. */
+    tiers: (await tiersView(locale)).filter((t) => published.includes(t.id)),
+    partial: published.length < TIERS.length,
     pipelines: pipelines.map((p) => card(p, locale)),
-    controls: d.controls.map((c) => ({
-      id: c.id,
-      label: pick(c.label, locale),
-      tiers: TIERS.filter((t) => catalog.pipelines[discipline][t].meta.controls.includes(c.id)),
-    })),
+    controls: d.controls
+      .map((c) => ({
+        id: c.id,
+        label: pick(c.label, locale),
+        tiers: pipelines.filter((p) => p.meta.controls.includes(c.id)).map((p) => p.meta.tier),
+      }))
+      // A control no published tier has yet would be an empty row.
+      .filter((c) => c.tiers.length > 0),
   };
 }
 
 export async function pipelineView(discipline: Discipline, tier: Tier, locale: Locale) {
   const catalog = await getCatalog();
-  const p = catalog.pipelines[discipline][tier];
+  const p = requirePipeline(catalog, discipline, tier);
   const d = catalog.disciplines[discipline];
   const tiers = await tiersView(locale);
-  const index = TIERS.indexOf(tier);
+  const published = tiers.filter((t) => hasPipeline(discipline, t.id));
+  const index = published.findIndex((t) => t.id === tier);
   const labels = new Map(d.controls.map((c) => [c.id, pick(c.label, locale)]));
   return {
     discipline: { id: discipline, title: pick(d.title, locale) },
@@ -123,10 +132,11 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
     switcher: {
       disciplines: DISCIPLINES.map((id) => ({ id, title: pick(catalog.disciplines[id].title, locale) })),
       tiers: tiers.map((t) => ({ id: t.id, label: t.label, headcount: t.headcount })),
+      available: DISCIPLINES.flatMap((id) => PIPELINES[id].map((t) => `${id}/${t}`)),
     },
-    tier: tiers[index] as TierView,
-    previousTier: index > 0 ? (tiers[index - 1] ?? null) : null,
-    nextTier: index < TIERS.length - 1 ? (tiers[index + 1] ?? null) : null,
+    tier: tiers.find((t) => t.id === tier) as TierView,
+    previousTier: index > 0 ? (published[index - 1] ?? null) : null,
+    nextTier: index < published.length - 1 ? (published[index + 1] ?? null) : null,
     title: pick(p.meta.title, locale),
     summary: pick(p.meta.summary, locale),
     status: p.meta.status,
@@ -238,7 +248,7 @@ export async function stackView(discipline: Discipline, tier: Tier, locale: Loca
   const index = published.findIndex((t) => t.id === tier);
   const labels = new Map(d.controls.map((c) => [c.id, pick(c.label, locale)]));
   const [pipelineDiscipline, pipelineTier] = s.meta.pipeline.split("-") as [Discipline, Tier];
-  const pipeline = (await getCatalog()).pipelines[pipelineDiscipline][pipelineTier];
+  const pipeline = requirePipeline(await getCatalog(), pipelineDiscipline, pipelineTier);
   return {
     discipline: { id: discipline, title: pick(d.title, locale) },
     switcher: await infraSwitcher(locale),

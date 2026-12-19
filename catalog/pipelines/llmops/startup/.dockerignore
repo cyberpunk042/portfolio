@@ -1,0 +1,7 @@
+# Only what the image needs: lock, sources, the prompt and the handbook.
+*
+!pyproject.toml
+!uv.lock
+!src/
+!prompts/
+!knowledge/

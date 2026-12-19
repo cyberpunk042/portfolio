@@ -1,0 +1,295 @@
+# =============================================================================
+# LLMOps — Startup tier: evaluate, gate and ship an LLM assistant on Azure
+#
+#   quality    ruff · pytest — no model, no network, no Azure account
+#   evaluate   the assistant answers eval/dataset.jsonl on the real model;
+#              a separate judge model scores every answer; safety checks;
+#              the gate (eval/thresholds.yaml, profile pull_request) blocks
+#   release    (main) image → Azure Container Registry → new Container Apps
+#              revision with NO traffic, reachable on a "candidate" label URL
+#   canary     the new revision itself answers the smoke rows, signed in
+#              with Entra ID; the gate (profile canary) blocks
+#   promote    100 % of traffic to the tested revision; the old one stays
+#              active for an instant rollback
+#
+# Sign-in to Azure is keyless: GitHub's OIDC token is exchanged for an Entra
+# ID token of a user-assigned managed identity. Three identities, each with
+# the least it needs: evaluation (models + the app's API), deploy (registry
+# push + the container app), and the runtime identity (in Azure, not here).
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: llm-ci-cd
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: llm-ci-cd-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a release half-way through a traffic change.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.13.16"
+  # The Azure SDK uses only the Azure CLI sign-in made by azure/login, never
+  # another credential it might find on the runner.
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+  AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+  CHAT_DEPLOYMENT: ${{ vars.CHAT_DEPLOYMENT }}
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  # "true" when the judge is a reasoning model (the default, gpt-5.1).
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+  IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/assistant
+
+jobs:
+  quality:
+    name: Lint & tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      # --locked: fail if uv.lock doesn't match pyproject.toml (no silent upgrades).
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      # Includes the prompt and dataset checks: a malformed prompt or eval row
+      # fails here, before any token is spent.
+      - run: uv run --locked pytest
+
+  evaluate:
+    name: Evaluation gate
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # OIDC → the evaluation identity
+    env:
+      # One run of the 40 rows costs about 300,000 tokens (answers + judging,
+      # estimate in README §3.3). The run stops at this ceiling, and the gate
+      # blocks a run that hit it. Keep it equal to eval/thresholds.yaml.
+      MAX_TOTAL_TOKENS: "500000"
+    steps:
+      # GitHub gives no OIDC token to pull requests from forks, so they cannot
+      # be evaluated. Say so, instead of passing with nothing checked.
+      - name: Refuse pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error title=evaluation::Pull requests from forks get no Azure sign-in, so they cannot be evaluated. A maintainer re-opens the change from a branch of this repository."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_EVAL_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      - name: Answer and judge every row
+        run: |
+          uv run --locked python -m assistant.evaluate --target local \
+            --max-total-tokens "$MAX_TOTAL_TOKENS" --out reports/eval.json
+
+      - name: Gate (quality, refusals, safety, budget)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/eval.json eval/thresholds.yaml \
+            --profile pull_request | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evaluation
+          path: reports/eval.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  release:
+    name: Release a candidate revision
+    needs: evaluate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # OIDC → the deploy identity
+    outputs:
+      current: ${{ steps.pin.outputs.current }}
+      candidate: ${{ steps.revision.outputs.name }}
+      candidate-url: ${{ steps.revision.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Docker signs in to the registry with the deploy identity's Entra ID
+      # token: the registry has its admin user switched off.
+      - run: az acr login --name "${IMAGE%%.*}"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Before the new revision exists, give the revision that serves users
+      # today an explicit 100 %. A new revision then starts with no traffic.
+      - name: Pin traffic to the current revision
+        id: pin
+        run: |
+          set -euo pipefail
+          app=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" -o json)
+          current=$(jq -r '
+            [.properties.configuration.ingress.traffic[] | select(.weight == 100)][0]
+            | if .revisionName then .revisionName
+              elif .latestRevision then "LATEST" else empty end' <<<"$app")
+          [[ "$current" == "LATEST" ]] && current=$(jq -r '.properties.latestRevisionName' <<<"$app")
+          [[ -n "$current" ]] || { echo "::error title=release::no revision has 100 % of the traffic"; exit 1; }
+          az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --revision-weight "${current}=100" -o none
+          echo "current=${current}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the candidate revision (no traffic)
+        id: revision
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          DEFAULT_DOMAIN: ${{ vars.CONTAINER_APP_DEFAULT_DOMAIN }}
+        run: |
+          set -euo pipefail
+          suffix="run-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --image "${IMAGE}@${DIGEST}" --revision-suffix "$suffix" -o none
+          name="${CONTAINER_APP}--${suffix}"
+          az containerapp revision label add -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --revision "$name" --label candidate --yes -o none
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "url=https://${CONTAINER_APP}---candidate.${DEFAULT_DOMAIN}" >> "$GITHUB_OUTPUT"
+
+  canary:
+    name: Evaluate the candidate revision
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # OIDC → the evaluation identity, a client of the app
+    env:
+      CANDIDATE_URL: ${{ needs.release.outputs.candidate-url }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_EVAL_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Smoke test (health, sign-in required, one answer, validation)
+        run: ./scripts/smoke_test.sh "$CANDIDATE_URL"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # The deployed revision answers, not the code in the checkout: this is
+      # what catches a wrong setting, a missing role or an image built wrong.
+      - name: Answer and judge the smoke rows on the candidate
+        run: |
+          uv run --locked python -m assistant.evaluate --target http --url "$CANDIDATE_URL" \
+            --smoke --max-total-tokens 60000 --out reports/canary.json
+
+      - name: Gate (profile canary)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/canary.json eval/thresholds.yaml \
+            --profile canary | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: canary
+          path: reports/canary.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  promote:
+    name: Promote the candidate
+    needs: [release, canary]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+    permissions:
+      contents: read
+      id-token: write # OIDC → the deploy identity
+    env:
+      CURRENT: ${{ needs.release.outputs.current }}
+      CANDIDATE: ${{ needs.release.outputs.candidate }}
+    steps:
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Shift 100 % of traffic to the tested revision
+        run: |
+          set -euo pipefail
+          az containerapp ingress traffic set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --revision-weight "${CANDIDATE}=100" "${CURRENT}=0" -o none
+          az containerapp revision label remove -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+            --label candidate -o none
+          {
+            echo "### Released \`${CANDIDATE}\`"
+            echo "The previous revision \`${CURRENT}\` stays active with no traffic. To roll back:"
+            echo '```bash'
+            echo "az containerapp ingress traffic set -n ${CONTAINER_APP} -g ${RESOURCE_GROUP} --revision-weight ${CURRENT}=100 ${CANDIDATE}=0"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

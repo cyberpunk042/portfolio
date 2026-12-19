@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { DISCIPLINES, INFRA_STACKS, PIPELINES } from "../app/catalog/ids";
 import {
   howItWorksSteps,
   openingProblems,
@@ -9,7 +10,7 @@ import {
 
 const CATALOG = path.resolve(__dirname, "../catalog");
 
-/** catalog/<collection>/<discipline>/<tier>/README.md, all 18 of them. */
+/** catalog/<collection>/<discipline>/<tier>/README.md, one per example. */
 function catalogueReadmes(): string[] {
   const files: string[] = [];
   for (const collection of ["pipelines", "infrastructure"]) {
@@ -105,8 +106,12 @@ describe("README standard checks", () => {
 describe("every catalogue README follows the standard", () => {
   const files = catalogueReadmes();
 
-  it("finds all eighteen READMEs", () => {
-    expect(files).toHaveLength(18);
+  it("finds the README of every published example", () => {
+    const published = DISCIPLINES.reduce(
+      (n, d) => n + PIPELINES[d].length + INFRA_STACKS[d].length,
+      0,
+    );
+    expect(files).toHaveLength(published);
   });
 
   for (const file of files) {

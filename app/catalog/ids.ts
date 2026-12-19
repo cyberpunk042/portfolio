@@ -2,7 +2,7 @@
  * Catalogue identifiers. Dependency-free on purpose: imported by the route
  * manifest, which runs in Node (build config) and in the browser (navigation).
  */
-export const DISCIPLINES = ["devops", "devsecops", "mlops"] as const;
+export const DISCIPLINES = ["devops", "devsecops", "mlops", "llmops"] as const;
 export const TIERS = ["startup", "scaleup", "enterprise"] as const;
 export type Discipline = (typeof DISCIPLINES)[number];
 export type Tier = (typeof TIERS)[number];
@@ -15,6 +15,25 @@ export function isTier(value: string | undefined): value is Tier {
 }
 
 /**
+ * Pipelines published so far, per discipline. A new discipline ships tier by
+ * tier (docs/catalog/llmops-design.md §8.1), so the catalogue cannot assume
+ * every discipline has every tier. Listed here, not discovered, for the same
+ * reason as INFRA_STACKS below; the build fails if this list and
+ * catalog/pipelines/ disagree (catalog.server.ts). Every discipline has at
+ * least one pipeline: its page is the comparison of its pipelines.
+ */
+export const PIPELINES: Readonly<Record<Discipline, readonly [Tier, ...Tier[]]>> = {
+  devops: ["startup", "scaleup", "enterprise"],
+  devsecops: ["startup", "scaleup", "enterprise"],
+  mlops: ["startup", "scaleup", "enterprise"],
+  llmops: ["startup"],
+};
+
+export function hasPipeline(discipline: Discipline, tier: Tier): boolean {
+  return PIPELINES[discipline].includes(tier);
+}
+
+/**
  * Infrastructure stacks published so far, per discipline (docs/catalog/
  * iac-design.md §3). Listed here, not discovered, because the route manifest
  * needs it in the browser; the build fails if this list and catalog/
@@ -24,6 +43,7 @@ export const INFRA_STACKS: Readonly<Record<Discipline, readonly Tier[]>> = {
   devops: ["startup", "scaleup", "enterprise"],
   devsecops: ["startup", "scaleup", "enterprise"],
   mlops: ["startup", "scaleup", "enterprise"],
+  llmops: ["startup"],
 };
 
 /** Disciplines with at least one published stack, in catalogue order. */

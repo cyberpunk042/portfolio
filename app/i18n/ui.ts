@@ -87,6 +87,14 @@ export interface UiStrings {
     pagerLabel: string;
     backToTop: string;
     threePipelines: string;
+    /** Heading of a discipline's pipelines while some tiers are still to come. */
+    publishedPipelines: string;
+    /** Note on a discipline whose tiers are not all published yet. */
+    partial: string;
+    /** Index link to a discipline that has nothing to compare yet. */
+    disciplineLink: string;
+    /** Switcher label of an unpublished pipeline. */
+    notPublished: string;
     compareIntro: string;
     control: string;
     onThisPage: string;
@@ -229,7 +237,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Featured work",
       allProjects: "All projects",
       catalogIntro:
-        "Nine worked examples of delivery pipelines: the automated steps that check a change and ship it (CI/CD). DevOps, DevSecOps and MLOps, each sized for a startup, a scale-up and an enterprise. Real GitHub Actions code, with a diagram of its steps and a page that explains what it does, why, and how.",
+        "Worked examples of delivery pipelines: the automated steps that check a change and ship it (CI/CD). DevOps, DevSecOps, MLOps and LLMOps, each sized for a startup, a scale-up and an enterprise. Real GitHub Actions code, with a diagram of its steps and a page that explains what it does, why, and how.",
       openCatalog: "Open the catalogue",
       ctaCatalog: "Explore the pipeline catalogue",
       ctaProjects: "See projects",
@@ -274,7 +282,7 @@ export const UI: Record<Locale, UiStrings> = {
     catalog: {
       title: "Pipeline catalogue",
       intro:
-        "A pipeline is the automation that checks every code change and delivers it to users. Here are nine of them, for DevOps, DevSecOps and MLOps, each written for three company sizes. Each page starts with what the pipeline is, the problem it solves and how it works, with a glossary of the terms it uses. Everything on it is generated from the real GitHub Actions code in this repository, so the page and the code always match.",
+        "A pipeline is the automation that checks every code change and delivers it to users. Here are pipelines for DevOps, DevSecOps, MLOps and LLMOps, each written for three company sizes. Each page starts with what the pipeline is, the problem it solves and how it works, with a glossary of the terms it uses. Everything on it is generated from the real GitHub Actions code in this repository, so the page and the code always match.",
       matrixCaption: "Pipelines by discipline and company size",
       discipline: "Discipline",
       tier: "Company size",
@@ -285,6 +293,11 @@ export const UI: Record<Locale, UiStrings> = {
       pagerLabel: "Other sizes of this pipeline",
       backToTop: "Back to top",
       threePipelines: "The three pipelines",
+      publishedPipelines: "The pipelines published so far",
+      partial:
+        "New discipline, published one company size at a time: the larger sizes are being written and will appear here.",
+      disciplineLink: "About this discipline",
+      notPublished: "not published yet",
       compareIntro:
         "What each tier adds, and why. A control appears only at the size where it pays for itself.",
       control: "Control",
@@ -431,7 +444,7 @@ export const UI: Record<Locale, UiStrings> = {
       featured: "Réalisations choisies",
       allProjects: "Tous les projets",
       catalogIntro:
-        "Neuf exemples complets de pipelines de livraison : les étapes automatiques qui vérifient un changement et le livrent (CI/CD). DevOps, DevSecOps et MLOps, chacun dimensionné pour une jeune pousse, une entreprise en croissance et une grande entreprise. Du vrai code GitHub Actions, avec un diagramme de ses étapes et une page qui explique ce qu'il fait, pourquoi et comment.",
+        "Des exemples complets de pipelines de livraison : les étapes automatiques qui vérifient un changement et le livrent (CI/CD). DevOps, DevSecOps, MLOps et LLMOps, chacun dimensionné pour une jeune pousse, une entreprise en croissance et une grande entreprise. Du vrai code GitHub Actions, avec un diagramme de ses étapes et une page qui explique ce qu'il fait, pourquoi et comment.",
       openCatalog: "Ouvrir le catalogue",
       ctaCatalog: "Explorer le catalogue de pipelines",
       ctaProjects: "Voir les projets",
@@ -476,7 +489,7 @@ export const UI: Record<Locale, UiStrings> = {
     catalog: {
       title: "Catalogue de pipelines",
       intro:
-        "Un pipeline est l'automatisation qui vérifie chaque changement de code et le livre aux utilisateurs. En voici neuf, pour le DevOps, le DevSecOps et le MLOps, chacun écrit pour trois tailles d'entreprise. Chaque page commence par ce qu'est le pipeline, le problème qu'il règle et son fonctionnement, avec un glossaire des termes employés. Tout y est généré à partir du vrai code GitHub Actions de ce dépôt : la page et le code concordent toujours.",
+        "Un pipeline est l'automatisation qui vérifie chaque changement de code et le livre aux utilisateurs. En voici pour le DevOps, le DevSecOps, le MLOps et le LLMOps, chacun écrit pour trois tailles d'entreprise. Chaque page commence par ce qu'est le pipeline, le problème qu'il règle et son fonctionnement, avec un glossaire des termes employés. Tout y est généré à partir du vrai code GitHub Actions de ce dépôt : la page et le code concordent toujours.",
       matrixCaption: "Pipelines par discipline et par taille d'entreprise",
       discipline: "Discipline",
       tier: "Taille d'entreprise",
@@ -487,6 +500,11 @@ export const UI: Record<Locale, UiStrings> = {
       pagerLabel: "Autres tailles de ce pipeline",
       backToTop: "Retour en haut",
       threePipelines: "Les trois pipelines",
+      publishedPipelines: "Les pipelines publiés à ce jour",
+      partial:
+        "Nouvelle discipline, publiée une taille d'entreprise à la fois : les tailles supérieures sont en cours d'écriture et apparaîtront ici.",
+      disciplineLink: "À propos de cette discipline",
+      notPublished: "pas encore publié",
       compareIntro:
         "Ce que chaque palier ajoute, et pourquoi. Un contrôle n'apparaît qu'à la taille où il se rentabilise.",
       control: "Contrôle",
