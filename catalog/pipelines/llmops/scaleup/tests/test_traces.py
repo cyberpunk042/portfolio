@@ -12,8 +12,9 @@ from tests.test_evaluate import judges
 
 def test_the_query_reads_this_apps_trace_lines():
     query = build_query("ca-ledgerly-production", 100)
-    assert "ContainerAppConsoleLogs_CL" in query
-    assert "ContainerAppName_s == 'ca-ledgerly-production'" in query
+    assert query.lstrip().startswith("ContainerAppConsoleLogs\n")
+    assert "ContainerAppName == 'ca-ledgerly-production'" in query
+    assert "_CL" not in query
     assert "take 100" in query
 
 

@@ -30,13 +30,15 @@ from assistant.search import IndexStore
 
 _APP = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 
-# Console logs of a Container App land in this table with the JSON line in
-# Log_s (Microsoft Learn: "Monitor logs in Azure Container Apps").
+# The environment routes console logs through an Azure Monitor diagnostic
+# setting (infrastructure modules/environment/app.tf) into the
+# resource-specific table, one stdout line per row in Log (Microsoft Learn:
+# "Change Azure Container Apps logging from Log Analytics to Azure Monitor").
 QUERY = """
-ContainerAppConsoleLogs_CL
-| where ContainerAppName_s == '{app}'
-| where Log_s startswith '{{"event":"trace"'
-| project TimeGenerated, RevisionName_s, Log_s
+ContainerAppConsoleLogs
+| where ContainerAppName == '{app}'
+| where Log startswith '{{"event":"trace"'
+| project TimeGenerated, RevisionName, Log
 | order by TimeGenerated desc
 | take {max_rows}
 """
@@ -53,7 +55,7 @@ def build_query(app: str, max_rows: int) -> str:
 
 
 def parse_traces(lines: list[tuple[str, str]]) -> list[dict[str, Any]]:
-    """(revision, Log_s) pairs → trace records; malformed lines are skipped."""
+    """(revision, Log) pairs → trace records; malformed lines are skipped."""
     traces = []
     for revision, line in lines:
         try:
@@ -124,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     if result.status != LogsQueryStatus.SUCCESS:
         raise SystemExit("the Log Analytics query returned partial results")
     table = result.tables[0]
-    lines = [(row["RevisionName_s"], row["Log_s"]) for row in table.rows]
+    lines = [(row["RevisionName"], row["Log"]) for row in table.rows]
     traces = parse_traces(lines)
 
     store = AzureIndexStore(os.environ["SEARCH_ENDPOINT"], credential)

@@ -1,0 +1,22 @@
+# Applied by an administrator (README §6.2). Identifiers, not secrets.
+subscription_id       = "00000000-0000-0000-0000-000000000000"
+tenant_id             = "00000000-0000-0000-0000-000000000000"
+location              = "swedencentral"
+state_storage_account = "acmeassistanttfstate"
+unique_suffix         = "k3x9"
+
+github_repository = {
+  owner    = "acme"
+  name     = "assistant"
+  owner_id = 1111 # gh api repos/acme/assistant --jq .owner.id
+  id       = 2222 # gh api repos/acme/assistant --jq .id
+}
+
+# "legacy" if this repository's OIDC tokens still carry repo:OWNER/REPO:...
+oidc_subject_format = "immutable"
+
+# Who approves production applies and releases (numeric IDs).
+production_reviewers = {
+  users = [3333] # gh api users/LOGIN --jq .id
+  teams = []
+}
