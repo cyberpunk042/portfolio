@@ -1,0 +1,19 @@
+id: llmops
+title: { en: LLMOps, fr: LLMOps }
+summary:
+  en: "The Azure resources each LLMOps pipeline runs on, written as Terraform: the model deployments, the judge that scores them, the service that answers users, and identities that need no key, because keys are switched off."
+  fr: "Les ressources Azure sur lesquelles chaque pipeline LLMOps s'exécute, écrites en Terraform : les déploiements de modèles, le juge qui les note, le service qui répond aux utilisateurs, et des identités qui n'ont besoin d'aucune clé, parce que les clés sont désactivées."
+controls:
+  - { id: remote-state, label: { en: "Remote state with locking, keyless", fr: "État distant avec verrouillage, sans clé" } }
+  - { id: keyless-ci, label: { en: "Keyless CI identity (OIDC)", fr: "Identité CI sans clé (OIDC)" } }
+  - { id: immutable-trust, label: { en: "Trust bound to immutable repository IDs", fr: "Confiance liée aux ID immuables du dépôt" } }
+  - { id: split-identities, label: { en: "Separate plan, apply, evaluation and deploy identities", fr: "Identités distinctes pour plan, apply, évaluation et déploiement" } }
+  - { id: bounded-iam-admin, label: { en: "Role assignments limited to listed roles", fr: "Attributions de rôles limitées aux rôles listés" } }
+  - { id: keyless-services, label: { en: "API keys switched off on every service", fr: "Clés d'API désactivées sur chaque service" } }
+  - { id: pinned-model, label: { en: "Model versions pinned, never upgraded silently", fr: "Versions de modèle figées, jamais mises à niveau en silence" } }
+  - { id: entra-endpoint, label: { en: "Endpoint protected by Entra ID authentication", fr: "Point d'accès protégé par l'authentification Entra ID" } }
+  - { id: cost-ceiling, label: { en: "Budget alert and capped scaling", fr: "Alerte de budget et mise à l'échelle plafonnée" } }
+  - { id: static-checks, label: { en: "fmt, validate, TFLint and misconfiguration scan", fr: "fmt, validate, TFLint et analyse de mauvaises configurations" } }
+  - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
+  - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
+  - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }

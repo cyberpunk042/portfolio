@@ -14,7 +14,7 @@ import {
   DISCIPLINES,
   INFRA_DISCIPLINES,
   INFRA_STACKS,
-  TIERS,
+  PIPELINES,
   type Discipline,
   type Tier,
 } from "./ids.ts";
@@ -96,7 +96,7 @@ export function examples(): {
 }[] {
   return [
     ...DISCIPLINES.flatMap((discipline) =>
-      TIERS.map((tier) => ({
+      PIPELINES[discipline].map((tier) => ({
         collection: "pipelines" as const,
         discipline,
         tier,

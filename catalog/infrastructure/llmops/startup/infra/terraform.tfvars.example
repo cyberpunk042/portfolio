@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars for a local plan; CI sets these from repository
+# variables (README §6.3). Every value is an identifier, not a secret.
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+tenant_id           = "00000000-0000-0000-0000-000000000000"
+resource_group_name = "rg-assistant"
+api_client_id       = "00000000-0000-0000-0000-000000000000" # bootstrap output api_client_id
+unique_suffix       = "x7k2"                                 # 4-8 characters, makes global names unique
+
+# Defaults shown; check what your region offers first (README §6.2).
+# models = {
+#   chat  = { name = "gpt-5-mini", version = "2025-08-07", capacity = 50 }
+#   judge = { name = "gpt-5.1", version = "2025-11-13", capacity = 50, reasoning = true }
+# }
+
+budget = {
+  amount         = 150
+  start_date     = "2027-01-01T00:00:00Z"
+  contact_emails = ["ops@example.com"]
+}

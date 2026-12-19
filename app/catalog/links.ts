@@ -10,7 +10,7 @@
  * keeps its GitHub URL. Pure and dependency-free so it can be unit-tested.
  */
 import { fileAnchor } from "./files";
-import { hasStack, isDiscipline, isTier, type Discipline, type Tier } from "./ids";
+import { hasPipeline, hasStack, isDiscipline, isTier, type Discipline, type Tier } from "./ids";
 
 export type Collection = "pipelines" | "infrastructure";
 
@@ -30,13 +30,14 @@ export function exampleDir(e: Omit<ExampleFile, "file">): string {
 
 /**
  * The published example a repository path belongs to, or null when the site
- * has no page for it (outside the catalogue, or an unpublished stack).
+ * has no page for it (outside the catalogue, or an unpublished example).
  */
 export function exampleFileOf(repoPath: string): ExampleFile | null {
   const m = /^catalog\/(pipelines|infrastructure)\/([^/]+)\/([^/]+)\/(.+)$/.exec(repoPath);
   if (!m) return null;
   const [, collection, discipline, tier, file] = m;
   if (!isDiscipline(discipline) || !isTier(tier) || !file) return null;
+  if (collection === "pipelines" && !hasPipeline(discipline, tier)) return null;
   if (collection === "infrastructure" && !hasStack(discipline, tier)) return null;
   return { collection: collection as Collection, discipline, tier, file };
 }

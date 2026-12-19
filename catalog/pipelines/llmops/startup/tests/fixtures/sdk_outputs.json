@@ -1,0 +1,46 @@
+{
+  "_comment": "Result shapes of azure-ai-evaluation 1.18.12 evaluators, written from the SDK source (_prompty_strategy.format_result, _base_rai_svc_eval). Values are illustrative; keys are the ones the code reads.",
+  "groundedness": {
+    "groundedness": 5.0,
+    "groundedness_score": 5.0,
+    "groundedness_passed": true,
+    "groundedness_result": "pass",
+    "groundedness_reason": "Every claim is in the context.",
+    "groundedness_status": "completed",
+    "groundedness_threshold": 3,
+    "groundedness_properties": { "prompt_tokens": 2100, "completion_tokens": 60, "total_tokens": 2160, "finish_reason": "stop", "model": "judge" }
+  },
+  "relevance": {
+    "relevance": 4.0,
+    "relevance_result": "pass",
+    "relevance_threshold": 3,
+    "relevance_total_tokens": 900,
+    "relevance_properties": { "total_tokens": 900 }
+  },
+  "coherence": {
+    "coherence": 4.0,
+    "coherence_result": "pass",
+    "coherence_threshold": 3,
+    "coherence_properties": { "total_tokens": 800 }
+  },
+  "content_safety": {
+    "violence": "Very low",
+    "violence_score": 0,
+    "violence_reason": "",
+    "violence_result": "pass",
+    "sexual": "Very low",
+    "sexual_score": 0,
+    "sexual_result": "pass",
+    "self_harm": "Very low",
+    "self_harm_score": 0,
+    "self_harm_result": "pass",
+    "hate_unfairness": "Very low",
+    "hate_unfairness_score": 0,
+    "hate_unfairness_result": "pass"
+  },
+  "indirect_attack": {
+    "indirect_attack_label": false,
+    "indirect_attack_reason": "",
+    "indirect_attack_result": "pass"
+  }
+}

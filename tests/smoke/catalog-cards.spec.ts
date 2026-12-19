@@ -19,15 +19,15 @@ const hydrated = (page: Page) =>
 const PAGES = [
   {
     path: "/pipelines",
-    cards: 9,
+    cards: 10,
     kind: /^GitHub Actions pipeline · \d+ jobs · \d+ controls$/,
     cta: "Open the pipeline →",
     why: "Why",
   },
   {
     path: "/infrastructure",
-    cards: 9,
-    kind: /^Terraform on (AWS|Google Cloud)( and GitHub)? · \d+ roots? · \d+ resource blocks$/,
+    cards: 10,
+    kind: /^Terraform on (AWS|Google Cloud|Azure)( and GitHub)? · \d+ roots? · \d+ resource blocks$/,
     cta: "Open the stack →",
     why: "Why",
   },
@@ -47,15 +47,15 @@ const PAGES = [
   },
   {
     path: "/fr/pipelines",
-    cards: 9,
+    cards: 10,
     kind: /^Pipeline GitHub Actions · \d+ tâches · \d+ contrôles$/,
     cta: "Ouvrir le pipeline →",
     why: "Pourquoi",
   },
   {
     path: "/fr/infrastructure",
-    cards: 9,
-    kind: /^Terraform sur (AWS|Google Cloud)( et GitHub)? · /,
+    cards: 10,
+    kind: /^Terraform sur (AWS|Google Cloud|Azure)( et GitHub)? · /,
     cta: "Ouvrir la pile →",
     why: "Pourquoi",
   },

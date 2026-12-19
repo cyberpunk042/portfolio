@@ -1,0 +1,51 @@
+[project]
+name = "assistant"
+version = "1.0.0"
+description = "Ledgerly support assistant: answers customer questions from the handbook, with an evaluation gate."
+requires-python = ">=3.13,<3.14"
+# What the running service needs, and nothing else: the evaluation SDK is in
+# its own group, so it never reaches the image.
+dependencies = [
+  "azure-identity>=1.27.1",
+  "fastapi>=0.168",
+  "openai>=3.74.1",
+  "pyyaml>=6.0.5",
+  "uvicorn>=0.58",
+]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.29",
+  "pytest>=9.2",
+  "ruff>=0.17.8",
+]
+# The evaluation job only (README §3.2). Pinned exactly: an SDK upgrade can
+# change how answers are scored, so it is a reviewed change of its own.
+eval = [
+  "azure-ai-evaluation==1.18.12",
+  "httpx>=0.29",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/assistant"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"] # assert is how pytest works
+
+[tool.ruff.lint.isort]
+known-first-party = ["assistant"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

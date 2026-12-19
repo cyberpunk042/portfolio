@@ -165,6 +165,35 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest
 
+  # The LLMOps examples' unit tests: no model, no Azure, no tokens. The
+  # evaluation gate itself runs in the example's own workflow, not here.
+  catalog-llm:
+    name: Catalogue LLM tests (${{ matrix.tier }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [startup]
+    defaults:
+      run:
+        working-directory: catalog/pipelines/llmops/${{ matrix.tier }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: this workflow also deploys the site on main.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.16"
+          enable-cache: false
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest
+
   catalog-iac:
     name: Catalogue IaC (fmt · validate · test · TFLint · Trivy · Checkov)
     runs-on: ubuntu-24.04
@@ -217,7 +246,17 @@ jobs:
     name: security-gate
     if: always()
     needs:
-      [quality, catalog, catalog-ml, catalog-iac, smoke, secrets, sast, sca]
+      [
+        quality,
+        catalog,
+        catalog-ml,
+        catalog-llm,
+        catalog-iac,
+        smoke,
+        secrets,
+        sast,
+        sca,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

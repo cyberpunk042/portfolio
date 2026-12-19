@@ -1,0 +1,36 @@
+id: llmops-startup
+discipline: llmops
+tier: startup
+pipeline: llmops-startup
+title:
+  en: An LLM assistant's Azure infrastructure, keyless, as code
+  fr: L'infrastructure Azure d'un assistant LLM, sans clé, en code
+summary:
+  en: "The Terraform behind the LLMOps Startup pipeline on Azure: a Foundry resource with API keys switched off, the assistant's and the judge's model deployments pinned against silent upgrades, Container Apps behind Entra ID sign-in, and four identities trusted from GitHub without any stored secret."
+  fr: "Le Terraform derrière le pipeline LLMOps Startup sur Azure : une ressource Foundry aux clés d'API désactivées, les déploiements de modèle de l'assistant et du juge figés contre les mises à niveau silencieuses, Container Apps derrière la connexion Entra ID, et quatre identités approuvées depuis GitHub sans aucun secret stocké."
+why:
+  en: "A model upgraded silently, a leaked key or an open endpoint each changes the product or the bill unnoticed. Here every one of those settings is code, reviewed and tested."
+  fr: "Un modèle mis à niveau en silence, une clé divulguée ou un point d'accès ouvert changent chacun le produit ou la facture sans qu'on le voie. Ici, chacun de ces réglages est du code, relu et testé."
+tool: terraform
+clouds: [azure]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+roots:
+  - infra/bootstrap
+  - infra
+stack: [Terraform 1.17, azurerm provider 5.16, azuread provider 3.10, azapi provider 2.14, Microsoft Foundry, Azure Container Apps, Azure Container Registry, Entra ID, Azure Storage state, TFLint, Trivy]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - split-identities
+  - bounded-iam-admin
+  - keyless-services
+  - pinned-model
+  - entra-endpoint
+  - cost-ceiling
+  - static-checks
+  - unit-tests
+  - plan-on-pr
+  - pipeline-contract

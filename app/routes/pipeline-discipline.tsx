@@ -45,12 +45,14 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function PipelineDiscipline({
   loaderData,
 }: Route.ComponentProps) {
-  const { locale, id, title, summary, tiers, pipelines, controls } = loaderData;
+  const { locale, id, title, summary, tiers, partial, pipelines, controls } =
+    loaderData;
   const ui = UI[locale].catalog;
   return (
     <section className="page">
       <h1>{title}</h1>
       <p className="lead">{summary}</p>
+      {partial ? <p className="callout callout--info">{ui.partial}</p> : null}
       {INFRA_DISCIPLINES.includes(id) ? (
         <p className="cross-link">
           <Link to={infrastructurePath(locale, id)}>
@@ -108,7 +110,9 @@ export default function PipelineDiscipline({
       </section>
 
       <section className="section" aria-labelledby="pipelines-title">
-        <h2 id="pipelines-title">{ui.threePipelines}</h2>
+        <h2 id="pipelines-title">
+          {partial ? ui.publishedPipelines : ui.threePipelines}
+        </h2>
         <div className="grid grid--3">
           {pipelines.map((p) => (
             <CatalogCard

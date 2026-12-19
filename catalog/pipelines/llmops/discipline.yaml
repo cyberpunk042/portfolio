@@ -1,0 +1,17 @@
+id: llmops
+title: { en: LLMOps, fr: LLMOps }
+summary:
+  en: "Ship applications built on a large language model as carefully as any code: versioned prompts, an evaluation gate in which a second model scores every answer, safety checks, a token budget, and a new version tried on live infrastructure before it gets traffic. On Azure."
+  fr: "Livrer des applications bâties sur un grand modèle de langage avec autant de soin que n'importe quel code : des invites versionnées, une barrière d'évaluation où un second modèle note chaque réponse, des vérifications de sécurité, un budget de jetons, et une nouvelle version essayée sur l'infrastructure réelle avant de recevoir du trafic. Sur Azure."
+controls:
+  - { id: locked-environment, label: { en: "Locked, reproducible Python environment", fr: "Environnement Python verrouillé et reproductible" } }
+  - { id: code-quality, label: { en: "Lint and unit tests without a live model", fr: "Lint et tests unitaires sans modèle réel" } }
+  - { id: versioned-prompts, label: { en: "Prompts as versioned, reviewed files", fr: "Invites en fichiers versionnés et relus" } }
+  - { id: eval-gate, label: { en: "Evaluation gate scored by a judge model", fr: "Barrière d'évaluation notée par un modèle juge" } }
+  - { id: separate-judge, label: { en: "Judge model deployed and pinned separately", fr: "Modèle juge déployé et figé à part" } }
+  - { id: safety-gate, label: { en: "Harmful content and prompt-injection checks", fr: "Vérifications de contenu nuisible et d'injection d'invite" } }
+  - { id: refusal-check, label: { en: "Refuses what the documents do not answer", fr: "Refuse ce que les documents ne couvrent pas" } }
+  - { id: token-budget, label: { en: "Token budget per evaluation run", fr: "Budget de jetons par évaluation" } }
+  - { id: keyless-ci, label: { en: "Keyless sign-in to Azure (OIDC)", fr: "Connexion à Azure sans clé (OIDC)" } }
+  - { id: authenticated-endpoint, label: { en: "Endpoint accepts only Entra ID tokens", fr: "Le point d'accès n'accepte que des jetons Entra ID" } }
+  - { id: canary-eval, label: { en: "New revision evaluated before it gets traffic", fr: "Nouvelle révision évaluée avant de recevoir du trafic" } }

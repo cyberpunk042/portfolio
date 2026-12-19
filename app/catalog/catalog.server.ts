@@ -4,9 +4,10 @@
  * during prerender; nothing here reaches the client bundle.
  *
  * Fails the build (throws) on: schema violations, unknown control ids,
- * missing entrypoints, broken `needs:` graphs, and unpinned actions.
+ * missing entrypoints, broken `needs:` graphs, unpinned actions, and
+ * pipeline directories that differ from PIPELINES (ids.ts).
  */
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import type { z } from "zod";
@@ -14,6 +15,7 @@ import { IDENTITY } from "../content/identity";
 import { listExampleFiles } from "./example-files";
 import { buildGraph, type WorkflowGraph } from "./graph";
 import { highlight, languageOf } from "./highlight.server";
+import { PIPELINES } from "./ids";
 import { readmeContext, renderReadme, type RenderedReadme } from "./markdown.server";
 import {
   DISCIPLINES,
@@ -51,7 +53,15 @@ export interface Pipeline {
 export interface Catalog {
   tiers: TiersFile["tiers"];
   disciplines: Record<Discipline, DisciplineFile>;
-  pipelines: Record<Discipline, Record<Tier, Pipeline>>;
+  /** Published pipelines only: PIPELINES (ids.ts) lists which. */
+  pipelines: Record<Discipline, Partial<Record<Tier, Pipeline>>>;
+}
+
+/** A published pipeline; throws on one that PIPELINES does not list. */
+export function requirePipeline(catalog: Catalog, discipline: Discipline, tier: Tier): Pipeline {
+  const pipeline = catalog.pipelines[discipline][tier];
+  if (pipeline === undefined) throw new Error(`catalog: no published pipeline ${discipline}/${tier}`);
+  return pipeline;
 }
 
 export async function readYaml<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S>> {
@@ -150,13 +160,21 @@ async function load(): Promise<Catalog> {
     throw new Error(`catalog: tiers.yaml must list ${TIERS.join(", ")} in that order`);
   }
   const disciplines = {} as Record<Discipline, DisciplineFile>;
-  const pipelines = {} as Record<Discipline, Record<Tier, Pipeline>>;
+  const pipelines = {} as Catalog["pipelines"];
   for (const id of DISCIPLINES) {
-    const discipline = await readYaml(path.join(PIPELINES_ROOT, id, "discipline.yaml"), disciplineFileSchema);
+    const dir = path.join(PIPELINES_ROOT, id);
+    const discipline = await readYaml(path.join(dir, "discipline.yaml"), disciplineFileSchema);
     if (discipline.id !== id) throw new Error(`catalog: ${id}/discipline.yaml has id "${discipline.id}"`);
     disciplines[id] = discipline;
-    pipelines[id] = {} as Record<Tier, Pipeline>;
-    for (const tier of TIERS) pipelines[id][tier] = await loadPipeline(discipline, tier);
+    const onDisk = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+    const published = TIERS.filter((t) => PIPELINES[id].includes(t));
+    if (onDisk.sort().join() !== [...published].sort().join()) {
+      throw new Error(
+        `catalog: catalog/pipelines/${id} has pipelines [${onDisk.join(", ")}] but PIPELINES (app/catalog/ids.ts) lists [${published.join(", ")}]`,
+      );
+    }
+    pipelines[id] = {};
+    for (const tier of published) pipelines[id][tier] = await loadPipeline(discipline, tier);
   }
   return { tiers, disciplines, pipelines };
 }

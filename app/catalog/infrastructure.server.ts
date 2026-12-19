@@ -5,7 +5,7 @@
  *
  *   - the stacks on disk are exactly INFRA_STACKS (ids.ts), which drives the
  *     routes, so a stack can neither be unpublished nor 404;
- *   - each stack names an existing pipeline, the one that deploys to it;
+ *   - each stack names a published pipeline, the one that deploys to it;
  *   - `roots` in catalog.yaml are exactly the directories declaring a state
  *     backend, so the resource inventory cannot miss one;
  *   - every local module a root calls exists and parses.
@@ -130,8 +130,8 @@ async function loadStack(discipline: DisciplineFile, tier: Tier): Promise<Stack>
   }
   const pipelines = (await getCatalog()).pipelines;
   const [pDiscipline, pTier] = meta.pipeline.split("-") as [Discipline, Tier];
-  if (!(pDiscipline in pipelines) || !TIERS.includes(pTier)) {
-    throw new Error(`catalog: ${rel} names an unknown pipeline "${meta.pipeline}"`);
+  if (!(pDiscipline in pipelines) || !TIERS.includes(pTier) || pipelines[pDiscipline][pTier] === undefined) {
+    throw new Error(`catalog: ${rel} names an unknown or unpublished pipeline "${meta.pipeline}"`);
   }
   checkControls(rel, discipline, meta.controls);
 

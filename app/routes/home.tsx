@@ -23,6 +23,8 @@ export async function loader({ request }: Route.LoaderArgs) {
         id: d.id,
         title: d.title,
         summary: d.summary,
+        /** Published tiers only: a new discipline ships one size at a time. */
+        tiers: d.pipelines.map((p) => p.tier),
       })),
     },
     infrastructure: await infraHomeView(locale),
@@ -89,7 +91,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           </Link>
         </div>
         <p className="prose muted">{ui.home.catalogIntro}</p>
-        <div className="grid grid--3">
+        <div className="grid grid--2">
           {catalog.disciplines.map((d) => (
             <article key={d.id} className="card discipline-card">
               <h3>
@@ -97,17 +99,19 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               </h3>
               <p>{d.summary}</p>
               <ul className="tier-links">
-                {catalog.tiers.map((t) => (
-                  <li key={t.id}>
-                    <Link
-                      to={pipelinePath(locale, d.id, t.id)}
-                      className={`tier-link tier-link--${t.id}`}
-                    >
-                      <span className="visually-hidden">{d.title}, </span>
-                      {t.label}
-                    </Link>
-                  </li>
-                ))}
+                {catalog.tiers
+                  .filter((t) => d.tiers.includes(t.id))
+                  .map((t) => (
+                    <li key={t.id}>
+                      <Link
+                        to={pipelinePath(locale, d.id, t.id)}
+                        className={`tier-link tier-link--${t.id}`}
+                      >
+                        <span className="visually-hidden">{d.title}, </span>
+                        {t.label}
+                      </Link>
+                    </li>
+                  ))}
               </ul>
             </article>
           ))}
@@ -120,7 +124,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           <Link to={pagePath("infrastructure", locale)}>{ui.infra.open} →</Link>
         </div>
         <p className="prose muted">{ui.infra.homeIntro}</p>
-        <div className="grid grid--3">
+        <div className="grid grid--2">
           {infrastructure.map((d) => (
             <article key={d.id} className="card discipline-card">
               <h3>

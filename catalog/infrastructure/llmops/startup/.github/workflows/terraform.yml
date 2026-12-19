@@ -1,0 +1,212 @@
+# Terraform for the assistant's infrastructure (infra/): Foundry resource,
+# project and model deployments, registry, Container Apps, authentication,
+# roles and budget.
+#
+#   check  every pull request and push   fmt, validate, tests, TFLint, Trivy;
+#                                         no cloud credentials
+#   plan   pull requests                  read-only identity, -lock=false,
+#                                         plan in the job summary
+#   apply  push to main                   plan + apply in one job, in the
+#                                         `infrastructure` environment
+#
+# infra/bootstrap is checked and tested here but applied by an administrator
+# (README §6.1): tf-apply must not be able to widen its own permissions.
+#
+# Sign-in: the azurerm and azapi providers and the azurerm backend exchange
+# GitHub's OIDC token for an Entra ID token themselves (ARM_USE_OIDC), and
+# refresh it during long applies. No secret is stored anywhere.
+name: terraform
+
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+# One run per ref; never cancel an apply halfway.
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.77.0"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  CHECKPOINT_DISABLE: "1"
+  # Identifiers from repository variables (README §6.3), not secrets.
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+  TF_VAR_name: ${{ vars.AZURE_NAME }}
+  TF_VAR_resource_group_name: ${{ vars.AZURE_RESOURCE_GROUP }}
+  TF_VAR_api_client_id: ${{ vars.API_CLIENT_ID }}
+  TF_VAR_unique_suffix: ${{ vars.AZURE_UNIQUE_SUFFIX }}
+  # HCL object, e.g. {amount=150,start_date="2027-01-01T00:00:00Z",contact_emails=["ops@example.com"]}
+  TF_VAR_budget: ${{ vars.TF_BUDGET }}
+
+jobs:
+  check:
+    name: Format, validate, test, lint, scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+
+      # validate and test need providers but no backend and no credentials:
+      # the tests run against mock providers. validate also checks the azapi
+      # body against the provider's embedded Azure schema.
+      - name: terraform validate and test
+        run: |
+          for root in infra/bootstrap infra; do
+            echo "::group::${root}"
+            terraform -chdir="$root" init -backend=false -lockfile=readonly
+            terraform -chdir="$root" validate
+            terraform -chdir="$root" test
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: TFLint
+        working-directory: infra
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for downloading the ruleset
+        run: |
+          tflint --init
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+      # Misconfigurations. Accepted findings are inline #trivy:ignore
+      # comments with their reason, next to the resource they concern.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: infra
+          format: table
+          exit-code: "1"
+
+  plan:
+    name: Plan
+    if: github.event_name == 'pull_request'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC → tf-plan (pull_request subject, read-only)
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_TF_PLAN_CLIENT_ID }}
+    steps:
+      # GitHub gives no OIDC token to pull requests from forks.
+      - name: Refuse pull requests from forks
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error title=plan::Pull requests from forks get no Azure sign-in, so they cannot be planned."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        working-directory: infra
+        env:
+          STATE_STORAGE: ${{ vars.TF_STATE_STORAGE }}
+        run: terraform init -lockfile=readonly -backend-config="storage_account_name=${STATE_STORAGE}"
+
+      # -lock=false: tf-plan can read the state but not take the blob lease a
+      # lock needs. A plan never changes anything, and apply re-plans under a
+      # lock.
+      - name: terraform plan
+        working-directory: infra
+        run: |
+          set -o pipefail
+          terraform plan -lock=false -no-color -out=tfplan | tee plan.txt
+          {
+            echo "### Terraform plan"
+            echo '```'
+            # The job summary is limited to 1 MiB; a plan that large is
+            # better read in the log anyway.
+            head -c 60000 plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # tf-apply trusts only this environment's subject: add required reviewers
+    # here to make every apply wait for a person.
+    environment: infrastructure
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC → tf-apply (environment:infrastructure subject)
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_TF_APPLY_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        working-directory: infra
+        env:
+          STATE_STORAGE: ${{ vars.TF_STATE_STORAGE }}
+        run: terraform init -lockfile=readonly -backend-config="storage_account_name=${STATE_STORAGE}"
+
+      # Plan and apply in one job, under the state lock: what is applied is
+      # what this plan printed, and nothing else can change the state between.
+      - name: terraform plan
+        working-directory: infra
+        run: terraform plan -no-color -out=tfplan
+
+      - name: terraform apply
+        working-directory: infra
+        run: terraform apply -no-color tfplan
+
+      - name: Pipeline variables
+        working-directory: infra
+        run: |
+          {
+            echo "### Repository variables for the pipeline"
+            echo '```json'
+            terraform output -json github_variables
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

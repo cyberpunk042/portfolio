@@ -3,13 +3,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { getCatalog } from "../app/catalog/catalog.server";
+import { getCatalog, requirePipeline } from "../app/catalog/catalog.server";
 import { fileAnchor, groupAnchor } from "../app/catalog/files";
 import { buildGraph, cleanLabel, triggersOf } from "../app/catalog/graph";
 import {
   DISCIPLINES,
+  hasPipeline,
   INFRA_DISCIPLINES,
   INFRA_STACKS,
+  PIPELINES,
   TIERS,
 } from "../app/catalog/ids";
 import { getInfrastructure } from "../app/catalog/infrastructure.server";
@@ -236,8 +238,8 @@ describe("README links across the catalogue (UX-15)", () => {
       pages.set(key, { html: example.readme.html, ids });
     };
     for (const d of DISCIPLINES)
-      for (const t of TIERS)
-        add(`/pipelines/${d}/${t}`, catalog.pipelines[d][t]);
+      for (const t of PIPELINES[d])
+        add(`/pipelines/${d}/${t}`, requirePipeline(catalog, d, t));
     for (const d of INFRA_DISCIPLINES)
       for (const t of INFRA_STACKS[d]) {
         const stack = infra.stacks[d]?.[t];
@@ -286,11 +288,16 @@ describe("README links across the catalogue (UX-15)", () => {
 });
 
 describe("catalogue content", () => {
-  it("has a valid pipeline for every discipline × tier", async () => {
+  it("has a valid pipeline for every published discipline × tier", async () => {
     const catalog = await getCatalog();
     for (const d of DISCIPLINES) {
+      expect(PIPELINES[d].length, d).toBeGreaterThan(0);
       for (const t of TIERS) {
-        const p = catalog.pipelines[d][t];
+        if (!hasPipeline(d, t)) {
+          expect(catalog.pipelines[d][t], `${d}/${t}`).toBeUndefined();
+          continue;
+        }
+        const p = requirePipeline(catalog, d, t);
         expect(p.meta.id).toBe(`${d}-${t}`);
         expect(p.graphs.length, `${d}/${t} graphs`).toBeGreaterThan(0);
         expect(
@@ -303,9 +310,13 @@ describe("catalogue content", () => {
 
   it("assigns every declared control to at least one tier", async () => {
     const catalog = await getCatalog();
+    // A discipline still being published declares only the controls of the
+    // tiers it has; each later tier adds its own.
     for (const d of DISCIPLINES) {
       const used = new Set(
-        TIERS.flatMap((t) => catalog.pipelines[d][t].meta.controls),
+        PIPELINES[d].flatMap(
+          (t) => requirePipeline(catalog, d, t).meta.controls,
+        ),
       );
       const unused = catalog.disciplines[d].controls
         .map((c) => c.id)
@@ -437,13 +448,18 @@ describe('card "why" (what problem an example solves)', () => {
     const infra = await getInfrastructure();
     const metas = [
       ...DISCIPLINES.flatMap((d) =>
-        TIERS.map((t) => catalog.pipelines[d][t].meta),
+        PIPELINES[d].map((t) => requirePipeline(catalog, d, t).meta),
       ),
       ...INFRA_DISCIPLINES.flatMap((d) =>
         INFRA_STACKS[d].map((t) => infra.stacks[d]?.[t]?.meta),
       ),
     ];
-    expect(metas).toHaveLength(18);
+    expect(metas).toHaveLength(
+      DISCIPLINES.reduce(
+        (n, d) => n + PIPELINES[d].length + INFRA_STACKS[d].length,
+        0,
+      ),
+    );
     for (const meta of metas) {
       for (const locale of LOCALES) {
         expect(meta?.why[locale], meta?.id).toBeTruthy();
@@ -459,8 +475,9 @@ describe("README tables (UX-19)", () => {
     const infra = await getInfrastructure();
     const readmes = [
       ...DISCIPLINES.flatMap((d) =>
-        TIERS.map(
-          (t) => [`pipelines/${d}/${t}`, catalog.pipelines[d][t]] as const,
+        PIPELINES[d].map(
+          (t) =>
+            [`pipelines/${d}/${t}`, requirePipeline(catalog, d, t)] as const,
         ),
       ),
       ...INFRA_DISCIPLINES.flatMap((d) =>
@@ -474,7 +491,12 @@ describe("README tables (UX-19)", () => {
         /<th[^>]*>\s*<\/th>/.test(example?.readme.html.en ?? ""),
       )
       .map(([name]) => name);
-    expect(readmes).toHaveLength(18);
+    expect(readmes).toHaveLength(
+      DISCIPLINES.reduce(
+        (n, d) => n + PIPELINES[d].length + INFRA_STACKS[d].length,
+        0,
+      ),
+    );
     expect(empty).toEqual([]);
   });
 });

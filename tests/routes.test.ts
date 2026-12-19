@@ -3,6 +3,7 @@ import {
   DISCIPLINES,
   INFRA_DISCIPLINES,
   INFRA_STACKS,
+  PIPELINES,
   TIERS,
 } from "../app/catalog/ids";
 import {
@@ -55,9 +56,12 @@ describe("routes manifest", () => {
     expect(switchLocalePath(from, to)).toBe(expected);
   });
 
-  it("prerenders every page, project, pipeline and published stack in both locales, without duplicates", () => {
+  it("prerenders every page, project, published pipeline and published stack in both locales, without duplicates", () => {
     expect(new Set(prerenderPaths).size).toBe(prerenderPaths.length);
-    const pipelinePages = DISCIPLINES.length * (1 + TIERS.length);
+    const pipelinePages = DISCIPLINES.reduce(
+      (n, d) => n + 1 + PIPELINES[d].length,
+      0,
+    );
     const stackPages = INFRA_DISCIPLINES.reduce(
       (n, d) => n + 1 + INFRA_STACKS[d].length,
       0,
@@ -68,6 +72,19 @@ describe("routes manifest", () => {
     expect(prerenderPaths).toContain("/fr/pipelines/mlops/enterprise");
     expect(prerenderPaths).toContain("/infrastructure");
     expect(prerenderPaths).toContain("/fr/infrastructure/devops/enterprise");
+  });
+
+  it("prerenders no page for an unpublished pipeline", () => {
+    for (const d of DISCIPLINES) {
+      for (const t of TIERS.filter((t) => !PIPELINES[d].includes(t))) {
+        expect(prerenderPaths).not.toContain(pipelinePath("en", d, t));
+        expect(prerenderPaths).not.toContain(pipelinePath("fr", d, t));
+      }
+    }
+    expect(prerenderPaths).toContain(pipelinePath("en", "llmops", "startup"));
+    expect(prerenderPaths).not.toContain(
+      pipelinePath("en", "llmops", "enterprise"),
+    );
   });
 
   it("prerenders no page for an unpublished stack", () => {
