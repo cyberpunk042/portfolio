@@ -21,6 +21,13 @@ export function count(n: number, forms: Plural): string {
 export interface UiStrings {
   htmlLang: string;
   skipToContent: string;
+  /** Toolbar over selected text: ask an assistant about the passage. */
+  selectionAsk: {
+    label: string;
+    claude: string;
+    chatgpt: string;
+    newTab: string;
+  };
   primaryNav: string;
   breadcrumb: string;
   nav: Record<Exclude<PageKey, "home">, string>;
@@ -178,6 +185,12 @@ export const UI: Record<Locale, UiStrings> = {
   en: {
     htmlLang: "en-CA",
     skipToContent: "Skip to content",
+    selectionAsk: {
+      label: "Ask an assistant about the selected passage",
+      claude: "Ask Claude",
+      chatgpt: "Ask ChatGPT",
+      newTab: "opens in a new tab",
+    },
     primaryNav: "Primary",
     breadcrumb: "Breadcrumb",
     nav: {
@@ -374,6 +387,12 @@ export const UI: Record<Locale, UiStrings> = {
   fr: {
     htmlLang: "fr-CA",
     skipToContent: "Aller au contenu",
+    selectionAsk: {
+      label: "Interroger un assistant sur le passage sélectionné",
+      claude: "Demander à Claude",
+      chatgpt: "Demander à ChatGPT",
+      newTab: "s'ouvre dans un nouvel onglet",
+    },
     primaryNav: "Principale",
     breadcrumb: "Fil d’Ariane",
     nav: {
