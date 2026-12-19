@@ -1308,6 +1308,13 @@ tbody tr:last-child > * {
   text-decoration: none;
   white-space: nowrap;
 }
+/* The new-tab arrow, drawn instead of shipped per link: the enterprise
+   pages carry 124 files, and a span per link weighed ~4 KB of HTML each
+   (docs/catalog/file-delivery-design.md §6.8 page budget). */
+.file__explain-link::after {
+  content: "↗";
+  margin-left: 0.25rem;
+}
 .file__explain-link:hover {
   color: var(--text);
 }
