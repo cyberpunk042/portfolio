@@ -2,13 +2,41 @@
  * Locale-resolved, serialisable views of the catalogue for route loaders.
  * Loaders return only what each page renders.
  */
+import { IDENTITY } from "../content/identity";
 import type { Locale } from "../content/types";
-import { getCatalog, type Pipeline } from "./catalog.server";
+import { getCatalog, type CatalogFile, type Pipeline } from "./catalog.server";
+import { fragmentPath, type Collection } from "./example-files";
 import { hasStack, INFRA_DISCIPLINES, INFRA_STACKS } from "./ids";
 import { getInfrastructure, type Stack } from "./infrastructure.server";
 import { DISCIPLINES, TIERS, type Discipline, type Localized, type Tier } from "./schema";
 
 const pick = (value: Localized, locale: Locale) => value[locale];
+
+/** A file of an example as its page lists it. */
+export interface FileView {
+  path: string;
+  language: string | undefined;
+  lines: number;
+  /** App-relative URL of its highlighted code, fetched when opened. */
+  fragment: string;
+  /** The file on GitHub: without JavaScript, and if the fragment fails. */
+  source: string;
+}
+
+/**
+ * The page carries each file's description, not its code: the code is a
+ * static fragment, fetched when the reader opens the file
+ * (docs/catalog/file-delivery-design.md §6.3).
+ */
+function fileViews(collection: Collection, discipline: Discipline, tier: Tier, files: readonly CatalogFile[]): FileView[] {
+  return files.map((f) => ({
+    path: f.path,
+    language: f.language,
+    lines: f.lines,
+    fragment: fragmentPath(collection, discipline, tier, f.path),
+    source: `${IDENTITY.repo}/blob/main/catalog/${collection}/${discipline}/${tier}/${f.path}`,
+  }));
+}
 
 export interface TierView {
   id: Tier;
@@ -103,7 +131,7 @@ export async function pipelineView(discipline: Discipline, tier: Tier, locale: L
     controls: p.meta.controls.map((c) => labels.get(c) ?? c),
     graphs: p.graphs,
     readme: { html: p.readme.html[locale], headings: p.readme.headings },
-    files: p.files,
+    files: fileViews("pipelines", discipline, tier, p.files),
     sourceUrl: p.sourceUrl,
     /** True when the infrastructure this pipeline deploys to is published. */
     hasInfrastructure: hasStack(discipline, tier),
@@ -218,7 +246,7 @@ export async function stackView(discipline: Discipline, tier: Tier, locale: Loca
     inventory: s.inventory,
     graphs: s.graphs,
     readme: { html: s.readme.html[locale], headings: s.readme.headings },
-    files: s.files,
+    files: fileViews("infrastructure", discipline, tier, s.files),
     sourceUrl: s.sourceUrl,
   };
 }

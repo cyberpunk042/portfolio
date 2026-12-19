@@ -11,10 +11,20 @@
  *      inline scripts, and the policy forbids 'unsafe-inline' / 'unsafe-eval'.
  *   4. No source maps, build metadata or server-only modules were published.
  *   5. Asset URLs are rooted at the configured base path.
+ *   6. No page uses the same id twice (a link to it would land on the first).
+ *   7. Every link to a fragment, on the same page or another page of the
+ *      site, lands on an id that page has.
+ *   8. Catalogue code fragments (docs/catalog/file-delivery-design.md):
+ *      exactly one per listed file, every file entry on a page points to
+ *      one, and none has React Router's unused .data copy.
+ *   9. Fragments hold highlighted text only: no tag but <span class="pl-…">.
+ *  10. Page budget: no page's HTML above 400 KB, no .data above 150 KB, so
+ *      file code cannot creep back into pages.
  */
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { FRAGMENT_ROOT, fragmentPaths } from "../app/catalog/example-files.ts";
 import { prerenderPaths } from "../app/routes.manifest.ts";
 import { BASE_PATH } from "../site.config.ts";
 import {
@@ -87,6 +97,107 @@ for (const file of htmlFiles) {
   }
 }
 
+// 6 and 7. Ids and the links to them. Only real attributes count: in the
+// inline hydration data quotes are escaped (id=\"…\"), and code shown on the
+// page is HTML-escaped (id=&quot;…), so neither matches.
+const idsByPage = new Map<string, string[]>();
+let fragmentLinks = 0;
+for (const file of htmlFiles) {
+  const html = await readFile(file, "utf8");
+  idsByPage.set(
+    file,
+    [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1] ?? ""),
+  );
+}
+for (const [file, ids] of idsByPage) {
+  const rel = path.relative(CLIENT, file);
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) repeated.add(id);
+    seen.add(id);
+  }
+  for (const id of repeated)
+    problems.push(`${rel}: id "${id}" is used more than once`);
+  const html = await readFile(file, "utf8");
+  for (const m of html.matchAll(/\shref="([^"]*#[^"]+)"/g)) {
+    const href = m[1] ?? "";
+    const [target = "", fragment = ""] = href.split("#");
+    let page = file;
+    if (target !== "") {
+      if (!target.startsWith(BASE_PATH)) continue; // another site
+      const appPath = target.slice(BASE_PATH.length - 1).replace(/\/$/, "");
+      page = htmlFileFor(appPath === "" ? "/" : appPath);
+    }
+    fragmentLinks += 1;
+    const targetIds = idsByPage.get(page);
+    if (!targetIds) problems.push(`${rel}: ${href} points to a missing page`);
+    else if (!targetIds.includes(decodeURIComponent(fragment)))
+      problems.push(`${rel}: ${href} lands on no element`);
+  }
+}
+
+// 8. Fragments: one per listed file, nothing else, no .data copies.
+const expectedFragments = new Set(
+  (await fragmentPaths()).map((p) => decodeURIComponent(p)),
+);
+const fragmentDir = path.join(CLIENT, FRAGMENT_ROOT);
+const builtFragments = new Set<string>();
+if (existsSync(fragmentDir)) {
+  for (const f of await readdir(fragmentDir, { recursive: true })) {
+    const appPath = `/${FRAGMENT_ROOT}/${f.split(path.sep).join("/")}`;
+    if (!(await stat(path.join(fragmentDir, f))).isFile()) continue;
+    if (appPath.endsWith(".data"))
+      problems.push(`${appPath}: unused .data copy of a fragment`);
+    else builtFragments.add(appPath);
+  }
+}
+for (const p of expectedFragments)
+  if (!builtFragments.has(p)) problems.push(`missing code fragment ${p}`);
+for (const p of builtFragments)
+  if (!expectedFragments.has(p))
+    problems.push(`code fragment for no listed file: ${p}`);
+let fileEntries = 0;
+for (const file of htmlFiles) {
+  const rel = path.relative(CLIENT, file);
+  const html = await readFile(file, "utf8");
+  const entries = [...html.matchAll(/<details id="file-[^"]*"[^>]*>/g)];
+  for (const [tag] of entries) {
+    fileEntries += 1;
+    const fragment = /data-fragment="([^"]+)"/.exec(tag)?.[1];
+    if (!fragment) problems.push(`${rel}: file entry without a fragment`);
+    else if (!expectedFragments.has(decodeURIComponent(fragment)))
+      problems.push(`${rel}: file entry points to no fragment: ${fragment}`);
+  }
+}
+
+// 9. Fragment content: the highlighter's spans and nothing else.
+const ALLOWED_TAG = /^(?:<span class="pl-[a-z0-9]+">|<\/span>)$/;
+for (const p of builtFragments) {
+  const text = await readFile(path.join(CLIENT, p.slice(1)), "utf8");
+  const foreign = [...text.matchAll(/<[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => !ALLOWED_TAG.test(tag));
+  if (foreign.length > 0)
+    problems.push(`${p}: unexpected markup ${foreign.slice(0, 3).join(" ")}`);
+}
+
+// 10. Page budget.
+const KB = 1024;
+for (const p of prerenderPaths) {
+  const html = htmlFileFor(p);
+  const data =
+    p === "/" ? path.join(CLIENT, "_.data") : `${path.join(CLIENT, p)}.data`;
+  if (existsSync(html) && (await stat(html)).size > 400 * KB)
+    problems.push(
+      `${p}: HTML is ${String(Math.round((await stat(html)).size / KB))} KB, above the 400 KB budget`,
+    );
+  if (existsSync(data) && (await stat(data)).size > 150 * KB)
+    problems.push(
+      `${p}: .data is ${String(Math.round((await stat(data)).size / KB))} KB, above the 150 KB budget`,
+    );
+}
+
 // 4. Leaks
 const all = await readdir(CLIENT, { recursive: true });
 for (const f of all) {
@@ -102,5 +213,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 console.log(
-  `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP, base ${BASE_PATH}`,
+  `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP and unique ids, ${fragmentLinks} fragment links resolved, ${builtFragments.size} code fragments for ${fileEntries} file entries, base ${BASE_PATH}`,
 );

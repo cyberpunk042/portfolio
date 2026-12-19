@@ -2,7 +2,9 @@ import path from "node:path";
 import type { Config } from "@react-router/dev/config";
 import { BASE_PATH } from "./site.config.ts";
 import { prerenderPaths } from "./app/routes.manifest.ts";
+import { fragmentPaths } from "./app/catalog/example-files.ts";
 import { applyContentSecurityPolicy } from "./scripts/csp.ts";
+import { dropFragmentData } from "./scripts/fragments.ts";
 import { relocateForPages } from "./scripts/pages-layout.ts";
 import { writeSitemap } from "./scripts/sitemap.ts";
 
@@ -18,15 +20,22 @@ import { writeSitemap } from "./scripts/sitemap.ts";
  * - With a basename, prerendered pages are written under build/client/<base>/
  *   while assets stay at build/client/assets. Pages serves the artifact root
  *   AT <base>, so buildEnd flattens the layout (see scripts/pages-layout.ts).
- * - Finally every HTML file gets a hash-based Content Security Policy.
+ * - Each catalogue file's highlighted code is also prerendered, as a static
+ *   fragment the Files section fetches when the reader opens that file
+ *   (app/routes/catalog-file.ts); React Router's unused .data copies of
+ *   those fragments are removed.
+ * - Finally every HTML page gets a hash-based Content Security Policy.
  */
 export default {
   ssr: false,
   basename: BASE_PATH,
-  prerender: prerenderPaths,
+  async prerender() {
+    return [...prerenderPaths, ...(await fragmentPaths())];
+  },
   async buildEnd({ reactRouterConfig }) {
     const client = path.join(reactRouterConfig.buildDirectory, "client");
     await relocateForPages(client, BASE_PATH);
+    await dropFragmentData(client);
     await writeSitemap(client);
     await applyContentSecurityPolicy(client);
   },

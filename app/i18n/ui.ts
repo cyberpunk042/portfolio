@@ -95,6 +95,10 @@ export interface UiStrings {
     engineers: string;
     fileCount: Plural;
     source: string;
+    /** Files section: a file's code is fetched when the reader opens it. */
+    fileLoading: string;
+    fileLoadFailed: string;
+    fileOnGitHub: string;
     status: Record<"statically-validated" | "executed", string>;
     stack: string;
     controls: string;
@@ -275,6 +279,9 @@ export const UI: Record<Locale, UiStrings> = {
       engineers: "Engineers",
       fileCount: { one: "file", other: "files" },
       source: "View on GitHub",
+      fileLoading: "Loading the file…",
+      fileLoadFailed: "This file could not be loaded.",
+      fileOnGitHub: "Open this file on GitHub",
       status: {
         "statically-validated":
           "Statically validated (actionlint, shellcheck, zizmor, pinned SHAs); not executed end to end",
@@ -464,6 +471,9 @@ export const UI: Record<Locale, UiStrings> = {
       engineers: "Ingénieurs",
       fileCount: { one: "fichier", other: "fichiers" },
       source: "Voir sur GitHub",
+      fileLoading: "Chargement du fichier…",
+      fileLoadFailed: "Ce fichier n'a pas pu être chargé.",
+      fileOnGitHub: "Ouvrir ce fichier sur GitHub",
       status: {
         "statically-validated":
           "Validé statiquement (actionlint, shellcheck, zizmor, SHA épinglés); non exécuté de bout en bout",

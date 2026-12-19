@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { FRAGMENT_ROOT } from "../app/catalog/example-files.ts";
 
 const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
 const CSP_META =
@@ -73,10 +74,23 @@ export function withPolicy(html: string): string {
   return withoutOld.replace(CHARSET_META, (charset) => `${charset}${tag}`);
 }
 
+/**
+ * HTML documents of the build. The catalogue code fragments under
+ * catalog-files/ are not documents: they have no <head> to carry a policy,
+ * and they are inserted into a page whose own policy applies to them
+ * (docs/catalog/file-delivery-design.md §6.6). verify-build checks they hold
+ * no script.
+ */
 export async function listHtmlFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
+  const fragments = path.join(dir, FRAGMENT_ROOT);
   return entries
     .filter((e) => e.isFile() && e.name.endsWith(".html"))
+    .filter(
+      (e) =>
+        e.parentPath !== fragments &&
+        !e.parentPath.startsWith(fragments + path.sep),
+    )
     .map((e) => path.join(e.parentPath, e.name))
     .sort();
 }

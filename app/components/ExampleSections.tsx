@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useHref, useLocation, useNavigate } from "react-router";
 import { fileAnchor, groupAnchor, groupFiles } from "../catalog/files";
 import { count, type UiStrings } from "../i18n/ui";
@@ -10,7 +10,10 @@ interface File {
   path: string;
   language: string | undefined;
   lines: number;
-  html: string;
+  /** App-relative URL of the file's highlighted code (catalog-file.ts). */
+  fragment: string;
+  /** The file on GitHub. */
+  source: string;
 }
 
 /** "Explanation" and "Files" entries of the on-this-page list. */
@@ -126,6 +129,120 @@ function useOpenTargetedFile() {
   }, [hash]);
 }
 
+type Code =
+  | { state: "idle" }
+  | { state: "loading" }
+  | { state: "ready"; html: string }
+  | { state: "failed" };
+
+const noSubscription = () => () => {};
+
+/**
+ * True once the page has hydrated. During hydration React uses the server
+ * snapshot (false), so the first client render matches the prerendered
+ * HTML; it then re-renders with the client snapshot (true).
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * One file: its summary always, its code once opened
+ * (docs/catalog/file-delivery-design.md §6.4). The code is fetched on the
+ * first open, whatever opened it (a click, a deep link, a README link), and
+ * kept for later opens. Without JavaScript, or if the request fails, the
+ * file's GitHub page is one link away.
+ */
+function FileEntry({
+  ui,
+  file,
+  root,
+  hydrated,
+}: {
+  ui: CatalogUi;
+  file: File;
+  root: string;
+  hydrated: boolean;
+}) {
+  const [code, setCode] = useState<Code>({ state: "idle" });
+  const request = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      request.current?.abort();
+    },
+    [],
+  );
+
+  const load = () => {
+    if (code.state === "loading" || code.state === "ready") return;
+    const controller = new AbortController();
+    request.current = controller;
+    setCode({ state: "loading" });
+    fetch(`${root}${file.fragment.slice(1)}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
+        setCode({ state: "ready", html: await response.text() });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCode({ state: "failed" });
+      });
+  };
+
+  const githubLink = (
+    <a href={file.source} rel="noreferrer">
+      {ui.fileOnGitHub}
+    </a>
+  );
+  let body: React.ReactNode;
+  if (code.state === "ready") {
+    body = (
+      <pre className="code" lang="en" tabIndex={0}>
+        {/* The highlighter's build-time output for this file, from this
+        site's origin (catalog-file.ts). */}
+        <code dangerouslySetInnerHTML={{ __html: code.html }} />
+      </pre>
+    );
+  } else if (code.state === "failed") {
+    body = (
+      <p className="file__status" role="status">
+        {ui.fileLoadFailed} {githubLink}
+      </p>
+    );
+  } else if (hydrated) {
+    body = (
+      <p className="file__status muted" role="status" aria-busy="true">
+        {ui.fileLoading}
+      </p>
+    );
+  } else {
+    // Prerendered HTML, before or without JavaScript.
+    body = <p className="file__status">{githubLink}</p>;
+  }
+
+  return (
+    <details
+      id={fileAnchor(file.path)}
+      className="file"
+      data-fragment={file.fragment}
+      onToggle={(event) => {
+        if (event.currentTarget.open) load();
+      }}
+    >
+      <summary>
+        <code>{file.path}</code>
+        <span className="muted">
+          {file.language ?? "text"} · {count(file.lines, ui.lines)}
+        </span>
+      </summary>
+      {body}
+    </details>
+  );
+}
+
 /** Every file of the example, grouped by top-level folder (UX-4). */
 export function FilesSection({
   ui,
@@ -137,6 +254,8 @@ export function FilesSection({
   files: readonly File[];
 }) {
   useOpenTargetedFile();
+  const root = useHref("/"); // the basename, e.g. "/portfolio/"
+  const hydrated = useHydrated();
   return (
     <section id="files" className="section" aria-labelledby="files-title">
       <h2 id="files-title">{ui.files}</h2>
@@ -150,17 +269,13 @@ export function FilesSection({
             </span>
           </h3>
           {group.files.map((f) => (
-            <details key={f.path} id={fileAnchor(f.path)} className="file">
-              <summary>
-                <code>{f.path}</code>
-                <span className="muted">
-                  {f.language ?? "text"} · {count(f.lines, ui.lines)}
-                </span>
-              </summary>
-              <pre className="code" lang="en" tabIndex={0}>
-                <code dangerouslySetInnerHTML={{ __html: f.html }} />
-              </pre>
-            </details>
+            <FileEntry
+              key={f.path}
+              ui={ui}
+              file={f}
+              root={root}
+              hydrated={hydrated}
+            />
           ))}
         </div>
       ))}

@@ -1,0 +1,119 @@
+/**
+ * Which files each catalogue example shows, and where each file's highlighted
+ * code is published (docs/catalog/file-delivery-design.md).
+ *
+ * Plain Node on purpose, like routes.manifest.ts: the build config loads it to
+ * list the code fragments to prerender, and the catalogue loader uses the
+ * same listing, so a page can never show a file whose fragment was not built.
+ */
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
+import {
+  DISCIPLINES,
+  INFRA_DISCIPLINES,
+  INFRA_STACKS,
+  TIERS,
+  type Discipline,
+  type Tier,
+} from "./ids.ts";
+
+const execFileAsync = promisify(execFile);
+
+export type Collection = "pipelines" | "infrastructure";
+
+/** Files of an example the site does not list: they are the page itself. */
+const METADATA_FILES = new Set(["catalog.yaml", "README.md"]);
+
+/** Directory of one example, relative to the repository root. */
+export function exampleDir(
+  collection: Collection,
+  discipline: Discipline,
+  tier: Tier,
+): string {
+  return path.join("catalog", collection, discipline, tier);
+}
+
+/**
+ * Files of an example as git sees them: tracked plus new untracked files,
+ * minus anything ignored (.gitignore). Walking the directory instead would
+ * publish whatever the build machine left there (caches, virtualenvs).
+ * Workflows first, then everything else alphabetically.
+ */
+export async function listExampleFiles(dir: string): Promise<string[]> {
+  const { stdout } = await execFileAsync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."],
+    { cwd: dir, maxBuffer: 16 * 1024 * 1024 },
+  );
+  const deleted = new Set(
+    (
+      await execFileAsync("git", ["ls-files", "-z", "--deleted", "--", "."], {
+        cwd: dir,
+      })
+    ).stdout
+      .split("\0")
+      .filter(Boolean),
+  );
+  return [...new Set(stdout.split("\0").filter(Boolean))]
+    .filter((rel) => !deleted.has(rel) && !METADATA_FILES.has(rel))
+    .sort((a, b) => {
+      const wa = a.startsWith(".github/workflows/") ? 0 : 1;
+      const wb = b.startsWith(".github/workflows/") ? 0 : 1;
+      return wa - wb || a.localeCompare(b);
+    });
+}
+
+/** First segment of every fragment path (the resource route in routes.ts). */
+export const FRAGMENT_ROOT = "catalog-files";
+
+/**
+ * App-relative path of a file's code fragment, the same in every locale:
+ * /catalog-files/<collection>/<discipline>/<tier>/<file path>.html
+ */
+export function fragmentPath(
+  collection: Collection,
+  discipline: Discipline,
+  tier: Tier,
+  file: string,
+): string {
+  const segments = file.split("/").map(encodeURIComponent).join("/");
+  return `/${FRAGMENT_ROOT}/${collection}/${discipline}/${tier}/${segments}.html`;
+}
+
+/** Every published example, pipelines first. */
+export function examples(): {
+  collection: Collection;
+  discipline: Discipline;
+  tier: Tier;
+}[] {
+  return [
+    ...DISCIPLINES.flatMap((discipline) =>
+      TIERS.map((tier) => ({
+        collection: "pipelines" as const,
+        discipline,
+        tier,
+      })),
+    ),
+    ...INFRA_DISCIPLINES.flatMap((discipline) =>
+      INFRA_STACKS[discipline].map((tier) => ({
+        collection: "infrastructure" as const,
+        discipline,
+        tier,
+      })),
+    ),
+  ];
+}
+
+/** Fragment path of every file of every example, for the prerender list. */
+export async function fragmentPaths(): Promise<string[]> {
+  const all: string[] = [];
+  for (const { collection, discipline, tier } of examples()) {
+    const files = await listExampleFiles(
+      exampleDir(collection, discipline, tier),
+    );
+    for (const file of files)
+      all.push(fragmentPath(collection, discipline, tier, file));
+  }
+  return all;
+}

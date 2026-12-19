@@ -48,5 +48,7 @@ export default [
       ? localeRoutes(locale)
       : prefix(locale, localeRoutes(locale)),
   ),
+  // One file's highlighted code, shared by both locales (catalog-file.ts).
+  route("catalog-files/*", "routes/catalog-file.ts"),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

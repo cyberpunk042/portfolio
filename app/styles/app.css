@@ -1194,6 +1194,14 @@ tbody tr:last-child > * {
   cursor: pointer;
   font-size: 0.92rem;
 }
+/* Shown instead of the code while it loads, if it cannot be loaded, and
+   without JavaScript (docs/catalog/file-delivery-design.md §6.4–6.5). */
+.file__status {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
 .file .code {
   margin: 0;
   border: 0;
