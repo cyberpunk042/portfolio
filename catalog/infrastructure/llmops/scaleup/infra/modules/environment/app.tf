@@ -116,7 +116,7 @@ resource "azurerm_container_app" "assistant" {
 
   # The release script owns what a release changes: the image, the settings
   # (the index among them), the revision name and the traffic. Terraform owns
-  # everything else and must not undo a release (README §4).
+  # everything else and must not undo a release (README §3.8).
   lifecycle {
     ignore_changes = [
       template[0].container[0].image,

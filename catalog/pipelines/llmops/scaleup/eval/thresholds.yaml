@@ -12,7 +12,7 @@
 # tolerance of 0 would block on noise. The absolute floors stay, so a
 # series of small, tolerated drops still ends at a floor.
 #
-# Token ceilings are ESTIMATES worked out from the prompt sizes (README §4),
+# Token ceilings are ESTIMATES worked out from the prompt sizes (README §3.7),
 # not yet measured on a live run: about 1,200,000 tokens per full run, and a
 # pull request runs twice (candidate and baseline).
 profiles:

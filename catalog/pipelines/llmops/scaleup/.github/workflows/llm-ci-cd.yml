@@ -57,7 +57,7 @@ env:
   JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
   # "true" when the judge is a reasoning model (the default, gpt-5.1).
   JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
-  # One full run of the dataset is estimated at 1,200,000 tokens (README §4).
+  # One full run of the dataset is estimated at 1,200,000 tokens (README §3.7).
   # Each run stops at this ceiling, and the gate blocks a run that hit it.
   # Keep it equal to eval/thresholds.yaml (tests/test_workflow_contract.py).
   MAX_TOTAL_TOKENS: "2000000"

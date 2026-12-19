@@ -126,7 +126,7 @@ variable "gateway" {
 variable "token_limits" {
   description = <<-EOT
     Tokens per minute, and per month, the gateway allows each caller (pipeline
-    README §4). One counter per client application:
+    README §3.7). One counter per client application:
       app    the assistant itself, all its users together
       ci     the pipeline's evaluation identity
       other  any client in extra_gateway_clients
@@ -177,7 +177,7 @@ variable "placeholder_image" {
   description = <<-EOT
     The image of the container app's first revision, before the pipeline
     releases the assistant. The release script replaces it on the first run
-    on main, and Terraform never sets the image again (README §4).
+    on main, and Terraform never sets the image again (README §3.8).
   EOT
   type        = string
   default     = "mcr.microsoft.com/k8se/quickstart:latest"

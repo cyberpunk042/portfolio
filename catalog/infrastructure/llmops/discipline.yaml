@@ -17,3 +17,9 @@ controls:
   - { id: unit-tests, label: { en: "Unit tests with mock providers", fr: "Tests unitaires avec fournisseurs simulés" } }
   - { id: plan-on-pr, label: { en: "Plan on every pull request", fr: "Plan à chaque pull request" } }
   - { id: pipeline-contract, label: { en: "Outputs are the pipeline's variables", fr: "Les sorties sont les variables du pipeline" } }
+  - { id: environment-bound-trust, label: { en: "Each identity trusted from one GitHub environment", fr: "Chaque identité approuvée depuis un seul environnement GitHub" } }
+  - { id: isolated-environments, label: { en: "Staging and production isolated: groups, state, identities", fr: "Préproduction et production isolées : groupes, état, identités" } }
+  - { id: llm-gateway, label: { en: "Keyless LLM gateway with token limits per caller", fr: "Passerelle LLM sans clé avec limites de jetons par appelant" } }
+  - { id: content-filter, label: { en: "Explicit content filter on the assistant's model", fr: "Filtre de contenu explicite sur le modèle de l'assistant" } }
+  - { id: github-settings-as-code, label: { en: "GitHub environments, reviewers and ruleset as code", fr: "Environnements, approbateurs et règles GitHub en code" } }
+  - { id: reviewed-plan, label: { en: "The approved plan is exactly what is applied", fr: "Le plan approuvé est exactement celui appliqué" } }

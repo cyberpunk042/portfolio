@@ -7,7 +7,7 @@
 #      the revision, the search index included. A revision is immutable:
 #      image + index + settings are deployed, promoted and rolled back
 #      together. After the first Terraform apply, this script owns the
-#      container's image and environment (infrastructure README §5.4).
+#      container's image and environment (infrastructure README §3.8).
 #   3. Label it "candidate": it answers on its own URL,
 #      https://<app>---candidate.<environment domain>, for the canary.
 #

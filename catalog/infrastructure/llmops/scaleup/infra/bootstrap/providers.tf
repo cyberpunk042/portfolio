@@ -20,7 +20,7 @@ provider "azuread" {
   tenant_id = var.tenant_id
 }
 
-# The administrator's own GitHub sign-in (README §6.1): GITHUB_TOKEN from
+# The administrator's own GitHub sign-in (README §6.2): GITHUB_TOKEN from
 # `gh auth token`, for an administrator of the repository. No CI job runs
 # this root, so no workflow ever holds a token that can change the
 # environments' reviewers.

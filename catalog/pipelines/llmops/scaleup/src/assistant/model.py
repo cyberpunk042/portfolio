@@ -2,7 +2,7 @@
 
 `ChatModel` and `Embedder` are the seams the tests use: they pass fakes, so
 no test needs a network, a key or a model. The real clients call the Azure
-OpenAI v1 API through Azure API Management (the infrastructure README, §5):
+OpenAI v1 API through Azure API Management (the infrastructure README, §3.5):
 the gateway checks the caller's Entra ID token, applies the caller's token
 limits, records token metrics and signs in to the Foundry resource with its
 own managed identity. The application holds no key, and has no role on the

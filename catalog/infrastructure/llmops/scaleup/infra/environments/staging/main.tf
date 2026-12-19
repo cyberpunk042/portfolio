@@ -22,7 +22,7 @@ module "environment" {
     semantic_ranker = "free"
   }
 
-  # Evaluation traffic only. At the pipeline's estimate (README §4) a pull
+  # Evaluation traffic only. At the pipeline's estimate (README §3.7) a pull
   # request costs about 2.4 million tokens (candidate and baseline) and its
   # merge 1.2 million more: 100 million a month is about 27 merged pull
   # requests. The app's share is the canary's smoke rows.

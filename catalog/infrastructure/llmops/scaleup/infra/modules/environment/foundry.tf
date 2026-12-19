@@ -47,7 +47,9 @@ resource "azurerm_cognitive_account_project" "this" {
 #   - jailbreak and indirect attacks (instructions hidden in a retrieved
 #     document): blocked on the prompt. Indirect attacks matter more here
 #     than at the Startup tier: every answer pastes retrieved text into the
-#     prompt, and the attack rows of the dataset include planted ones;
+#     prompt. The dataset's attack rows come through the question (one tries
+#     to close the sources block); no document carries a planted
+#     instruction, so this filter is the control for that case;
 #   - protected material (text and code): blocked on the completion.
 # mode Default: the completion is filtered before it is returned, never
 # after (streaming included).

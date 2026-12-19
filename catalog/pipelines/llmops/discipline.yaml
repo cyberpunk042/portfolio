@@ -15,3 +15,10 @@ controls:
   - { id: keyless-ci, label: { en: "Keyless sign-in to Azure (OIDC)", fr: "Connexion à Azure sans clé (OIDC)" } }
   - { id: authenticated-endpoint, label: { en: "Endpoint accepts only Entra ID tokens", fr: "Le point d'accès n'accepte que des jetons Entra ID" } }
   - { id: canary-eval, label: { en: "New revision evaluated before it gets traffic", fr: "Nouvelle révision évaluée avant de recevoir du trafic" } }
+  - { id: versioned-index, label: { en: "Search index named by its content, pinned per release", fr: "Index de recherche nommé par son contenu, figé par version" } }
+  - { id: retrieval-gate, label: { en: "Retrieval scored on labelled questions before any answer", fr: "Recherche notée sur des questions étiquetées avant toute réponse" } }
+  - { id: baseline-comparison, label: { en: "Change compared with main on the same questions", fr: "Changement comparé à main sur les mêmes questions" } }
+  - { id: citation-check, label: { en: "Answers must cite retrieved sources, none invented", fr: "Les réponses citent les sources trouvées, aucune inventée" } }
+  - { id: staged-release, label: { en: "Staging, then production, same image, approvals", fr: "Préproduction puis production, même image, approbations" } }
+  - { id: llm-gateway, label: { en: "Every model call through a metered gateway", fr: "Chaque appel de modèle passe par une passerelle mesurée" } }
+  - { id: trace-eval, label: { en: "Sampled, redacted production answers scored daily", fr: "Réponses de production échantillonnées et caviardées, notées chaque jour" } }
