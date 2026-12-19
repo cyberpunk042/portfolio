@@ -6,13 +6,12 @@
  * Fails the build (throws) on: schema violations, unknown control ids,
  * missing entrypoints, broken `needs:` graphs, and unpinned actions.
  */
-import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { parse } from "yaml";
 import type { z } from "zod";
 import { IDENTITY } from "../content/identity";
+import { listExampleFiles } from "./example-files";
 import { buildGraph, type WorkflowGraph } from "./graph";
 import { highlight, languageOf } from "./highlight.server";
 import { readmeContext, renderReadme, type RenderedReadme } from "./markdown.server";
@@ -31,11 +30,8 @@ import {
 } from "./schema";
 import { unpinnedActions } from "./pinning";
 
-const execFileAsync = promisify(execFile);
-
 export const CATALOG_ROOT = path.resolve("catalog");
 const PIPELINES_ROOT = path.join(CATALOG_ROOT, "pipelines");
-const METADATA_FILES = new Set(["catalog.yaml", "README.md"]);
 
 export interface CatalogFile {
   path: string;
@@ -68,31 +64,6 @@ export async function readYaml<S extends z.ZodType>(file: string, schema: S): Pr
   return result.data;
 }
 
-/**
- * Files of an example as git sees them: tracked plus new untracked files,
- * minus anything ignored (.gitignore). Walking the directory instead would
- * publish whatever the build machine left there (caches, virtualenvs).
- */
-async function listFiles(dir: string): Promise<string[]> {
-  const { stdout } = await execFileAsync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."],
-    { cwd: dir, maxBuffer: 16 * 1024 * 1024 },
-  );
-  const deleted = new Set(
-    (await execFileAsync("git", ["ls-files", "-z", "--deleted", "--", "."], { cwd: dir })).stdout
-      .split("\0")
-      .filter(Boolean),
-  );
-  return [...new Set(stdout.split("\0").filter(Boolean))]
-    .filter((rel) => !deleted.has(rel) && !METADATA_FILES.has(rel))
-    .sort((a, b) => {
-      const wa = a.startsWith(".github/workflows/") ? 0 : 1;
-      const wb = b.startsWith(".github/workflows/") ? 0 : 1;
-      return wa - wb || a.localeCompare(b);
-    });
-}
-
 /** Entry workflows plus every local reusable workflow they call, in order. */
 function graphOrder(entrypoints: readonly string[], graphs: Map<string, WorkflowGraph>): WorkflowGraph[] {
   const ordered: WorkflowGraph[] = [];
@@ -120,7 +91,7 @@ export async function loadExampleFiles(
   entrypoints: readonly string[],
 ): Promise<{ graphs: WorkflowGraph[]; files: CatalogFile[] }> {
   const rel = path.relative(process.cwd(), dir);
-  const files = await listFiles(dir);
+  const files = await listExampleFiles(dir);
   const graphs = new Map<string, WorkflowGraph>();
   const rendered: CatalogFile[] = [];
   for (const file of files) {
