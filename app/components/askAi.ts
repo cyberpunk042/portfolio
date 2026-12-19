@@ -48,6 +48,22 @@ export function promptFor(locale: Locale, url: string, selected: string) {
   return FRAMING[locale](url, quoteOf(selected));
 }
 
+/**
+ * "Explain this file" about a catalogue file: the file's address on this
+ * site and its name, with no passage quoted — the reader asks about the
+ * file itself, and the assistant reads it from the link (or from the
+ * reader's own context). Same `q` pre-fill as the selection prompt.
+ */
+export function filePromptFor(
+  locale: Locale,
+  url: string,
+  fileName: string,
+): string {
+  return locale === "fr"
+    ? `Peux-tu expliquer ce fichier de dépôt ?\n\n${url}\n\nFichier : ${fileName}`
+    : `Can you explain this repository file?\n\n${url}\n\nFile: ${fileName}`;
+}
+
 /** The link that opens `assistant` with the prompt pre-filled. */
 export function askUrl(assistant: Assistant, prompt: string): string {
   // Percent-encoded, not form-encoded: "%20", never "+", for a space.

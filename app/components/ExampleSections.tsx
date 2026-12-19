@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useHref, useLocation, useNavigate } from "react-router";
+import { useLocale } from "../i18n/use-locale";
+import { SITE_ORIGIN } from "../../site.config";
 import { fileAnchor, groupAnchor, groupFiles } from "../catalog/files";
 import { count, type UiStrings } from "../i18n/ui";
+import { askUrl, filePromptFor, type Assistant } from "./askAi";
 import type { TocItem } from "./PageToc";
 
 type CatalogUi = UiStrings["catalog"];
@@ -151,6 +154,66 @@ function useHydrated(): boolean {
 }
 
 /**
+ * "Explain on Claude / Explain on ChatGPT" for one file: opens the
+ * assistant in a new tab with the file's address on this site and its name
+ * pre-filled (askAi.ts). Like the selection toolbar, nothing is sent by the
+ * site; the reader decides whether to send the prompt.
+ *
+ * The address is built from the origin and page passed by the caller (the
+ * request's URL during rendering, window.location after hydration), so the
+ * prerendered HTML carries the deployed address and never touches window
+ * at render time.
+ */
+function FileExplainLinks({
+  ui,
+  file,
+  origin,
+  pageHref,
+}: {
+  ui: CatalogUi;
+  file: File;
+  origin: string;
+  pageHref: string;
+}) {
+  const { locale } = useLocale();
+  const strings = ui.fileExplain;
+  const prompt = filePromptFor(
+    locale,
+    `${origin}${pageHref}#${fileAnchor(file.path)}`,
+    file.path,
+  );
+  const link = (assistant: Assistant, label: string) => (
+    <a
+      href={askUrl(assistant, prompt)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="file__explain-link"
+      aria-label={`${label} (${strings.newTab})`}
+      // The summary toggles the file; the press must not open it.
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    >
+      {label}
+      <span aria-hidden="true"> ↗</span>
+    </a>
+  );
+  return (
+    <span
+      className="file__explain"
+      role="group"
+      aria-label={strings.label}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    >
+      {link("claude", strings.claude)}
+      {link("chatgpt", strings.chatgpt)}
+    </span>
+  );
+}
+
+/**
  * One file: its summary always, its code once opened
  * (docs/catalog/file-delivery-design.md §6.4). The code is fetched on the
  * first open, whatever opened it (a click, a deep link, a README link), and
@@ -161,11 +224,15 @@ function FileEntry({
   ui,
   file,
   root,
+  origin,
+  pageHref,
   hydrated,
 }: {
   ui: CatalogUi;
   file: File;
   root: string;
+  origin: string;
+  pageHref: string;
   hydrated: boolean;
 }) {
   const [code, setCode] = useState<Code>({ state: "idle" });
@@ -234,8 +301,16 @@ function FileEntry({
     >
       <summary>
         <code>{file.path}</code>
-        <span className="muted">
-          {file.language ?? "text"} · {count(file.lines, ui.lines)}
+        <span className="file__meta">
+          <span className="muted">
+            {file.language ?? "text"} · {count(file.lines, ui.lines)}
+          </span>
+          <FileExplainLinks
+            ui={ui}
+            file={file}
+            origin={origin}
+            pageHref={pageHref}
+          />
         </span>
       </summary>
       {body}
@@ -255,7 +330,13 @@ export function FilesSection({
 }) {
   useOpenTargetedFile();
   const root = useHref("/"); // the basename, e.g. "/portfolio/"
+  const { pathname } = useLocation();
   const hydrated = useHydrated();
+  // The deployed origin: the browser's after hydration, the build-time
+  // coordinate (site.config) while prerendering — window is not available
+  // at render time, and both agree on the live site.
+  const origin =
+    typeof window === "undefined" ? SITE_ORIGIN : window.location.origin;
   return (
     <section id="files" className="section" aria-labelledby="files-title">
       <h2 id="files-title">{ui.files}</h2>
@@ -274,6 +355,8 @@ export function FilesSection({
               ui={ui}
               file={f}
               root={root}
+              origin={origin}
+              pageHref={pathname}
               hydrated={hydrated}
             />
           ))}

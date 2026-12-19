@@ -114,6 +114,13 @@ export interface UiStrings {
     fileLoading: string;
     fileLoadFailed: string;
     fileOnGitHub: string;
+    /** Files section: "Explain on Claude / ChatGPT" buttons per file. */
+    fileExplain: {
+      label: string;
+      claude: string;
+      chatgpt: string;
+      newTab: string;
+    };
     status: Record<"statically-validated" | "executed", string>;
     stack: string;
     controls: string;
@@ -318,6 +325,12 @@ export const UI: Record<Locale, UiStrings> = {
       fileLoading: "Loading the file…",
       fileLoadFailed: "This file could not be loaded.",
       fileOnGitHub: "Open this file on GitHub",
+      fileExplain: {
+        label: "Explain this file with an assistant",
+        claude: "Explain on Claude",
+        chatgpt: "Explain on ChatGPT",
+        newTab: "opens in a new tab",
+      },
       status: {
         "statically-validated":
           "Statically validated (actionlint, shellcheck, zizmor, pinned SHAs); not executed end to end",
@@ -527,6 +540,12 @@ export const UI: Record<Locale, UiStrings> = {
       fileLoading: "Chargement du fichier…",
       fileLoadFailed: "Ce fichier n'a pas pu être chargé.",
       fileOnGitHub: "Ouvrir ce fichier sur GitHub",
+      fileExplain: {
+        label: "Expliquer ce fichier avec un assistant",
+        claude: "Expliquer sur Claude",
+        chatgpt: "Expliquer sur ChatGPT",
+        newTab: "s'ouvre dans un nouvel onglet",
+      },
       status: {
         "statically-validated":
           "Validé statiquement (actionlint, shellcheck, zizmor, SHA épinglés); non exécuté de bout en bout",
