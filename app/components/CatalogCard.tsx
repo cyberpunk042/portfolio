@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Link } from "react-router";
 import { Tags } from "./Tags";
+import { useCardLink } from "./useCardLink";
 
 export interface CatalogCardProps {
   tier: string;
@@ -25,12 +26,15 @@ export interface CatalogCardProps {
 /**
  * One pipeline or infrastructure stack in a catalogue grid. Read top to
  * bottom it answers: for whom (size and team), what it is (kind and title),
- * why it exists, how it works, and with what. The heading link covers the
- * whole card (one tab stop); the call to action only shows where it leads.
+ * why it exists, how it works, and with what. The heading link is the one
+ * link and tab stop; a click anywhere else on the card follows it, and the
+ * text stays selectable (useCardLink). The call to action only shows where
+ * the card leads.
  */
 export function CatalogCard(props: CatalogCardProps) {
+  const { link, card } = useCardLink<HTMLElement>();
   return (
-    <article className="card project-card catalog-card">
+    <article className="card project-card catalog-card" {...card}>
       <p className="catalog-card__who">
         <span className={`badge badge--tier-${props.tier}`}>
           {props.tierLabel}
@@ -38,7 +42,7 @@ export function CatalogCard(props: CatalogCardProps) {
         <span>{props.team}</span>
       </p>
       <h3>
-        <Link to={props.to} className="card__link">
+        <Link ref={link} to={props.to} className="card__link">
           {props.title}
         </Link>
       </h3>
