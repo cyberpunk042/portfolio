@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useHref, useLocation, useNavigate } from "react-router";
 import { fileAnchor, groupAnchor, groupFiles } from "../catalog/files";
 import { count, type UiStrings } from "../i18n/ui";
+import { fileAskHref, type Assistant } from "./askAi";
 import type { TocItem } from "./PageToc";
 
 type CatalogUi = UiStrings["catalog"];
@@ -151,6 +152,51 @@ function useHydrated(): boolean {
 }
 
 /**
+ * "Explain on Claude / Explain on ChatGPT" for one file: opens the
+ * assistant in a new tab with the file's address on this site and its name
+ * pre-filled (askAi.ts). Like the selection toolbar, nothing is sent by the
+ * site; the reader decides whether to send the prompt.
+ *
+ * The build-time href carries a short placeholder, not the prompt: the
+ * enterprise pages carry 124 files, and a prompt in every link broke the
+ * 400 KB page budget (askAi.ts fileAskHref). The prompt is rebuilt on
+ * hydration from the file's path (data-ask-file on the file's <details>)
+ * and its anchor (the <details> id), before any press can land
+ * (fileAskPrompts.ts); without JavaScript the links still open a new chat
+ * with the placeholder.
+ */
+function FileExplainLinks({ ui }: { ui: CatalogUi }) {
+  const link = (assistant: Assistant, label: string) => (
+    <a
+      href={fileAskHref(assistant)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="file__explain-link"
+      aria-label={`${label} (${ui.fileExplain.newTab})`}
+      // The summary toggles the file; the press must not open it.
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    >
+      {label}
+    </a>
+  );
+  return (
+    <span
+      className="file__explain"
+      role="group"
+      aria-label={ui.fileExplain.label}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    >
+      {link("claude", ui.fileExplain.claude)}
+      {link("chatgpt", ui.fileExplain.chatgpt)}
+    </span>
+  );
+}
+
+/**
  * One file: its summary always, its code once opened
  * (docs/catalog/file-delivery-design.md §6.4). The code is fetched on the
  * first open, whatever opened it (a click, a deep link, a README link), and
@@ -228,14 +274,18 @@ function FileEntry({
       id={fileAnchor(file.path)}
       className="file"
       data-fragment={file.fragment}
+      data-ask-file={file.path}
       onToggle={(event) => {
         if (event.currentTarget.open) load();
       }}
     >
       <summary>
         <code>{file.path}</code>
-        <span className="muted">
-          {file.language ?? "text"} · {count(file.lines, ui.lines)}
+        <span className="file__meta">
+          <span className="muted">
+            {file.language ?? "text"} · {count(file.lines, ui.lines)}
+          </span>
+          <FileExplainLinks ui={ui} />
         </span>
       </summary>
       {body}

@@ -18,6 +18,10 @@ import {
   type Discipline,
   type Tier,
 } from "./ids.ts";
+import {
+  infrastructurePath,
+  pipelinePath,
+} from "../routes.manifest.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -123,4 +127,26 @@ export async function fragmentPaths(): Promise<string[]> {
       all.push(fragmentPath(collection, discipline, tier, file));
   }
   return all;
+}
+
+/**
+ * File count per catalogue page (both locales), for the page budget in
+ * verify-build: the explain links scale with the file count, so the HTML
+ * budget grows with it. Keyed by the app-relative page path.
+ */
+export async function exampleFileCounts(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const { collection, discipline, tier } of examples()) {
+    const files = await listExampleFiles(
+      exampleDir(collection, discipline, tier),
+    );
+    for (const locale of ["en", "fr"] as const) {
+      const page =
+        collection === "pipelines"
+          ? pipelinePath(locale, discipline, tier)
+          : infrastructurePath(locale, discipline, tier);
+      counts.set(page, files.length);
+    }
+  }
+  return counts;
 }

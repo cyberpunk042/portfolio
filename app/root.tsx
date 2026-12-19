@@ -13,6 +13,7 @@ import { SiteFooter } from "./components/SiteFooter";
 import { Breadcrumbs } from "./components/Breadcrumbs";
 import { SelectionAsk } from "./components/SelectionAsk";
 import { SiteHeader } from "./components/SiteHeader";
+import { useFileAskPrompts } from "./components/fileAskPrompts";
 import { useKeptPlace } from "./components/keepPlace";
 import { useLocale } from "./i18n/use-locale";
 import stylesheet from "./styles/app.css?url";
@@ -61,6 +62,9 @@ function Chrome({ children }: { children: ReactNode }) {
   const { ui } = useLocale();
   // After a language switch, the new page opens where the reader was.
   useKeptPlace();
+  // The file links' prompts move into their hrefs once hydrated (see
+  // fileAskPrompts.ts); re-runs on every navigation.
+  useFileAskPrompts([children]);
   return (
     <>
       <a className="skip-link" href="#main">

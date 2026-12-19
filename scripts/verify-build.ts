@@ -28,7 +28,11 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { FRAGMENT_ROOT, fragmentPaths } from "../app/catalog/example-files.ts";
+import {
+  FRAGMENT_ROOT,
+  exampleFileCounts,
+  fragmentPaths,
+} from "../app/catalog/example-files.ts";
 import { prerenderPaths } from "../app/routes.manifest.ts";
 import { BASE_PATH } from "../site.config.ts";
 import {
@@ -187,14 +191,26 @@ for (const p of builtFragments) {
 }
 
 // 10. Page budget.
+//
+// The base budget is 400 KB of HTML (150 KB of .data) per page: file code
+// must not creep back into pages (docs/catalog/file-delivery-design.md
+// §6.8). Catalogue pages also carry one "Explain on Claude / ChatGPT" link
+// pair per file, whose markup is proportional to the file count, so the
+// HTML budget grows by 0.5 KB per file entry on those pages. The .data
+// budget stays flat: the explain links are not loader data.
 const KB = 1024;
+const HTML_BUDGET_KB = 400;
+const PER_FILE_HTML_KB = 0.5;
+const fileCounts = await exampleFileCounts();
 for (const p of prerenderPaths) {
   const html = htmlFileFor(p);
   const data =
     p === "/" ? path.join(CLIENT, "_.data") : `${path.join(CLIENT, p)}.data`;
-  if (existsSync(html) && (await stat(html)).size > 400 * KB)
+  const files = fileCounts.get(p) ?? 0;
+  const htmlBudget = (HTML_BUDGET_KB + files * PER_FILE_HTML_KB) * KB;
+  if (existsSync(html) && (await stat(html)).size > htmlBudget)
     problems.push(
-      `${p}: HTML is ${String(Math.round((await stat(html)).size / KB))} KB, above the 400 KB budget`,
+      `${p}: HTML is ${String(Math.round((await stat(html)).size / KB))} KB, above the ${String(Math.round(htmlBudget / KB))} KB budget${files > 0 ? ` (${String(files)} files)` : ""}`,
     );
   if (existsSync(data) && (await stat(data)).size > 150 * KB)
     problems.push(
