@@ -282,10 +282,10 @@ function FileEntry({
       <summary>
         <code>{file.path}</code>
         <span className="file__meta">
+          <FileExplainLinks ui={ui} />
           <span className="muted">
             {file.language ?? "text"} · {count(file.lines, ui.lines)}
           </span>
-          <FileExplainLinks ui={ui} />
         </span>
       </summary>
       {body}

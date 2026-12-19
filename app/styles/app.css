@@ -1291,10 +1291,28 @@ tbody tr:last-child > * {
   align-items: center;
   gap: var(--space-3);
 }
-/* "Explain on Claude / ChatGPT" in a file's summary row (askAi.ts). */
+/* "Explain on Claude / ChatGPT" in a file's summary row (askAi.ts).
+   Hidden until the reader hovers or focuses the file's card, so the row
+   stays quiet; the buttons keep their space out of the layout only while
+   shown, and focus-within keeps them reachable by keyboard. Touch screens
+   have no hover: there the buttons stay visible (pointer: coarse). */
 .file__explain {
   display: inline-flex;
   gap: var(--space-2);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease;
+}
+.file:hover .file__explain,
+.file:focus-within .file__explain {
+  opacity: 1;
+  visibility: visible;
+}
+@media (pointer: coarse) {
+  .file__explain {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 .file__explain-link {
   display: inline-flex;
@@ -1327,6 +1345,12 @@ tbody tr:last-child > * {
   .file__meta {
     flex-basis: 100%;
     justify-content: space-between;
+  }
+}
+@media print {
+  /* The buttons are chrome, not content: never on paper. */
+  .file__explain {
+    display: none;
   }
 }
 /* Shown instead of the code while it loads, if it cannot be loaded, and
