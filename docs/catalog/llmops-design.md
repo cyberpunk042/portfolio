@@ -221,6 +221,19 @@ The LLM-specific code is tested without a model:
 
 Each pull request passes `npm run verify`, the catalogue linters and the IaC checks before review.
 
+### 8.2 Startup: where the implementation differs from this design
+
+Recorded here rather than silently changed above, so the design and the code can be compared.
+
+| Design | Implemented | Why |
+|---|---|---|
+| Application Insights next to Log Analytics (§3.2) | Log Analytics only | The service writes one structured log line per answer to stdout and has no telemetry SDK; an Application Insights resource would sit unused |
+| `azure/container-apps-deploy-action` (§5) | The Azure CLI (`az containerapp update`, `revision label`, `ingress traffic set`) | The release follows Microsoft's documented blue-green pattern for Container Apps: pin the current revision, create the new one with no traffic, test it on a label address, then move the traffic. The action does not expose these steps |
+| Every federated credential bound to a GitHub environment (§6.9) | Startup: `pull_request` for plans and evaluation, `ref:refs/heads/main` for the release build and the evaluation on `main`, `environment:infrastructure` for applies and `environment:production` for promotion | The evaluation must run on every pull request, which has no environment. A job that declares an environment gets an `environment:` subject, so the release's two halves need one of each. Nothing that changes Azure trusts `pull_request` (tested) |
+| A user-assigned identity for CI (§3.2) | Four: `tf-plan`, `tf-apply`, `eval`, `deploy`; plus the runtime identity | Least privilege per job, as the AWS and Google stacks already do |
+| Model names left open (§5) | Defaults `gpt-5-mini` `2025-08-07` (assistant) and `gpt-5.1` `2025-11-13` (judge), both variables | `gpt-4.1` was already deprecated in Microsoft's retirement schedule on 2026-12-19; both defaults are reasoning models, so the prompt file carries a `reasoning_effort` and the judge runs with the evaluation SDK's `is_reasoning_model` |
+| Endpoint protection unspecified | Container Apps' built-in Entra ID authentication (azapi `authConfigs@2026-07-01`), and an Entra ID application whose app role is required | An unauthenticated LLM endpoint is a metered model anyone can call; no secret is needed to validate tokens |
+
 ## Sources
 
 Read on 2026-12-19 unless stated.

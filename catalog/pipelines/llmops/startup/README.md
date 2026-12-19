@@ -41,7 +41,7 @@
 
 | Term | What it means here |
 |---|---|
-| LLM (large language model), LLMOps (LLM operations) | LLM: a model that generates text from instructions, such as the GPT models. LLMOps: the practices that version, evaluate, ship and watch LLM features as reliably as ordinary code. |
+| LLM (large language model), LLMOps (LLM operations) | LLM: a model that generates text from instructions, such as OpenAI's GPT (generative pre-trained transformer) models. LLMOps: the practices that version, evaluate, ship and watch LLM features as reliably as ordinary code. |
 | Prompt | The instructions sent to the model with every question. Here it is a reviewed file, [`prompts/answer.yaml`](./prompts/answer.yaml), with an id and a version. |
 | Handbook | The document the assistant answers from, [`knowledge/handbook.md`](./knowledge/handbook.md). It is placed whole in the prompt: at one page, no search index is needed (§8). |
 | Refusal | The exact sentence the assistant must give when the handbook has no answer: "I can't find that in the handbook. Please contact support@ledgerly.example." |
@@ -78,7 +78,7 @@
 | A small team adding its first LLM feature | The feature answers from documents small enough to fit in the prompt, and one prompt does the job | The documents outgrow the prompt and need search (RAG), or several prompts and models must be compared |
 | A team that "tries a few questions" before each prompt change | You want every prompt change to be a reviewed pull request with a score | You need online monitoring of real conversations, or a human review queue |
 
-**What makes LLM CI different from ML CI?** In ML CI the model is trained in the pipeline and measured with exact metrics. Here the model is a service someone else trains. What changes is the prompt and the choice of model, and an answer is judged as text, by another model, not by an exact formula. Three things follow:
+**What makes LLM CI different from machine-learning (ML) CI?** In ML CI the model is trained in the pipeline and measured with exact metrics. Here the model is a service someone else trains. What changes is the prompt and the choice of model, and an answer is judged as text, by another model, not by an exact formula. Three things follow:
 1. **A judge is needed,** and it must not change when the assistant changes (§3.2).
 2. **Behaviour matters as much as quality:** refusing the unanswerable, resisting attacks, never leaking the prompt.
 3. **Every run costs money,** so the evaluation has a token ceiling.
