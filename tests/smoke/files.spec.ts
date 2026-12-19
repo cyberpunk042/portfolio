@@ -114,6 +114,45 @@ test.describe("files load when opened", () => {
     await expect(card).not.toHaveAttribute("open", "");
   });
 
+  // A path like gitops-repo/apps/web/overlays/production/kustomization.yaml
+  // cannot share the summary row with the meta group. Such cards are
+  // flagged at build time (data-long-path) and stack the meta onto its
+  // own right-aligned line instead of wrapping mid-token (app.css).
+  test("a long-path card stacks its meta below an unbroken path", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(url("/pipelines/devops/enterprise"), { waitUntil: "load" });
+    const card = page.locator(
+      "#file-gitops-repo-apps-web-overlays-production-kustomization-yaml",
+    );
+    await expect(card).toHaveAttribute("data-long-path", "");
+    const geometry = await card.evaluate((el) => {
+      const summary = el.querySelector("summary");
+      const code = summary?.querySelector<HTMLElement>("code");
+      const meta = el.querySelector<HTMLElement>(".file__meta");
+      if (!summary || !code || !meta) throw new Error("card layout missing");
+      const row = summary.getBoundingClientRect();
+      const path = code.getBoundingClientRect();
+      const metaBox = meta.getBoundingClientRect();
+      return {
+        // The path stays on one line, never wrapping mid-token.
+        pathLines: Math.round(
+          path.height / parseFloat(getComputedStyle(code).lineHeight || "16"),
+        ),
+        // The meta sits on the line below the path, right-aligned.
+        metaBelow: metaBox.top >= path.bottom - 1,
+        metaRight: Math.abs(metaBox.right - row.right) < 24,
+        // And the row is exactly two lines tall, not a broken wrap.
+        rowHeight: Math.round(row.height),
+      };
+    });
+    expect(geometry.pathLines).toBe(1);
+    expect(geometry.metaBelow).toBe(true);
+    expect(geometry.metaRight).toBe(true);
+    expect(geometry.rowHeight).toBeLessThan(100);
+  });
+
   test("when the code cannot be loaded, the file is one link away on GitHub", async ({
     page,
   }) => {

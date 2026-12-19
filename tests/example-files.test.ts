@@ -81,6 +81,7 @@ describe("page data", () => {
         "/catalog-files/infrastructure/mlops/enterprise/file-bootstrap-main-tf.html",
       source:
         "https://github.com/cyberpunk042/portfolio/blob/main/catalog/infrastructure/mlops/enterprise/bootstrap/main.tf",
+      longPath: false,
     });
     expect(JSON.stringify(view.files)).not.toContain("pl-");
   });

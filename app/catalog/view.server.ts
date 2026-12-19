@@ -21,6 +21,12 @@ export interface FileView {
   fragment: string;
   /** The file on GitHub: without JavaScript, and if the fragment fails. */
   source: string;
+  /**
+   * True when the path is too long to share the summary row with the
+   * explain buttons and the filetype · lines meta. Such cards stack the
+   * meta onto its own line instead of wrapping mid-token (app.css).
+   */
+  longPath: boolean;
 }
 
 /**
@@ -28,6 +34,15 @@ export interface FileView {
  * static fragment, fetched when the reader opens the file
  * (docs/catalog/file-delivery-design.md §6.3).
  */
+/**
+ * Paths at or beyond this length cannot share the summary row with the
+ * explain buttons and the filetype · lines meta (app.css `.file--long`).
+ * The longest published path is 63 chars (the modules' tftest.hcl files);
+ * 56 gives those cards the stacked layout while every shorter path keeps
+ * the single row.
+ */
+const LONG_PATH_CHARS = 56;
+
 function fileViews(collection: Collection, discipline: Discipline, tier: Tier, files: readonly CatalogFile[]): FileView[] {
   return files.map((f) => ({
     path: f.path,
@@ -35,6 +50,7 @@ function fileViews(collection: Collection, discipline: Discipline, tier: Tier, f
     lines: f.lines,
     fragment: fragmentPath(collection, discipline, tier, f.path),
     source: `${IDENTITY.repo}/blob/main/catalog/${collection}/${discipline}/${tier}/${f.path}`,
+    longPath: f.path.length >= LONG_PATH_CHARS,
   }));
 }
 
