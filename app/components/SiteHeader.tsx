@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { IDENTITY } from "../content/identity";
 import { useLocale } from "../i18n/use-locale";
+import { PLACE_KEY, readPlace } from "./keepPlace";
 import { pagePath, switchLocalePath, type PageKey } from "../routes.manifest";
 
 const NAV: Exclude<PageKey, "home">[] = [
@@ -54,6 +55,25 @@ export function SiteHeader() {
   const { pathname } = useLocation();
   const other = locale === "en" ? "fr" : "en";
   const row = useScrollableRow(pathname);
+  const navigate = useNavigate();
+  const localePath = switchLocalePath(pathname, other);
+
+  // The other language opens on the same place in the page (keepPlace.ts).
+  // Without JavaScript, or opened in a new tab, it stays a plain link.
+  const keepPlace = (event: React.MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    const place = readPlace(document);
+    if (!place) return;
+    event.preventDefault();
+    // The new page scrolls itself; without preventScrollReset,
+    // <ScrollRestoration> would send it back to the top afterwards.
+    void navigate(localePath, {
+      state: { [PLACE_KEY]: place },
+      preventScrollReset: true,
+    });
+  };
 
   return (
     <header className="site-header">
@@ -78,7 +98,8 @@ export function SiteHeader() {
           </ul>
         </nav>
         <Link
-          to={switchLocalePath(pathname, other)}
+          to={localePath}
+          onClick={keepPlace}
           className="locale-switch"
           hrefLang={other}
           lang={other}

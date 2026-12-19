@@ -12,6 +12,7 @@ import type { Route } from "./+types/root";
 import { SiteFooter } from "./components/SiteFooter";
 import { Breadcrumbs } from "./components/Breadcrumbs";
 import { SiteHeader } from "./components/SiteHeader";
+import { useKeptPlace } from "./components/keepPlace";
 import { useLocale } from "./i18n/use-locale";
 import stylesheet from "./styles/app.css?url";
 
@@ -57,6 +58,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
 function Chrome({ children }: { children: ReactNode }) {
   const { ui } = useLocale();
+  // After a language switch, the new page opens where the reader was.
+  useKeptPlace();
   return (
     <>
       <a className="skip-link" href="#main">

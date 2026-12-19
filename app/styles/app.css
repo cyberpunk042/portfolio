@@ -1243,6 +1243,18 @@ tbody tr:last-child > * {
     --section-bar-height: 2.75rem;
   }
 }
+/* The padding is meant for content under the header, but browsers apply it
+   to the header's own links too: focusing one (Tab, Shift+Tab, or a click
+   in Chrome) scrolled the page by about the padding, though the sticky
+   header was in view all along (Firefox bug 1731491 describes it; Chrome
+   does the same). A negative margin of exactly the padding puts the
+   computed target where the link already is, so nothing moves; on small
+   screens, where the header scrolls away, focus still brings it back. */
+.site-header * {
+  scroll-margin-top: calc(
+    -1 * (var(--header-offset) + var(--section-bar-height) + var(--space-4))
+  );
+}
 
 /* Section bar (UX-16): current section and contents on narrow screens. */
 .section-bar {
