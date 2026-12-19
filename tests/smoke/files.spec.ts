@@ -25,6 +25,12 @@ function countFragmentRequests(page: Page): () => number {
 const code = (page: Page, id: string) =>
   page.locator(`details#${id} pre.code code`);
 
+// The summary's centre is where the explain buttons live (they sit left of
+// the filetype · lines meta), so clicking there would open the assistant
+// instead of toggling the file. The path is the file's own affordance.
+const path = (page: Page, id: string) =>
+  page.locator(`details#${id} summary code`);
+
 test.describe("files load when opened", () => {
   test("the page itself carries no file code", async ({ page }) => {
     const fragments = countFragmentRequests(page);
@@ -41,15 +47,15 @@ test.describe("files load when opened", () => {
     });
     const fragments = countFragmentRequests(page);
     await page.goto(url(PAGE), { waitUntil: "load" });
-    const summary = page.locator(`details#${FILE} summary`);
+    await page.goto(url(PAGE), { waitUntil: "load" });
 
-    await summary.click();
+    await path(page, FILE).click();
     await expect(code(page, FILE)).toContainText("google_storage_bucket");
     expect(fragments()).toBe(1);
 
     // Closed and opened again: the code is kept, not fetched again.
-    await summary.click();
-    await summary.click();
+    await path(page, FILE).click();
+    await path(page, FILE).click();
     await expect(code(page, FILE)).toBeVisible();
     expect(fragments()).toBe(1);
     // Highlighted, not plain text; and nothing blocked by the CSP.
@@ -69,7 +75,7 @@ test.describe("files load when opened", () => {
       page,
     }) => {
       await page.goto(url(PAGE), { waitUntil: "load" });
-      await page.locator(`details#${id} summary`).click();
+      await path(page, id).click();
       await expect(code(page, id)).toContainText(text);
     });
   }
@@ -87,12 +93,33 @@ test.describe("files load when opened", () => {
     await expect(code(page, FILE)).toContainText("google_storage_bucket");
   });
 
+  test("the explain buttons stay hidden until the card is hovered", async ({
+    page,
+  }) => {
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    const card = page.locator(`details#${FILE}`);
+    const explain = card.locator(".file__explain");
+    // Hidden at rest: the buttons must not be hit-testable or visible.
+    await expect(explain).toBeHidden();
+    // Hovering the card reveals them.
+    await card.locator("summary code").hover();
+    await expect(explain).toBeVisible();
+    // And they open the assistant, not the file.
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup"),
+      explain.getByRole("link", { name: /Explain on Claude/ }).click(),
+    ]);
+    expect(popup.url()).toContain("claude.ai");
+    // The file itself is still closed: the click did not toggle it.
+    await expect(card).not.toHaveAttribute("open", "");
+  });
+
   test("when the code cannot be loaded, the file is one link away on GitHub", async ({
     page,
   }) => {
     await page.route("**/catalog-files/**", (route) => route.abort());
     await page.goto(url(PAGE), { waitUntil: "load" });
-    await page.locator(`details#${FILE} summary`).click();
+    await path(page, FILE).click();
     const status = page.locator(`details#${FILE} .file__status`);
     await expect(status).toContainText("This file could not be loaded.");
     await expect(status.getByRole("link")).toHaveAttribute("href", GITHUB);
@@ -104,7 +131,7 @@ test.describe("without JavaScript", () => {
 
   test("an opened file links to its GitHub page", async ({ page }) => {
     await page.goto(url(PAGE), { waitUntil: "load" });
-    await page.locator(`details#${FILE} summary`).click();
+    await path(page, FILE).click();
     const link = page.locator(`details#${FILE} .file__status a`);
     await expect(link).toHaveText("Open this file on GitHub");
     await expect(link).toHaveAttribute("href", GITHUB);
