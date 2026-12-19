@@ -8,6 +8,9 @@ title:
 summary:
   en: "Security for every account of an AWS organisation and every repository of a GitHub organisation: one log archive nobody can edit, detection enrolled in every account automatically, rules no account administrator can lift, and a minimum standard for every repository. CI never holds the management account's credentials."
   fr: "La sécurité de chaque compte d'une organisation AWS et de chaque dépôt d'une organisation GitHub : une seule archive de journaux que personne ne peut modifier, la détection activée automatiquement dans chaque compte, des règles qu'aucun administrateur de compte ne peut lever, et un minimum commun à chaque dépôt. La CI ne détient jamais les identifiants du compte de gestion."
+why:
+  en: "Hundreds of engineers across many accounts and repositories: detection and evidence everywhere without asking each team, and controls that even a compromised account administrator cannot switch off."
+  fr: "Des centaines d'ingénieurs répartis sur de nombreux comptes et dépôts : détection et preuves partout sans solliciter chaque équipe, et des contrôles que même un administrateur de compte compromis ne peut pas désactiver."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

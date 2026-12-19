@@ -4,7 +4,7 @@
  * and the exact field, never a half-rendered page.
  */
 import { z } from "zod";
-import { DISCIPLINES, TIERS } from "./ids";
+import { CLOUDS, DISCIPLINES, TIERS } from "./ids";
 
 export { DISCIPLINES, TIERS };
 export type { Discipline, Tier } from "./ids";
@@ -33,6 +33,28 @@ const cardSummary = z
       .min(1)
       .refine((s) => words(s) <= SUMMARY_MAX_WORDS.fr, {
         error: `at most ${String(SUMMARY_MAX_WORDS.fr)} words`,
+      }),
+  })
+  .strict();
+
+/**
+ * Word limits of a card's "why" (the problem the example solves, and for
+ * whom), shown above the summary on the index cards: one or two sentences.
+ */
+export const WHY_MAX_WORDS = { en: 35, fr: 45 } as const;
+const cardWhy = z
+  .object({
+    en: z
+      .string()
+      .min(1)
+      .refine((s) => words(s) <= WHY_MAX_WORDS.en, {
+        error: `at most ${String(WHY_MAX_WORDS.en)} words`,
+      }),
+    fr: z
+      .string()
+      .min(1)
+      .refine((s) => words(s) <= WHY_MAX_WORDS.fr, {
+        error: `at most ${String(WHY_MAX_WORDS.fr)} words`,
       }),
   })
   .strict();
@@ -101,6 +123,7 @@ export const pipelineFileSchema = z
     tier: z.enum(TIERS),
     title: localized,
     summary: cardSummary,
+    why: cardWhy,
     platform: z.literal("github-actions"),
     status: z.enum(STATUSES),
     /** Workflows drawn as graphs, in display order (relative paths). */
@@ -120,8 +143,9 @@ export const stackFileSchema = z
     pipeline: z.string().regex(/^[a-z]+-[a-z]+$/),
     title: localized,
     summary: cardSummary,
+    why: cardWhy,
     tool: z.literal("terraform"),
-    clouds: z.array(z.enum(["aws", "gcp", "azure", "github"])).min(1),
+    clouds: z.array(z.enum(CLOUDS)).min(1),
     status: z.enum(STATUSES),
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
     /** Terraform root modules (directories with their own state), in apply order. */

@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 import { CatalogCard } from "../components/CatalogCard";
+import { pipelineCardProps } from "../components/catalogCardProps";
 import { INFRA_DISCIPLINES, isDiscipline } from "../catalog/ids";
 import { disciplineView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
-import { count, UI } from "../i18n/ui";
+import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
 import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
@@ -112,11 +113,7 @@ export default function PipelineDiscipline({
           {pipelines.map((p) => (
             <CatalogCard
               key={p.tier}
-              {...p}
-              eyebrow={tiers.find((t) => t.id === p.tier)?.label ?? p.tier}
-              detail={`${String(p.controls)} ${ui.controls.toLowerCase()} · ${count(p.jobs, ui.jobs)}`}
-              to={pipelinePath(locale, p.discipline, p.tier)}
-              stackLabel={ui.stack}
+              {...pipelineCardProps(p, tiers, locale)}
             />
           ))}
         </div>

@@ -7,6 +7,9 @@ title:
 summary:
   en: "Four free scanners on every pull request: leaked secrets, dangerous code, vulnerable libraries and insecure configuration. Only problems the change adds block the merge; older ones are listed in a weekly report. Works on private repositories without GitHub's paid security add-on."
   fr: "Quatre outils d'analyse gratuits à chaque pull request : secrets divulgués, code dangereux, bibliothèques vulnérables et configuration non sécuritaire. Seuls les problèmes ajoutés par le changement bloquent la fusion ; les anciens sont listés dans un rapport hebdomadaire. Fonctionne sur les dépôts privés sans le module de sécurité payant de GitHub."
+why:
+  en: "Real security gates today, with no budget: leaked secrets, dangerous code and vulnerable libraries are stopped in new changes, without blocking the team on problems that were already there."
+  fr: "De vraies barrières de sécurité dès aujourd'hui, sans budget : les secrets divulgués, le code dangereux et les bibliothèques vulnérables sont arrêtés dans les nouveaux changements, sans bloquer l'équipe sur les problèmes déjà présents."
 platform: github-actions
 status: statically-validated
 entrypoints:

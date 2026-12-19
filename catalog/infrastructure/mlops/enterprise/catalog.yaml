@@ -8,6 +8,9 @@ title:
 summary:
   en: "The Terraform behind the MLOps Enterprise pipeline: four Google Cloud projects, one per trust boundary, private Kubernetes clusters for GPU training and for serving, short-lived runners inside them, and Argo CD deploying the model from Git. Serving changes need a ticket and an approver; drift is reported nightly."
   fr: "Le Terraform derrière le pipeline MLOps Enterprise : quatre projets Google Cloud, un par frontière de confiance, des grappes Kubernetes privées pour l'entraînement GPU et pour le service, des exécuteurs éphémères à l'intérieur, et Argo CD qui déploie le modèle depuis Git. Les changements au service exigent une fiche et un approbateur ; les dérives sont signalées chaque nuit."
+why:
+  en: "Training, deploying and approving are separate duties that a security or model-risk reviewer can read in code, with GPU training, private clusters and change control built in."
+  fr: "Entraîner, déployer et approuver sont des tâches séparées qu'un relecteur sécurité ou risque des modèles peut lire dans le code, avec l'entraînement sur GPU, des clusters privés et le contrôle des changements intégrés."
 tool: terraform
 clouds: [gcp, github]
 status: statically-validated

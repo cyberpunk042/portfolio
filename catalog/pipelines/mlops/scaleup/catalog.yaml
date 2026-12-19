@@ -7,6 +7,9 @@ title:
 summary:
   en: Training data is versioned outside Git and every model is recorded in a registry with what it was built from. A new model replaces production only if it scores better on the same data, runs in staging first, and a person approves. Retraining also runs every week on the newest data.
   fr: Les données d'entraînement sont versionnées hors de Git et chaque modèle est consigné dans un registre avec ce qui l'a produit. Un nouveau modèle ne remplace la production que s'il obtient de meilleurs scores sur les mêmes données, passe d'abord en préproduction, et qu'une personne l'approuve. Un réentraînement a aussi lieu chaque semaine sur les données les plus récentes.
+why:
+  en: "Nobody can say which data trained the model in production. Here every model is traced to its data and code, tried in staging and approved by a person before it replaces the current one."
+  fr: "Personne ne sait quelles données ont entraîné le modèle en production. Ici, chaque modèle est relié à ses données et à son code, essayé en préproduction et approuvé par une personne avant de remplacer l'actuel."
 platform: github-actions
 status: statically-validated
 entrypoints:

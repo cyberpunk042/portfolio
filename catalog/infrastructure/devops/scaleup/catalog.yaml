@@ -8,6 +8,9 @@ title:
 summary:
   en: "The Terraform behind the DevOps Scale-up pipeline on AWS: a staging and a production Kubernetes cluster built from the same code, the image registry, the deploy roles and the GitHub approvals. Each part changes only its own resources, and production infrastructure needs a reviewer, like production releases."
   fr: "Le Terraform derrière le pipeline DevOps Scale-up sur AWS : une grappe Kubernetes de préproduction et une de production construites à partir du même code, le registre d'images, les rôles de déploiement et les approbations GitHub. Chaque partie ne modifie que ses propres ressources, et l'infrastructure de production exige un approbateur, comme les versions de production."
+why:
+  en: "Staging must be a real copy of production, and changing production infrastructure should need the same human approval as a production release. The plan that was reviewed is the plan that runs."
+  fr: "La préproduction doit être une vraie copie de la production, et modifier l'infrastructure de production doit exiger la même approbation humaine qu'une mise en production. Le plan relu est celui qui s'exécute."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

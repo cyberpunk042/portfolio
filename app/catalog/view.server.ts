@@ -6,7 +6,7 @@ import { IDENTITY } from "../content/identity";
 import type { Locale } from "../content/types";
 import { getCatalog, type CatalogFile, type Pipeline } from "./catalog.server";
 import { fragmentPath, type Collection } from "./example-files";
-import { hasStack, INFRA_DISCIPLINES, INFRA_STACKS } from "./ids";
+import { CLOUD_NAMES, hasStack, INFRA_DISCIPLINES, INFRA_STACKS } from "./ids";
 import { getInfrastructure, type Stack } from "./infrastructure.server";
 import { DISCIPLINES, TIERS, type Discipline, type Localized, type Tier } from "./schema";
 
@@ -51,6 +51,8 @@ export interface PipelineCardView {
   discipline: Discipline;
   tier: Tier;
   title: string;
+  /** The problem it solves, and for whom: read before the summary. */
+  why: string;
   summary: string;
   stack: string[];
   controls: number;
@@ -63,6 +65,7 @@ function card(p: Pipeline, locale: Locale): PipelineCardView {
     discipline: p.meta.discipline,
     tier: p.meta.tier,
     title: pick(p.meta.title, locale),
+    why: pick(p.meta.why, locale),
     summary: pick(p.meta.summary, locale),
     stack: p.meta.stack,
     controls: p.meta.controls.length,
@@ -146,7 +149,11 @@ export interface StackCardView {
   discipline: Discipline;
   tier: Tier;
   title: string;
+  /** The problem it solves, and for whom: read before the summary. */
+  why: string;
   summary: string;
+  /** Where it runs, by name: ["Google Cloud"], ["AWS", "GitHub"]. */
+  clouds: string[];
   stack: string[];
   controls: number;
   roots: number;
@@ -158,7 +165,9 @@ function stackCard(s: Stack, locale: Locale): StackCardView {
     discipline: s.meta.discipline,
     tier: s.meta.tier,
     title: pick(s.meta.title, locale),
+    why: pick(s.meta.why, locale),
     summary: pick(s.meta.summary, locale),
+    clouds: s.meta.clouds.map((c) => CLOUD_NAMES[c]),
     stack: s.meta.stack,
     controls: s.meta.controls.length,
     roots: s.inventory.length,
@@ -240,7 +249,7 @@ export async function stackView(discipline: Discipline, tier: Tier, locale: Loca
     summary: pick(s.meta.summary, locale),
     status: s.meta.status,
     stack: s.meta.stack,
-    clouds: s.meta.clouds,
+    clouds: s.meta.clouds.map((c) => CLOUD_NAMES[c]),
     controls: s.meta.controls.map((c) => labels.get(c) ?? c),
     pipeline: { discipline: pipelineDiscipline, tier: pipelineTier, title: pick(pipeline.meta.title, locale) },
     inventory: s.inventory,

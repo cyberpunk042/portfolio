@@ -34,3 +34,13 @@ export const INFRA_DISCIPLINES: readonly Discipline[] = DISCIPLINES.filter(
 export function hasStack(discipline: Discipline, tier: Tier): boolean {
   return INFRA_STACKS[discipline].includes(tier);
 }
+
+/** Providers a stack runs on, and their names as people write them. */
+export const CLOUDS = ["aws", "gcp", "azure", "github"] as const;
+export type Cloud = (typeof CLOUDS)[number];
+export const CLOUD_NAMES: Record<Cloud, string> = {
+  aws: "AWS",
+  gcp: "Google Cloud",
+  azure: "Azure",
+  github: "GitHub",
+};

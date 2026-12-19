@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 import { CatalogCard } from "../components/CatalogCard";
+import { stackCardProps } from "../components/catalogCardProps";
 import { infraIndexView } from "../catalog/view.server";
 import { pageContext } from "../content/index.server";
-import { count, UI } from "../i18n/ui";
+import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
 import type { Route } from "./+types/infrastructure";
@@ -24,7 +25,6 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function Infrastructure({ loaderData }: Route.ComponentProps) {
   const { locale, tiers, disciplines } = loaderData;
-  const ui = UI[locale].catalog;
   const infra = UI[locale].infra;
   return (
     <section className="page">
@@ -77,11 +77,7 @@ export default function Infrastructure({ loaderData }: Route.ComponentProps) {
               {d.stacks.map((s) => (
                 <CatalogCard
                   key={s.tier}
-                  {...s}
-                  eyebrow={tiers.find((t) => t.id === s.tier)?.label ?? s.tier}
-                  detail={`${count(s.roots, infra.roots)} · ${count(s.resources, infra.resources)}`}
-                  to={infrastructurePath(locale, s.discipline, s.tier)}
-                  stackLabel={ui.stack}
+                  {...stackCardProps(s, tiers, locale)}
                 />
               ))}
             </div>

@@ -8,6 +8,9 @@ title:
 summary:
   en: "The Terraform behind the MLOps Startup pipeline on Google Cloud: the image registry, the Cloud Run service that serves the model, and keyless sign-in for the pipeline. From day one, every prediction is kept for 90 days in BigQuery, so “what did the model see, and what did it answer?” always has an answer."
   fr: "Le Terraform derrière le pipeline MLOps Startup sur Google Cloud : le registre d'images, le service Cloud Run qui sert le modèle et la connexion sans clé du pipeline. Dès le premier jour, chaque prédiction est conservée 90 jours dans BigQuery, pour qu'on puisse toujours répondre à « qu'a vu le modèle, et qu'a-t-il répondu ? »."
+why:
+  en: "The day a customer asks “why did the model say that?”, the answer exists: every prediction is kept for 90 days. And everything the model runs on is rebuilt from code, with no stored key."
+  fr: "Le jour où un client demande « pourquoi le modèle a-t-il répondu ça ? », la réponse existe : chaque prédiction est conservée 90 jours. Et tout ce sur quoi le modèle tourne se reconstruit à partir du code, sans clé stockée."
 tool: terraform
 clouds: [gcp]
 status: statically-validated

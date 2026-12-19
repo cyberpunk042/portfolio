@@ -7,6 +7,9 @@ title:
 summary:
   en: "For many teams in one repository. Tests only the services a change touches, merges through a queue so main never breaks, and never gives CI access to a cluster: it writes the new version to a Git repository that Argo CD applies. Production needs a change ticket, an approver and no change freeze."
   fr: "Pour de nombreuses équipes dans un seul dépôt. Ne teste que les services touchés par un changement, fusionne par une file pour que main ne casse jamais, et ne donne jamais à la CI l'accès à une grappe : elle écrit la nouvelle version dans un dépôt Git qu'Argo CD applique. La production exige une fiche de changement, un approbateur et aucune période de gel."
+why:
+  en: "Builds take 40 minutes, two green merges in a row break main, and auditors ask who approved each release. This answers all three without giving CI access to any cluster."
+  fr: "Les builds durent 40 minutes, deux fusions réussies d'affilée cassent main, et les auditeurs demandent qui a approuvé chaque version. Ce pipeline règle les trois sans donner à la CI l'accès à un seul cluster."
 platform: github-actions
 status: statically-validated
 entrypoints:

@@ -8,6 +8,9 @@ title:
 summary:
   en: "The Terraform behind the MLOps Scale-up pipeline: a shared Google Cloud project with the image registry, the training-data store and an MLflow model registry, plus a staging and a production project that each serve the model and log its predictions. Every identity can do only its own job."
   fr: "Le Terraform derrière le pipeline MLOps Scale-up : un projet Google Cloud partagé avec le registre d'images, le stockage des données d'entraînement et un registre de modèles MLflow, plus un projet de préproduction et un de production qui servent chacun le modèle et consignent ses prédictions. Chaque identité ne peut faire que son propre travail."
+why:
+  en: "Every model must be traceable to its data and code, a registry must say which version is the champion, and a reviewer must approve before a model or the infrastructure reaches production."
+  fr: "Chaque modèle doit être relié à ses données et à son code, un registre doit indiquer quelle version est la championne, et un relecteur doit approuver avant qu'un modèle ou l'infrastructure n'atteigne la production."
 tool: terraform
 clouds: [gcp, github]
 status: statically-validated
