@@ -12,8 +12,11 @@ import { count, UI } from "../i18n/ui";
 import { infrastructurePath, pipelinePath } from "../routes.manifest";
 import type { CatalogCardProps } from "./CatalogCard";
 
-/** Versioned tool names the card's kind line already says ("Terraform"). */
-const TERRAFORM_ITEM = /^Terraform \d|provider \d/;
+/**
+ * Versioned Terraform items ("Terraform 1.17", "aws provider 6.75"): the
+ * kind line already says Terraform. Both alternatives are anchored.
+ */
+const TERRAFORM_ITEM = /^(?:Terraform|[\w-]+ provider) \d/;
 
 /**
  * The tier's name and its size on one line ("150+ engineers"); the tier

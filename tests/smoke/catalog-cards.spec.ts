@@ -89,7 +89,7 @@ test.describe("Catalogue cards say for whom, what and why", () => {
     const tags = page.locator("article.catalog-card .tag");
     await expect(tags.first()).toBeVisible();
     for (const text of await tags.allTextContents()) {
-      expect(text).not.toMatch(/^Terraform \d|provider \d/);
+      expect(text).not.toMatch(/^(?:Terraform|[\w-]+ provider) \d/);
     }
   });
 
