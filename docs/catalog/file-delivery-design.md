@@ -4,8 +4,8 @@
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Scope**     | How the **Files** section of the 18 catalogue pages (9 pipelines, 9 infrastructure stacks) gets each file's highlighted code to the reader |
 | **Builds on** | [`iac-design.md`](./iac-design.md) §8 (site), [`docs/ux/`](../ux) (UX-4 file groups, UX-15 README links to files)                      |
-| **Date**      | 2026-12-18                                                                                                                            |
-| **Status**    | Proposed. Nothing in this document is implemented yet                                                                                 |
+| **Date**      | 2026-12-18 (proposed), 2026-12-19 (implemented)                                                                                                                            |
+| **Status**    | Accepted; implemented as designed. §7 holds the figures measured on the real build                                                                                 |
 
 ## 1. Goal
 
@@ -13,9 +13,9 @@
 >
 > "do what is best"
 
-A browser sweep of all 76 routes found no errors (the one defect it found, a duplicate anchor, is fixed separately). The largest remaining problem is **page weight**: every catalogue page sends the highlighted code of every file **twice**. The Enterprise infrastructure pages are about 2.4 MB of HTML with about 25,000 elements. This document measures the problem, compares the options, and recommends one. Implementation waits for approval.
+A browser sweep of all 76 routes found no errors (the one defect it found, a duplicate anchor, is fixed separately). The largest remaining problem is **page weight**: every catalogue page sends the highlighted code of every file **twice**. The Enterprise infrastructure pages are about 2.4 MB of HTML with about 25,000 elements. This document measures the problem, compares the options, and recommends one. The recommendation (option B) was approved ("Implement option B") and is implemented; §7 compares the real build before and after.
 
-## 2. How files reach the reader today
+## 2. How files reached the reader before this change
 
 1. At build time, `catalog.server.ts` lists each example's files with `git ls-files` and highlights each one into HTML (`highlight(text, language)`).
 2. The route loader (`view.server.ts`: `pipelineView`, `stackView`) returns `files`: path, language, line count **and `html`**.
@@ -130,7 +130,7 @@ The prerender list must contain exactly the files the catalogue shows.
 
 ### 6.3 Loader data
 
-`files` keeps `path`, `language` and `lines`, plus a `fragment` URL. It no longer carries `html`.
+`files` keeps `path`, `language` and `lines`, plus a `fragment` URL and a `source` link to the file on GitHub (`FileView` in `view.server.ts`). It no longer carries `html`.
 
 ### 6.4 The Files section
 
@@ -138,8 +138,8 @@ The prerender list must contain exactly the files the catalogue shows.
 | --- | --- |
 | Page load | Each file is a closed `<details>` with its summary (path, language, line count), exactly as today |
 | The reader opens a file | On the first `toggle` to open, fetch the fragment once and keep it in component state; later opens reuse it |
-| While loading | The panel shows "Loading…" with `aria-busy="true"`, so screen readers announce it |
-| The request fails | A short message and a link to the file on GitHub (`sourceUrl` + path), which works whatever the cause |
+| While loading | The panel shows "Loading the file…" in a `role="status"` line with `aria-busy="true"`, so screen readers announce it |
+| The request fails | A short message and a link to the file on GitHub (`source`), which works whatever the cause |
 | Deep link `#file-…` or README link (C3, C4) | `useOpenTargetedFile` already opens the targeted `<details>`; that open triggers the same fetch. The summary does not move when the code arrives, because the code appears below it |
 | Switcher (C6) | Unchanged: anchors and group ids stay in the page |
 
@@ -151,25 +151,31 @@ The `<details>` still opens. Instead of code, it holds a link: "Open this file o
 
 - **Same trust as today.** The fragment is inserted with `innerHTML`, as `dangerouslySetInnerHTML` does now. Its content is the same build-time output of the same highlighter, which escapes the source text.
 - **Same origin.** The fetch goes to the site's own origin, which `connect-src 'self'` already allows; the policy does not change.
-- **Scripts still blocked.** Any script in a fragment would be blocked by the page's CSP, and `verify-build` will also fail the build if a fragment contains `<script`, `on…=` handlers or `javascript:` URLs.
-- **Fragments are not documents.** The CSP step (`applyContentSecurityPolicy`) currently treats every `.html` file as a page, and the spike showed it fails on fragments because they have no `<head>`. It will skip `catalog-files/` explicitly, with a comment that says why. The policy that applies is the one of the page that inserts the fragment.
+- **Scripts still blocked.** Any script in a fragment would be blocked by the page's CSP. `verify-build` also checks fragment content with an **allowlist**, which is stricter than looking for `<script`: every tag must be `<span class="pl-…">` or `</span>`, the only markup the highlighter emits (measured over all 753 fragments: 131,943 spans, 12 class names, no other tag). An injected `<img onerror=…>` fails the build.
+- **Fragments are not documents.** The CSP step (`applyContentSecurityPolicy`) currently treats every `.html` file as a page, and the spike showed it fails on fragments because they have no `<head>`. It skips `catalog-files/` explicitly (`listHtmlFiles` in `scripts/csp.ts`), with a comment that says why. The policy that applies is the one of the page that inserts the fragment.
 
 ### 6.7 Build output
 
-- React Router writes a `.data` twin for each prerendered resource route. The spike measured 753 files and 7.7 MB of output nothing uses. `buildEnd` deletes them, and `verify-build` checks that none remain.
+- React Router writes a `.data` twin for each prerendered resource route. The spike measured 753 files and 7.7 MB of output nothing uses. `buildEnd` deletes them (`scripts/fragments.ts`), and `verify-build` checks that none remain.
 - Fragments are not listed in `sitemap.xml`: they are parts of pages, not pages.
 
 ### 6.8 Guards
 
 | Guard | Where | What fails the build or the test |
 | --- | --- | --- |
-| Page budget | `verify-build` | Any page's HTML above **400 KB**, or its `.data` above **150 KB** (today's worst after the change: 281 KB and 95 KB, so there is headroom without hiding regressions) |
-| Fragment coverage | `verify-build` | A file entry without a fragment, a fragment without an entry, or a leftover `.data` twin |
-| Fragment content | `verify-build` | A fragment that contains a script, an event handler attribute or a `javascript:` URL |
-| Opening a file | Playwright | Opening a file shows its code; a second open makes no new request |
+| Fragment coverage | `verify-build` check 8 | A listed file without a fragment, a fragment for no listed file, a file entry on a page that points to no fragment, or a leftover `.data` twin |
+| Fragment content | `verify-build` check 9 | Any tag other than `<span class="pl-…">` and `</span>` |
+| Page budget | `verify-build` check 10 | Any page's HTML above **400 KB**, or its `.data` above **150 KB**. Worst after the change: 340 KB and 123 KB (§7) |
+| No code in the page | Playwright `files.spec.ts` | The page has a `<pre class="code">` before any file is opened, or fetches a fragment on load |
+| Opening a file | Playwright | Opening a file shows its highlighted code with no console error; closing and reopening it makes no new request |
 | Deep link | Playwright | `/…#file-…` opens that file and shows its code |
 | README link | Playwright | Clicking a README link to a file opens it with its code |
-| Failure path | Playwright | A blocked fragment request shows the GitHub link |
+| Failure path | Playwright | A blocked fragment request shows the message and the GitHub link |
+| Without JavaScript | Playwright | An opened file shows the "Open this file on GitHub" link to the right URL |
+| One list | Unit `example-files.test.ts` | The pages' fragment URLs and the prerender list differ by one file, or the list has duplicates |
+| Resource route | Unit | A listed file is not answered with its exact highlighted code, or an unknown file, collection, discipline or tier, or a README, gets anything but 404 |
+
+Each guard was shown to fail. The `verify-build` checks were run on a deliberately damaged build (a removed fragment, a `.data` twin, a stray file, a classless span, an injected `<img onerror>`, a page over budget): all six were reported. The four Playwright tests that describe new behaviour fail on the build before this change. The two link tests pass on both builds, which is intended: they guard behaviour that had to survive the change.
 
 ### 6.9 Caching
 
@@ -177,28 +183,43 @@ The `<details>` still opens. Instead of code, it holds a link: "Open this file o
 - So right after a deploy, a reader whose page is still open could open a file and receive the new version of its code. The worst case is code newer than the page's line count, for at most one cache lifetime.
 - Content-hashed fragment names would remove this, but they would put a hash map back into the loader data. Not worth it for this case.
 
-## 7. Expected result
+## 7. Result
 
-These figures are measured on a spike build without file HTML in the pages, not projected:
+Measured on the real build after the change, with the same method as §3.
 
-| | Today | After | Change |
+### 7.1 Weight
+
+| | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| infrastructure/mlops/enterprise: HTML | 2,421 KB (243 KB gz) | 265 KB (57 KB gz) | −89 % |
-| infrastructure/mlops/enterprise: `.data` | 928 KB (112 KB gz) | 91 KB (26 KB gz) | −90 % |
+| infrastructure/mlops/enterprise: HTML | 2,421 KB (243 KB gz) | 312 KB (60 KB gz) | −87 % |
+| infrastructure/mlops/enterprise: `.data` | 928 KB (112 KB gz) | 113 KB (27 KB gz) | −88 % |
 | infrastructure/mlops/enterprise: elements | 24,964 | 3,348 | −87 % |
-| infrastructure/devops/enterprise: HTML | 2,374 KB | 281 KB | −88 % |
-| pipelines/mlops/enterprise: HTML | 1,885 KB | 174 KB | −91 % |
-| infrastructure/devops/startup: HTML | 451 KB | 119 KB | −74 % |
-| Site build (pages) | 51 MB | 9.8 MB | −81 % |
-| Fragments (one copy for both locales) | none | about 8.3 MB raw, served gzip by Pages | |
+| infrastructure/devops/enterprise: HTML | 2,374 KB | 340 KB | −86 % |
+| pipelines/mlops/enterprise: HTML | 1,885 KB | 197 KB | −90 % |
+| infrastructure/devops/startup: HTML | 451 KB | 130 KB | −71 % |
+| Heaviest page: HTML / `.data` | 2,421 KB / 928 KB | 340 KB / 123 KB | |
+| Site build | 51 MB | 19 MB, of which 11 MB pages and about 7 MB fragments | −63 % |
+| Fragments | none | 753 files, one copy for both locales; median 4 KB, largest 361 KB (`uv.lock`, MLOps Enterprise pipeline) | |
 
-Opening a file costs one request: about 11 KB raw on average (a few KB gzip). The largest is `uv.lock` in the MLOps Enterprise pipeline, at 361 KB raw.
+The pages are about 50–60 KB heavier than the spike of §7 in the proposal. Each file entry now carries its fragment URL (`data-fragment`, 12 KB on the heaviest page) and its no-JavaScript GitHub link (25 KB), and both also appear in the loader data. Gzip reduces this repetition to a few KB. Both are needed: the link for readers without JavaScript, the attribute for the coverage check.
+
+### 7.2 Runtime
+
+Medians of 5 runs, old and new builds served side by side and measured alternately (phone viewport 390 × 844, 4× CPU throttling, Chromium):
+
+| Page | Main thread blocked | Load event | Largest paint | JS heap |
+| --- | ---: | ---: | ---: | ---: |
+| infrastructure/mlops/enterprise | 340 → **134 ms** | 913 → **473 ms** | 404 → **264 ms** | 11.3 → **9.5 MB** |
+| infrastructure/devops/startup | 168 → **122 ms** | 418 → **271 ms** | 332 → **260 ms** | 9.5 → 9.5 MB |
+| pipelines/devops/startup | 151 → **142 ms** | 328 → **319 ms** | 304 → **300 ms** | 9.5 → 9.5 MB |
+
+A single earlier run had suggested the opposite (blocked time up on every page). Repeated side-by-side runs showed it was noise from a loaded machine, which is why this table uses medians of alternating runs.
 
 ## 8. Trade-offs accepted
 
 1. **Find-in-page into closed files.** Chrome [expands closed `<details>` for find-in-page](https://groups.google.com/a/chromium.org/g/blink-dev/c/a6iO__pqI_E), so today Ctrl+F finds text inside files that are not open. After the change it finds only files the reader has opened. Support in [Firefox](https://bugzilla.mozilla.org/show_bug.cgi?id=1724299) and Safari is not confirmed, so for many readers nothing changes. File paths, the README and the inventory stay searchable. If this turns out to matter, a later "Load all files in this folder" control is the remedy, not a reason to keep 25,000 elements.
 2. **Code without JavaScript** is on GitHub, not on the site (§6.5).
-3. **About 750 static fragments** are added to the build. They are generated, checked both ways by `verify-build`, and never edited by hand.
+3. **753 static fragments** (about 7 MB) are added to the build. They are generated, checked both ways by `verify-build`, and never edited by hand.
 
 ## 9. Out of scope
 
@@ -209,11 +230,13 @@ Opening a file costs one request: about 11 KB raw on average (a few KB gzip). Th
 
 Each step leaves `npm run verify` and the Playwright suite green.
 
-1. Move `listFiles` to a plain-Node module used by the catalogue loader. No behaviour change.
-2. Add the `catalog-files/*` resource route and the fragment prerender list; delete `.data` twins in `buildEnd`; make the CSP step skip fragments; add the coverage and content checks to `verify-build`.
-3. Drop `html` from the loader data. Fetch on open in `FilesSection`, with the loading, failure and no-JS states.
-4. Add the Playwright tests of §6.8 and the page budget.
-5. Re-measure §3 and §7 on the real build, and update this document's status and figures.
+All five steps are done.
+
+1. ✅ `listFiles` moved to `app/catalog/example-files.ts` (`listExampleFiles`), used by the catalogue loader and the build config. No behaviour change.
+2. ✅ The `catalog-files/*` resource route (`app/routes/catalog-file.ts`) and the fragment prerender list (`fragmentPaths`); `.data` twins deleted in `buildEnd`; fragments skipped by the CSP step; `verify-build` checks 8 and 9.
+3. ✅ `html` dropped from the loader data (`FileView`). `FileEntry` in `ExampleSections.tsx` fetches on open, with the loading, failure and no-JS states.
+4. ✅ The tests of §6.8 and the page budget (`verify-build` check 10).
+5. ✅ Re-measured (§7); this document updated.
 
 ## 11. Risks
 

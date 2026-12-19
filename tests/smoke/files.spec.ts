@@ -1,0 +1,97 @@
+// The Files section loads a file's code when the reader opens it
+// (docs/catalog/file-delivery-design.md §6.4–6.5, §6.8). Against the
+// production build, like the rest of this suite.
+import { expect, test, type Page } from "@playwright/test";
+import { BASE_PATH } from "../../site.config.ts";
+
+const ORIGIN = `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 4173}`;
+const url = (appPath: string) =>
+  `${ORIGIN}${BASE_PATH.replace(/\/$/, "")}${appPath}`;
+
+const PAGE = "/infrastructure/devops/startup";
+const FILE = "file-infra-bootstrap-main-tf";
+const GITHUB =
+  "https://github.com/cyberpunk042/portfolio/blob/main/catalog/infrastructure/devops/startup/infra/bootstrap/main.tf";
+
+/** Requests for code fragments made by the page. */
+function countFragmentRequests(page: Page): () => number {
+  let requests = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/catalog-files/")) requests += 1;
+  });
+  return () => requests;
+}
+
+const code = (page: Page, id: string) =>
+  page.locator(`details#${id} pre.code code`);
+
+test.describe("files load when opened", () => {
+  test("the page itself carries no file code", async ({ page }) => {
+    const fragments = countFragmentRequests(page);
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    await expect(page.locator("details.file").first()).toBeAttached();
+    expect(await page.locator("details.file pre.code").count()).toBe(0);
+    expect(fragments()).toBe(0);
+  });
+
+  test("opening a file shows its code, fetched once", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    const fragments = countFragmentRequests(page);
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    const summary = page.locator(`details#${FILE} summary`);
+
+    await summary.click();
+    await expect(code(page, FILE)).toContainText("google_storage_bucket");
+    expect(fragments()).toBe(1);
+
+    // Closed and opened again: the code is kept, not fetched again.
+    await summary.click();
+    await summary.click();
+    await expect(code(page, FILE)).toBeVisible();
+    expect(fragments()).toBe(1);
+    // Highlighted, not plain text; and nothing blocked by the CSP.
+    expect(await code(page, FILE).locator("span.pl-k").count()).toBeGreaterThan(
+      0,
+    );
+    expect(errors).toEqual([]);
+  });
+
+  test("a link to a file opens it with its code", async ({ page }) => {
+    await page.goto(url(`${PAGE}#${FILE}`), { waitUntil: "load" });
+    await expect(page.locator(`details#${FILE}`)).toHaveAttribute("open", "");
+    await expect(code(page, FILE)).toContainText("google_storage_bucket");
+  });
+
+  test("a README link to a file opens it with its code", async ({ page }) => {
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    await page.locator(`.markdown a[href="#${FILE}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`#${FILE}$`));
+    await expect(code(page, FILE)).toContainText("google_storage_bucket");
+  });
+
+  test("when the code cannot be loaded, the file is one link away on GitHub", async ({
+    page,
+  }) => {
+    await page.route("**/catalog-files/**", (route) => route.abort());
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    await page.locator(`details#${FILE} summary`).click();
+    const status = page.locator(`details#${FILE} .file__status`);
+    await expect(status).toContainText("This file could not be loaded.");
+    await expect(status.getByRole("link")).toHaveAttribute("href", GITHUB);
+  });
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("an opened file links to its GitHub page", async ({ page }) => {
+    await page.goto(url(PAGE), { waitUntil: "load" });
+    await page.locator(`details#${FILE} summary`).click();
+    const link = page.locator(`details#${FILE} .file__status a`);
+    await expect(link).toHaveText("Open this file on GitHub");
+    await expect(link).toHaveAttribute("href", GITHUB);
+  });
+});
