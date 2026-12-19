@@ -9,6 +9,7 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
+import { fileAnchor } from "./files.ts";
 import {
   DISCIPLINES,
   INFRA_DISCIPLINES,
@@ -69,7 +70,14 @@ export const FRAGMENT_ROOT = "catalog-files";
 
 /**
  * App-relative path of a file's code fragment, the same in every locale:
- * /catalog-files/<collection>/<discipline>/<tier>/<file path>.html
+ * /catalog-files/<collection>/<discipline>/<tier>/<file anchor>.html
+ *
+ * Named after the file's anchor (`fileAnchor`), not its path. The Pages
+ * artifact leaves out every path segment that starts with a dot
+ * (actions/upload-pages-artifact: --exclude=.github --exclude=.[^/]*), so a
+ * fragment at .github/workflows/ci.yml.html would never be deployed. The
+ * anchor has no dot segment and no character to encode, and verify-build
+ * already requires it to be unique on its page.
  */
 export function fragmentPath(
   collection: Collection,
@@ -77,8 +85,7 @@ export function fragmentPath(
   tier: Tier,
   file: string,
 ): string {
-  const segments = file.split("/").map(encodeURIComponent).join("/");
-  return `/${FRAGMENT_ROOT}/${collection}/${discipline}/${tier}/${segments}.html`;
+  return `/${FRAGMENT_ROOT}/${collection}/${discipline}/${tier}/${fileAnchor(file)}.html`;
 }
 
 /** Every published example, pipelines first. */
