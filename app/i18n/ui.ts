@@ -102,6 +102,12 @@ export interface UiStrings {
     status: Record<"statically-validated" | "executed", string>;
     stack: string;
     controls: string;
+    /** Index cards: the problem an example solves, and how it works. */
+    cardWhy: string;
+    cardHow: string;
+    /** Index cards: what a pipeline is, before its size. */
+    cardKind: string;
+    controlCount: Plural;
     triggers: string;
     jobs: Plural;
     reusable: string;
@@ -151,6 +157,10 @@ export interface UiStrings {
     /** Home page section. */
     homeIntro: string;
     open: string;
+    /** Index cards: "Terraform on" + the providers, e.g. "Google Cloud". */
+    cardKind: string;
+    /** Index cards: the visible call to action of a stack card. */
+    openStack: string;
   };
   pipeline: {
     title: string;
@@ -289,6 +299,10 @@ export const UI: Record<Locale, UiStrings> = {
       },
       stack: "Stack",
       controls: "Controls",
+      cardWhy: "Why",
+      cardHow: "How it works",
+      cardKind: "GitHub Actions pipeline",
+      controlCount: { one: "control", other: "controls" },
       triggers: "Triggers",
       jobs: { one: "job", other: "jobs" },
       reusable: "reusable workflow",
@@ -342,6 +356,8 @@ export const UI: Record<Locale, UiStrings> = {
       homeIntro:
         "The cloud resources those pipelines deploy to, written as Terraform code. Each stack explains what it creates and why, and has its own workflow that previews, checks and applies every change.",
       open: "Open the infrastructure catalogue",
+      cardKind: "Terraform on",
+      openStack: "Open the stack",
     },
     pipeline: {
       title: "Pipeline topology",
@@ -481,6 +497,10 @@ export const UI: Record<Locale, UiStrings> = {
       },
       stack: "Technologies",
       controls: "Contrôles",
+      cardWhy: "Pourquoi",
+      cardHow: "Fonctionnement",
+      cardKind: "Pipeline GitHub Actions",
+      controlCount: { one: "contrôle", other: "contrôles" },
       triggers: "Déclencheurs",
       jobs: { one: "tâche", other: "tâches" },
       reusable: "workflow réutilisable",
@@ -534,6 +554,8 @@ export const UI: Record<Locale, UiStrings> = {
       homeIntro:
         "Les ressources infonuagiques sur lesquelles ces pipelines déploient, écrites en code Terraform. Chaque pile explique ce qu'elle crée et pourquoi, et a son propre workflow qui prévisualise, vérifie et applique chaque changement.",
       open: "Ouvrir le catalogue d'infrastructure",
+      cardKind: "Terraform sur",
+      openStack: "Ouvrir la pile",
     },
     pipeline: {
       title: "Topologie du pipeline",

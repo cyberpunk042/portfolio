@@ -17,7 +17,9 @@ import { renderReadme } from "../app/catalog/markdown.server";
 import { unpinnedActions } from "../app/catalog/pinning";
 import {
   pipelineFileSchema,
+  stackFileSchema,
   SUMMARY_MAX_WORDS,
+  WHY_MAX_WORDS,
   workflowSchema,
 } from "../app/catalog/schema";
 import { LOCALES, type Locale } from "../app/content/types";
@@ -398,6 +400,56 @@ describe("card summaries (UX-17)", () => {
       }).success,
     ).toBe(false);
     expect(pipelineFileSchema.safeParse(base).success).toBe(true);
+  });
+});
+
+describe('card "why" (what problem an example solves)', () => {
+  const load = (path: string) =>
+    parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  const words = (n: number) =>
+    Array.from({ length: n }, () => "word").join(" ");
+
+  it("is required on every pipeline and stack", () => {
+    const { why: _pipelineWhy, ...pipeline } = load(
+      "catalog/pipelines/devops/startup/catalog.yaml",
+    );
+    const { why: _stackWhy, ...stack } = load(
+      "catalog/infrastructure/devops/startup/catalog.yaml",
+    );
+    expect(pipelineFileSchema.safeParse(pipeline).success).toBe(false);
+    expect(stackFileSchema.safeParse(stack).success).toBe(false);
+  });
+
+  it("rejects one over the word limit, in either language", () => {
+    const base = load("catalog/pipelines/devops/startup/catalog.yaml");
+    const at = (en: number, fr: number) =>
+      pipelineFileSchema.safeParse({
+        ...base,
+        why: { en: words(en), fr: words(fr) },
+      }).success;
+    expect(at(WHY_MAX_WORDS.en, WHY_MAX_WORDS.fr)).toBe(true);
+    expect(at(WHY_MAX_WORDS.en + 1, 5)).toBe(false);
+    expect(at(5, WHY_MAX_WORDS.fr + 1)).toBe(false);
+  });
+
+  it("says something the summary does not repeat", async () => {
+    const catalog = await getCatalog();
+    const infra = await getInfrastructure();
+    const metas = [
+      ...DISCIPLINES.flatMap((d) =>
+        TIERS.map((t) => catalog.pipelines[d][t].meta),
+      ),
+      ...INFRA_DISCIPLINES.flatMap((d) =>
+        INFRA_STACKS[d].map((t) => infra.stacks[d]?.[t]?.meta),
+      ),
+    ];
+    expect(metas).toHaveLength(18);
+    for (const meta of metas) {
+      for (const locale of LOCALES) {
+        expect(meta?.why[locale], meta?.id).toBeTruthy();
+        expect(meta?.summary[locale]).not.toContain(meta?.why[locale]);
+      }
+    }
   });
 });
 

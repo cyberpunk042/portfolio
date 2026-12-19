@@ -8,6 +8,9 @@ title:
 summary:
   en: "The Terraform behind the DevOps Enterprise pipeline: separate AWS accounts for shared services, staging and production, private Kubernetes clusters that Argo CD deploys to from Git, and rules checked on every plan. Production changes need a ticket, an approver and no freeze; drift is reported every night."
   fr: "Le Terraform derrière le pipeline DevOps Enterprise : des comptes AWS séparés pour les services partagés, la préproduction et la production, des grappes Kubernetes privées où Argo CD déploie depuis Git, et des règles vérifiées à chaque plan. Les changements en production exigent une fiche, un approbateur et aucune période de gel ; les dérives sont signalées chaque nuit."
+why:
+  en: "A mistake in staging must never reach production, so the two share no AWS account. Rules are enforced on every plan instead of remembered in review, and drift is noticed the next morning."
+  fr: "Une erreur en préproduction ne doit jamais atteindre la production : les deux ne partagent donc aucun compte AWS. Les règles sont imposées à chaque plan au lieu d'être rappelées en revue, et la dérive est repérée le lendemain matin."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

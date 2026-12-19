@@ -7,6 +7,9 @@ title:
 summary:
   en: Checks every pull request thoroughly, including tests against a real database. On main, builds one image, deploys it to a staging Kubernetes cluster on AWS and tests it there; production gets that exact image only after a person approves. A failed deployment puts the previous version back.
   fr: Vérifie chaque pull request en profondeur, y compris des tests sur une vraie base de données. Sur main, construit une seule image, la déploie dans une grappe Kubernetes de préproduction sur AWS et l'y teste ; la production reçoit exactement cette image seulement après l'approbation d'une personne. Un déploiement raté remet la version précédente.
+why:
+  en: "Several teams now merge into the same service. A real staging environment, tests against a real database and a human approval before production catch what one review no longer does."
+  fr: "Plusieurs équipes fusionnent désormais dans le même service. Une vraie préproduction, des tests sur une vraie base de données et une approbation humaine avant la production attrapent ce qu'une seule revue ne voit plus."
 platform: github-actions
 status: statically-validated
 entrypoints:

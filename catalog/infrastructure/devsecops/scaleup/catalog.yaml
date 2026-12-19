@@ -8,6 +8,9 @@ title:
 summary:
   en: "Makes one AWS account ready for audits: logs nobody can delete, a history of every resource's settings, scores against two security standards, and every serious finding in one inbox. Also makes code-scanning results block merges. Kept in a security repository; each change needs a security reviewer."
   fr: "Prépare un compte AWS aux audits : des journaux que personne ne peut supprimer, l'historique des réglages de chaque ressource, des scores selon deux normes de sécurité, et chaque constat grave dans une seule boîte de réception. Fait aussi bloquer les fusions par les résultats d'analyse de code. Conservé dans un dépôt de sécurité ; chaque changement exige un réviseur sécurité."
+why:
+  en: "An audit such as SOC 2 or ISO 27001 is coming and there is no SIEM: a log nobody can tamper with, a configuration history and a posture score, changed only by the security team."
+  fr: "Un audit comme SOC 2 ou ISO 27001 approche et il n'y a pas de SIEM : un journal que personne ne peut altérer, un historique de configuration et un score de posture, modifiés seulement par l'équipe de sécurité."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

@@ -7,6 +7,9 @@ title:
 summary:
   en: Checks every proposed change. On main, builds one container image, starts it on Cloud Run without traffic, tests it on a separate address, then moves all traffic to that exact version. No cloud key is stored anywhere.
   fr: Vérifie chaque changement proposé. Sur main, construit une seule image de conteneur, la démarre sur Cloud Run sans trafic, la teste sur une adresse séparée, puis y bascule tout le trafic. Aucune clé infonuagique n'est stockée.
+why:
+  en: "Ship one service several times a day with nobody watching releases: every merge goes live automatically and safely, without Kubernetes and without a cloud key to leak."
+  fr: "Livrer un service plusieurs fois par jour sans que personne surveille les mises en production : chaque fusion part en ligne automatiquement et en sécurité, sans Kubernetes et sans clé infonuagique à divulguer."
 platform: github-actions
 status: statically-validated
 entrypoints:

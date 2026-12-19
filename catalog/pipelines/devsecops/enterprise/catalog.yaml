@@ -7,6 +7,9 @@ title:
 summary:
   en: "A complete security pipeline for a regulated organisation: two scanners for secrets, code, libraries and images; only scanned images are published and signed; a disposable copy of the application is attacked on every trusted change; and Kubernetes refuses any image the pipeline did not sign. One required check decides."
   fr: "Un pipeline de sécurité complet pour une organisation réglementée : deux outils d'analyse pour les secrets, le code, les bibliothèques et les images ; seules les images analysées sont publiées et signées ; une copie jetable de l'application est attaquée à chaque changement de confiance ; et Kubernetes refuse toute image que le pipeline n'a pas signée. Une seule vérification requise décide."
+why:
+  en: "When a missed flaw is expensive and auditors want proof: two scanners where one is not enough, evidence attached to every image, and clusters that refuse what the pipeline did not sign."
+  fr: "Quand une faille manquée coûte cher et que les auditeurs veulent des preuves : deux analyseurs là où un seul ne suffit pas, des preuves attachées à chaque image, et des clusters qui refusent ce que le pipeline n'a pas signé."
 platform: github-actions
 status: statically-validated
 entrypoints:

@@ -7,6 +7,9 @@ title:
 summary:
   en: Shared security workflows for several teams. Every pull request is checked for secrets, dangerous code, risky libraries and unsafe workflows. Each container image is scanned before it is published, and the published, signed image is exactly the one scanned. After each deployment to staging, the running site is probed for common web weaknesses.
   fr: Des workflows de sécurité partagés pour plusieurs équipes. Chaque pull request est vérifiée pour les secrets, le code dangereux, les bibliothèques risquées et les workflows non sécuritaires. Chaque image de conteneur est analysée avant d'être publiée, et l'image publiée et signée est exactement celle qui a été analysée. Après chaque déploiement en préproduction, le site en marche est sondé pour les faiblesses web courantes.
+why:
+  en: "Teams copy each other's security setup and drift apart, and customers ask what is inside each image. One shared set of checks, and signed images you can prove were scanned."
+  fr: "Les équipes copient la configuration de sécurité des autres et divergent, et les clients demandent ce que contient chaque image. Un seul jeu de contrôles partagé, et des images signées dont on peut prouver l'analyse."
 platform: github-actions
 status: statically-validated
 entrypoints:

@@ -8,6 +8,9 @@ title:
 summary:
   en: "The security basics for one AWS account, as code: a record of every action, threat detection, a list of what is shared outside, public sharing blocked, safer defaults and a spending alert, with serious findings emailed. Also writes the repository's security rules. The pipeline applying it cannot create users or roles."
   fr: "Les bases de sécurité d'un compte AWS, en code : un registre de chaque action, la détection des menaces, la liste de ce qui est partagé à l'extérieur, le partage public bloqué, des réglages par défaut plus sûrs et une alerte de dépenses, avec les constats graves envoyés par courriel. Écrit aussi les règles de sécurité du dépôt. Le pipeline qui l'applique ne peut créer ni utilisateur ni rôle."
+why:
+  en: "Know when root is used, a credential leaks or something is shared publicly, without a security team or a SIEM, and with settings nobody can quietly change in the console."
+  fr: "Savoir quand root est utilisé, quand un identifiant fuit ou quand quelque chose est partagé publiquement, sans équipe de sécurité ni SIEM, avec des réglages que personne ne peut modifier en douce dans la console."
 tool: terraform
 clouds: [aws, github]
 status: statically-validated

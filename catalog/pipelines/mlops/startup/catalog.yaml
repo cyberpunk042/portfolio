@@ -7,6 +7,9 @@ title:
 summary:
   en: Trains a model, checks the code, the data and the model's scores, and blocks any model that is too weak or worse than the one in production. On main, the exact model that passed is built into an image, tried on Cloud Run without traffic, then given all the traffic.
   fr: Entraîne un modèle, vérifie le code, les données et les scores du modèle, et bloque tout modèle trop faible ou moins bon que celui en production. Sur main, le modèle exact qui a réussi est intégré à une image, essayé sur Cloud Run sans trafic, puis reçoit tout le trafic.
+why:
+  en: "Code can be correct while the model got worse. Retraining becomes a reviewed pull request, and a model reaches users only if it passes minimum scores and does no worse than production."
+  fr: "Le code peut être correct alors que le modèle s'est dégradé. Le réentraînement devient une pull request relue, et un modèle n'atteint les utilisateurs que s'il passe des scores minimaux et ne fait pas pire que la production."
 platform: github-actions
 status: statically-validated
 entrypoints:

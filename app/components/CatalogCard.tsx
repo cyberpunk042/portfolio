@@ -1,36 +1,69 @@
+import { Fragment } from "react";
 import { Link } from "react-router";
 import { Tags } from "./Tags";
 
 export interface CatalogCardProps {
   tier: string;
+  /** Tier name in the badge, e.g. "Scale-up". */
+  tierLabel: string;
+  /** Who the tier is for, e.g. "15–150 engineers". */
+  team: string;
+  /** What the example is: ["GitHub Actions pipeline", "10 jobs", "14 controls"]. */
+  kind: string[];
   title: string;
+  /** The problem it solves, and for whom. */
+  why: string;
+  /** How it works. */
   summary: string;
   stack: string[];
-  /** Tier label shown in the badge. */
-  eyebrow: string;
-  /** Size of the example, e.g. "16 controls · 12 jobs". */
-  detail: string;
   to: string;
-  stackLabel: string;
+  /** Visible call to action, e.g. "Open the pipeline". */
+  cta: string;
+  labels: { why: string; how: string; stack: string };
 }
 
-/** One pipeline or infrastructure stack in a catalogue grid. */
+/**
+ * One pipeline or infrastructure stack in a catalogue grid. Read top to
+ * bottom it answers: for whom (size and team), what it is (kind and title),
+ * why it exists, how it works, and with what. The heading link covers the
+ * whole card (one tab stop); the call to action only shows where it leads.
+ */
 export function CatalogCard(props: CatalogCardProps) {
   return (
-    <article className="card project-card pipeline-card">
-      <p className="eyebrow">
+    <article className="card project-card catalog-card">
+      <p className="catalog-card__who">
         <span className={`badge badge--tier-${props.tier}`}>
-          {props.eyebrow}
-        </span>
-        <span>{props.detail}</span>
+          {props.tierLabel}
+        </span>{" "}
+        <span>{props.team}</span>
       </p>
       <h3>
         <Link to={props.to} className="card__link">
           {props.title}
         </Link>
       </h3>
-      <p>{props.summary}</p>
-      <Tags items={props.stack.slice(0, 6)} label={props.stackLabel} />
+      <p className="catalog-card__kind">
+        {props.kind.map((part, index) => (
+          <Fragment key={part}>
+            {index > 0 ? " · " : null}
+            <span>{part}</span>
+          </Fragment>
+        ))}
+      </p>
+      <dl className="catalog-card__body">
+        <div className="catalog-card__why">
+          <dt>{props.labels.why}</dt>
+          <dd>{props.why}</dd>
+        </div>
+        <div>
+          <dt>{props.labels.how}</dt>
+          <dd>{props.summary}</dd>
+        </div>
+      </dl>
+      <Tags items={props.stack.slice(0, 6)} label={props.labels.stack} />
+      <p className="catalog-card__cta" aria-hidden="true">
+        {props.cta} →
+      </p>
     </article>
   );
 }

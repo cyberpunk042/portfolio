@@ -572,6 +572,64 @@ a:hover {
   color: var(--accent);
 }
 
+/* Catalogue cards: for whom, what it is, why, how, with what, then where the
+   card leads. The "why" stands out: it is what a newcomer reads first. */
+.catalog-card h3 {
+  margin-bottom: var(--space-1);
+}
+.catalog-card__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+.catalog-card__kind {
+  margin-bottom: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.catalog-card__kind span {
+  white-space: nowrap; /* "10 jobs" never splits; lines break between parts */
+}
+.catalog-card__body {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+.catalog-card__body dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.catalog-card__body dd {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.catalog-card__why {
+  padding: var(--space-3);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--accent-soft);
+}
+.catalog-card__why dt {
+  color: var(--accent-on-soft);
+}
+.catalog-card__cta {
+  margin-top: var(--space-4);
+  font-weight: 600;
+  color: var(--accent);
+}
+.catalog-card:hover .catalog-card__cta,
+.catalog-card:focus-within .catalog-card__cta {
+  text-decoration: underline;
+}
+
 .badge {
   display: inline-block;
   padding: 0.05rem 0.5rem;

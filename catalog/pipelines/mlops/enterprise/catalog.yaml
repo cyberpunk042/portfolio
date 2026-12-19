@@ -7,6 +7,9 @@ title:
 summary:
   en: "For audited models: training on the company's GPU runners, a gate that blocks models unfair to an age group, signed model files, and a model-risk team that approves each release. Production sends 10 % of traffic to the new model first, and drift in production data starts retraining."
   fr: "Pour des modèles audités : entraînement sur les exécuteurs GPU de l'entreprise, une barrière qui bloque les modèles inéquitables envers un groupe d'âge, des fichiers de modèle signés, et une équipe de risque des modèles qui approuve chaque version. La production envoie d'abord 10 % du trafic au nouveau modèle, et une dérive des données de production relance l'entraînement."
+why:
+  en: "Model decisions affect customers and auditors ask for evidence: fairness is checked, model files are signed, a model-risk team approves each release, and rollout starts with 10 % of traffic."
+  fr: "Les décisions du modèle touchent des clients et les auditeurs exigent des preuves : l'équité est vérifiée, les fichiers du modèle sont signés, une équipe de risque des modèles approuve chaque version, et le déploiement commence par 10 % du trafic."
 platform: github-actions
 status: statically-validated
 entrypoints:
