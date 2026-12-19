@@ -20,6 +20,10 @@
  *   9. Fragments hold highlighted text only: no tag but <span class="pl-…">.
  *  10. Page budget: no page's HTML above 400 KB, no .data above 150 KB, so
  *      file code cannot creep back into pages.
+ *  11. No published path has a segment starting with a dot. The Pages
+ *      artifact leaves such paths out (actions/upload-pages-artifact archives
+ *      with --exclude=.git --exclude=.github --exclude=.[^/]*), so they would
+ *      be missing from the live site while present here.
  */
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -206,12 +210,21 @@ for (const f of all) {
   if (f.startsWith(".vite")) problems.push(`build metadata published: ${f}`);
 }
 
+// 11. Nothing the Pages artifact would leave out.
+for (const f of all) {
+  if (f.split(path.sep).some((segment) => segment.startsWith(".")))
+    problems.push(`hidden path, never deployed to Pages: ${f}`);
+}
+
 if (problems.length > 0) {
   console.error(
     `verify-build: ${problems.length} problem(s)\n  - ${problems.join("\n  - ")}`,
   );
-  process.exit(1);
+  // exitCode, not process.exit(): exiting at once can cut a long report
+  // short when stderr is a pipe, as in CI logs.
+  process.exitCode = 1;
+} else {
+  console.log(
+    `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP and unique ids, ${fragmentLinks} fragment links resolved, ${builtFragments.size} code fragments for ${fileEntries} file entries, base ${BASE_PATH}`,
+  );
 }
-console.log(
-  `verify-build: OK — ${prerenderPaths.length} prerendered routes, ${htmlFiles.length} HTML files with hashed CSP and unique ids, ${fragmentLinks} fragment links resolved, ${builtFragments.size} code fragments for ${fileEntries} file entries, base ${BASE_PATH}`,
-);

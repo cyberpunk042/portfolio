@@ -23,7 +23,7 @@ async function fragment(splat: string): Promise<Response> {
 }
 
 describe("fragment paths", () => {
-  it("are the same in every locale and keep the file path readable", () => {
+  it("are named after the file's anchor, the same in every locale", () => {
     expect(
       fragmentPath(
         "infrastructure",
@@ -32,7 +32,7 @@ describe("fragment paths", () => {
         "bootstrap/main.tf",
       ),
     ).toBe(
-      "/catalog-files/infrastructure/mlops/enterprise/bootstrap/main.tf.html",
+      "/catalog-files/infrastructure/mlops/enterprise/file-bootstrap-main-tf.html",
     );
     expect(
       fragmentPath(
@@ -42,14 +42,16 @@ describe("fragment paths", () => {
         ".github/workflows/ci.yml",
       ),
     ).toBe(
-      "/catalog-files/pipelines/devops/startup/.github/workflows/ci.yml.html",
+      "/catalog-files/pipelines/devops/startup/file-dot-github-workflows-ci-yml.html",
     );
   });
 
-  it("encode each segment, so a file name cannot break the URL", () => {
-    expect(fragmentPath("pipelines", "devops", "startup", "a b/c#d.txt")).toBe(
-      "/catalog-files/pipelines/devops/startup/a%20b/c%23d.txt.html",
-    );
+  it("never have a segment starting with a dot, which Pages would not deploy", async () => {
+    // actions/upload-pages-artifact archives with --exclude=.github and
+    // --exclude=.[^/]*: such a fragment would be missing from the live site.
+    const paths = await fragmentPaths();
+    expect(paths.filter((p) => /\/\./.test(p))).toEqual([]);
+    expect(paths.filter((p) => !/^[a-z0-9/-]+\.html$/.test(p))).toEqual([]);
   });
 
   it("cover every file the pages list, and nothing else", async () => {
@@ -76,7 +78,7 @@ describe("page data", () => {
       language: expect.any(String) as unknown,
       lines: expect.any(Number) as unknown,
       fragment:
-        "/catalog-files/infrastructure/mlops/enterprise/bootstrap/main.tf.html",
+        "/catalog-files/infrastructure/mlops/enterprise/file-bootstrap-main-tf.html",
       source:
         "https://github.com/cyberpunk042/portfolio/blob/main/catalog/infrastructure/mlops/enterprise/bootstrap/main.tf",
     });
@@ -87,7 +89,7 @@ describe("page data", () => {
 describe("catalog-files resource route", () => {
   it("answers a listed file with its highlighted code", async () => {
     const response = await fragment(
-      "infrastructure/mlops/enterprise/bootstrap/main.tf.html",
+      "infrastructure/mlops/enterprise/file-bootstrap-main-tf.html",
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe(
@@ -102,23 +104,28 @@ describe("catalog-files resource route", () => {
 
   it("answers a pipeline file too", async () => {
     const response = await fragment(
-      "pipelines/devops/startup/.github/workflows/ci-cd.yml.html",
+      "pipelines/devops/startup/file-dot-github-workflows-ci-cd-yml.html",
     );
     expect(response.status).toBe(200);
   });
 
   it.each([
-    ["an unknown file", "infrastructure/mlops/enterprise/nope.tf.html"],
+    ["an unknown file", "infrastructure/mlops/enterprise/file-nope-tf.html"],
     [
       "an unknown collection",
-      "elsewhere/mlops/enterprise/bootstrap/main.tf.html",
+      "elsewhere/mlops/enterprise/file-bootstrap-main-tf.html",
     ],
-    ["an unknown discipline", "pipelines/finops/startup/ci.yml.html"],
-    ["an unknown tier", "pipelines/devops/huge/ci.yml.html"],
+    ["an unknown discipline", "pipelines/finops/startup/file-dockerfile.html"],
+    ["an unknown tier", "pipelines/devops/huge/file-dockerfile.html"],
     ["no file", "pipelines/devops/startup"],
+    ["a name without .html", "pipelines/devops/startup/file-dockerfile"],
+    [
+      "the old path-based name",
+      "infrastructure/mlops/enterprise/bootstrap/main.tf.html",
+    ],
     [
       "a README, which is the page itself",
-      "pipelines/devops/startup/README.md.html",
+      "pipelines/devops/startup/file-readme-md.html",
     ],
   ])("answers 404 for %s", async (_, splat) => {
     expect((await fragment(splat)).status).toBe(404);

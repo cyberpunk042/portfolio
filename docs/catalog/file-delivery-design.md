@@ -5,7 +5,7 @@
 | **Scope**     | How the **Files** section of the 18 catalogue pages (9 pipelines, 9 infrastructure stacks) gets each file's highlighted code to the reader |
 | **Builds on** | [`iac-design.md`](./iac-design.md) §8 (site), [`docs/ux/`](../ux) (UX-4 file groups, UX-15 README links to files)                      |
 | **Date**      | 2026-12-18 (proposed), 2026-12-19 (implemented)                                                                                                                            |
-| **Status**    | Accepted; implemented as designed. §7 holds the figures measured on the real build                                                                                 |
+| **Status**    | Accepted; implemented. §7 holds the figures measured on the real build; §12 records a defect found live and its fix                                                                                 |
 
 ## 1. Goal
 
@@ -116,7 +116,7 @@ To be honest about the size of the problem: **the pages are not slow** on this m
 ### 6.1 Fragment files
 
 - **What:** one static file per catalogue file, holding exactly the HTML `highlight()` produces today. No `<html>`, `<head>` or scripts.
-- **URL:** `/portfolio/catalog-files/<collection>/<discipline>/<tier>/<path>.html`, for example `/portfolio/catalog-files/infrastructure/mlops/enterprise/bootstrap/main.tf.html`.
+- **URL:** `/portfolio/catalog-files/<collection>/<discipline>/<tier>/<file anchor>.html`, for example `/portfolio/catalog-files/infrastructure/mlops/enterprise/file-bootstrap-main-tf.html`. The first release named fragments after the file path, and every fragment under a dot-segment was missing from the live site; see §12.
 - **Locale-independent:** code is the same in English and French, so there is one copy, not two.
 - **How it is built:** a React Router resource route (`catalog-files/*`, a loader with no component) that returns `new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })`, with every fragment path in the prerender list. React Router writes prerendered resource routes as static files.
   - **Spike result:** all 753 fragments prerendered; the whole build took about 11 s.
@@ -247,10 +247,63 @@ All five steps are done.
 | React Router changes how resource routes are prerendered | The coverage check fails the build. The route uses documented APIs only (`loader`, `prerender`) |
 | A fragment fetch error stays silent | The failure state is visible and tested |
 
+## 12. Incident: fragments missing from the live site (2026-12-19)
+
+### What happened
+
+After the first release, opening some files on the live site showed "This file could not be loaded." The browser console reported, for example:
+
+> `/portfolio/catalog-files/infrastructure/mlops/startup/infra/.gitignore.html:1  Failed to load resource: the server responded with a status of 404 ()`
+
+**146 of the 753 fragments (19 %)** were missing: every file whose path has a segment starting with a dot. That covers the workflows under `.github/`, and `.gitignore`, `.dockerignore`, `.terraform.lock.hcl`, `.tflint.hcl`. The other 607 loaded.
+
+### Cause
+
+Fragments were named after the file path (`…/.github/workflows/ci.yml.html`). The pinned `actions/upload-pages-artifact` (v5.0.0) builds the Pages artifact with:
+
+```
+tar … --exclude=.git --exclude=.github --exclude=.[^/]* .
+```
+
+So every path segment starting with a dot is left out of what is deployed. `.github` is excluded even with `include-hidden-files: true`, so that option could not have fixed it.
+
+### Why the checks missed it
+
+Every check ran against `build/client`, which still had the files:
+- `verify-build` read the build directory;
+- the smoke suite's Pages emulation (`scripts/preview.ts`) served it as-is.
+
+Nothing compared the build with the artifact that is actually deployed. The emulation was faithful on routing (`/x/` → `index.html`, 404s) but not on what the artifact contains.
+
+A second, older defect came to light while testing the new check. `verify-build` ended with `process.exit(1)` straight after printing its report. When stderr is a pipe, as in CI, a long report could be cut off. It now sets `process.exitCode` and lets Node flush the output.
+
+### Fix
+
+| Change | Where |
+| --- | --- |
+| Fragments are named after the file's **anchor** (`file-dot-github-workflows-ci-yml.html`), which has no dot segment and no character to encode, and is already unique on its page (`verify-build` check 6) | `fragmentPath` in `app/catalog/example-files.ts`; the route maps the name back with `fileAnchor` |
+| The Pages emulation answers 404 for any path segment starting with a dot, as the deployed site does | `scripts/preview.ts` |
+| `verify-build` check 11: no published path has a segment starting with a dot | `scripts/verify-build.ts` |
+| Smoke tests open a `.github/` workflow and a `.gitignore` | `tests/smoke/files.spec.ts` |
+| A unit test asserts no fragment path has a dot segment, and only `[a-z0-9/-]` before `.html` | `tests/example-files.test.ts` |
+
+### Proof
+
+| Check | Before the fix | After |
+| --- | --- | --- |
+| The two dot-file smoke tests, against the faithful emulation | Fail, like the live site | Pass |
+| `verify-build` check 11 | 187 hidden entries reported | 0 |
+| The build archived with the action's exact `tar` command | 187 entries dropped | All 939 files present: 753 fragments, 76 pages |
+
+### Lesson
+
+A local emulation of a hosting platform has to reproduce what gets **deployed**, not only how it is **served**. The artifact rule is now part of both the emulation and the build check.
+
 ## Sources
 
 - React Router, [Pre-rendering](https://github.com/remix-run/react-router/blob/main/docs/how-to/pre-rendering.md): `ssr: false` with `prerender`, the `.data` files, and loaders on prerendered routes. Resource-route prerendering was confirmed by the spike in §6.1 (`Prerender (resource)` in the build log).
 - Chrome for Developers, [Avoid an excessive DOM size](https://developer.chrome.com/docs/lighthouse/performance/dom-size): warning above about 800 elements, error above about 1,400.
 - Chromium, [Intent to Ship: Auto-expand details elements](https://groups.google.com/a/chromium.org/g/blink-dev/c/a6iO__pqI_E): find-in-page into closed `<details>`.
 - Mozilla, [Bug 1724299: Implement auto-expanding `<details>`](https://bugzilla.mozilla.org/show_bug.cgi?id=1724299).
+- [`actions/upload-pages-artifact` v5.0.0, `action.yml`](https://github.com/actions/upload-pages-artifact/blob/fc324d3547104276b827a68afc52ff2a11cc49c9/action.yml): the `tar` exclusions behind §12.
 - Measurements: production build of `main` at the PR 24 merge; spike builds in a throwaway worktree (fragments for all 753 files; pages without file HTML).

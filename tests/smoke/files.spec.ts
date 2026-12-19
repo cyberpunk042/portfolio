@@ -59,6 +59,21 @@ test.describe("files load when opened", () => {
     expect(errors).toEqual([]);
   });
 
+  // The Pages artifact leaves out every path segment starting with a dot
+  // (scripts/preview.ts emulates that). Files like these must still load.
+  for (const [id, text] of [
+    ["file-dot-github-workflows-terraform-yml", "jobs:"],
+    ["file-infra-dot-gitignore", ".terraform"],
+  ] as const) {
+    test(`a file whose path has a dot segment loads (${id})`, async ({
+      page,
+    }) => {
+      await page.goto(url(PAGE), { waitUntil: "load" });
+      await page.locator(`details#${id} summary`).click();
+      await expect(code(page, id)).toContainText(text);
+    });
+  }
+
   test("a link to a file opens it with its code", async ({ page }) => {
     await page.goto(url(`${PAGE}#${FILE}`), { waitUntil: "load" });
     await expect(page.locator(`details#${FILE}`)).toHaveAttribute("open", "");

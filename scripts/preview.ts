@@ -3,6 +3,11 @@
  *   - serves build/client under BASE_PATH
  *   - "/x" and "/x/" resolve to "/x/index.html"
  *   - unknown paths get 404.html with HTTP status 404
+ *   - hidden paths (any segment starting with ".") get the same 404: they are
+ *     never deployed, because actions/upload-pages-artifact archives the
+ *     build with --exclude=.git --exclude=.github --exclude=.[^/]* (see
+ *     HIDDEN_SEGMENT). Serving them here would hide that, as it once did
+ *     (docs/catalog/file-delivery-design.md §12).
  * No dependencies; for local verification and smoke tests only.
  *
  *   node scripts/preview.ts [port]
@@ -27,8 +32,12 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
 };
 
+/** A path segment the Pages artifact leaves out (upload-pages-artifact). */
+const HIDDEN_SEGMENT = /(^|\/)\.[^/]/;
+
 function resolveFile(urlPath: string): string | null {
   const decoded = decodeURIComponent(urlPath);
+  if (HIDDEN_SEGMENT.test(decoded)) return null; // not in the artifact
   const candidate = path.normalize(path.join(ROOT, decoded));
   if (!candidate.startsWith(ROOT)) return null; // path traversal
   if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
