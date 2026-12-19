@@ -15,6 +15,8 @@ interface File {
   fragment: string;
   /** The file on GitHub. */
   source: string;
+  /** Path too long for the summary row: the meta stacks below (app.css). */
+  longPath: boolean;
 }
 
 /** "Explanation" and "Files" entries of the on-this-page list. */
@@ -275,12 +277,13 @@ function FileEntry({
       className="file"
       data-fragment={file.fragment}
       data-ask-file={file.path}
+      data-long-path={file.longPath ? "" : undefined}
       onToggle={(event) => {
         if (event.currentTarget.open) load();
       }}
     >
       <summary>
-        <code>{file.path}</code>
+        <code title={file.path}>{file.path}</code>
         <span className="file__meta">
           <FileExplainLinks ui={ui} />
           <span className="muted">

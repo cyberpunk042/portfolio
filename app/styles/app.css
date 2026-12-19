@@ -1344,7 +1344,27 @@ tbody tr:last-child > * {
   }
   .file__meta {
     flex-basis: 100%;
-    justify-content: space-between;
+    justify-content: flex-end;
+  }
+}
+/* Long paths (data-long-path, set at build time from the path length):
+   a path like gitops-repo/apps/web/overlays/production/kustomization.yaml
+   cannot share the row with the meta group. The path stays on one line
+   and ellipsizes instead of wrapping mid-token; the meta takes the line
+   below, right-aligned, so it reads as metadata under the path instead of
+   a broken two-item row. The title attribute carries the full path. */
+@media (min-width: 40.0625rem) {
+  .file[data-long-path] summary {
+    flex-wrap: wrap;
+  }
+  .file[data-long-path] summary code {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .file[data-long-path] .file__meta {
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 }
 @media print {
