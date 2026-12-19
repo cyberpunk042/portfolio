@@ -1,12 +1,20 @@
 // Catalogue cards say, before anything else, for whom an example is, what
 // it is and why it exists (app/components/CatalogCard.tsx). Against the
 // production build, like the rest of this suite.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { BASE_PATH } from "../../site.config.ts";
 
 const ORIGIN = `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 4173}`;
 const url = (appPath: string) =>
   `${ORIGIN}${BASE_PATH.replace(/\/$/, "")}${appPath}`;
+
+/** Waits until React has hydrated the page (the card handlers exist then). */
+const hydrated = (page: Page) =>
+  page.waitForFunction(() =>
+    Object.keys(document.querySelector("a.locale-switch") ?? {}).some((key) =>
+      key.startsWith("__reactProps"),
+    ),
+  );
 
 const PAGES = [
   {
@@ -103,5 +111,79 @@ test.describe("Catalogue cards say for whom, what and why", () => {
     if (!box) throw new Error("call to action not drawn");
     await page.mouse.click(box.x + 10, box.y + box.height / 2);
     await expect(page).toHaveURL(/\/pipelines\/devops\/startup$/);
+  });
+
+  test("dragging across a card selects its text instead of opening it", async ({
+    page,
+  }) => {
+    await page.goto(url("/pipelines"), { waitUntil: "load" });
+    await hydrated(page);
+    const why = page
+      .locator("article.catalog-card .catalog-card__why dd")
+      .first();
+    await why.scrollIntoViewIfNeeded();
+    const box = await why.boundingBox();
+    if (!box) throw new Error("not drawn");
+    await page.mouse.move(box.x + 2, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 10, box.y + 8, { steps: 6 });
+    await page.mouse.up();
+
+    expect(
+      await page.evaluate(() => document.getSelection()?.toString() ?? ""),
+    ).not.toBe("");
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/\/pipelines$/);
+    // The selection toolbar works on card text too.
+    await expect(page.locator(".selection-ask")).toBeVisible();
+  });
+
+  test("a click on the card's text still opens it", async ({ page }) => {
+    await page.goto(url("/pipelines"), { waitUntil: "load" });
+    await hydrated(page);
+    await page
+      .locator("article.catalog-card .catalog-card__why dd")
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/pipelines\/devops\/startup$/);
+  });
+
+  test("Ctrl+click on a card opens it in a new tab", async ({
+    page,
+    context,
+  }) => {
+    await page.goto(url("/pipelines"), { waitUntil: "load" });
+    await hydrated(page);
+    const popup = context.waitForEvent("page");
+    await page
+      .locator("article.catalog-card .catalog-card__body dd")
+      .nth(1)
+      .click({ modifiers: ["ControlOrMeta"] });
+    expect((await popup).url()).toMatch(/\/pipelines\/devops\/startup$/);
+    await expect(page).toHaveURL(/\/pipelines$/);
+  });
+
+  test("project cards: text selectable, and a click opens the project", async ({
+    page,
+  }) => {
+    await page.goto(url("/projects"), { waitUntil: "load" });
+    await hydrated(page);
+    const card = page.locator("article.project-card").first();
+    const summary = card.locator("h3 + p");
+    const href = await card.locator("a.card__link").getAttribute("href");
+    const box = await summary.boundingBox();
+    if (!box || !href) throw new Error("no project card");
+    await page.mouse.move(box.x + 2, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 10, box.y + 8, { steps: 6 });
+    await page.mouse.up();
+    expect(
+      await page.evaluate(() => document.getSelection()?.toString() ?? ""),
+    ).not.toBe("");
+    await expect(page).toHaveURL(/\/projects$/);
+
+    await page.mouse.click(5, 5); // clears the selection
+    await summary.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
   });
 });

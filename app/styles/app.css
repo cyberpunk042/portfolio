@@ -561,14 +561,14 @@ a:hover {
   color: var(--text);
   text-decoration: none;
 }
-/* Whole card is clickable via the heading link, keeping a single tab stop. */
-.card__link::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius);
+/* The whole card opens the heading link, which stays its single tab stop;
+   a click handler does it (useCardLink.ts), not a pseudo-element stretched
+   over the card, so the card's text can still be selected. */
+.project-card {
+  cursor: pointer;
 }
-.card__link:hover {
+.card__link:hover,
+.project-card:hover .card__link {
   color: var(--accent);
 }
 
