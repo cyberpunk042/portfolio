@@ -95,6 +95,22 @@ run "foundry_accepts_no_keys" {
     error_message = "Log Analytics accepts Entra ID only."
   }
 
+  # The legacy log-analytics destination writes with the workspace's shared
+  # key, which the workspace refuses: logs must go through Azure Monitor.
+  assert {
+    condition     = azurerm_container_app_environment.this.logs_destination == "azure-monitor"
+    error_message = "Container Apps logs go through Azure Monitor, not the shared-key log-analytics destination."
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.environment_logs.log_analytics_workspace_id == azurerm_log_analytics_workspace.this.id &&
+      azurerm_monitor_diagnostic_setting.environment_logs.log_analytics_destination_type == "Dedicated" &&
+      toset([for l in azurerm_monitor_diagnostic_setting.environment_logs.enabled_log : l.category]) == toset(["ContainerAppConsoleLogs", "ContainerAppSystemLogs"])
+    )
+    error_message = "The environment's console and system logs go to the workspace, in resource-specific tables."
+  }
+
   assert {
     condition     = azurerm_container_registry.this.admin_enabled == false && azurerm_container_registry.this.anonymous_pull_enabled == false
     error_message = "The registry has no admin user and no anonymous pull."
