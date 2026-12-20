@@ -8,7 +8,8 @@ resource "azurerm_log_analytics_workspace" "this" {
   retention_in_days   = var.log_retention_days
 
   # Queries and ingestion with Entra ID only, no shared key. The Container
-  # Apps environment sends logs with its own platform identity.
+  # Apps environment's logs arrive through an Azure Monitor diagnostic
+  # setting (app.tf), which needs no key.
   local_authentication_enabled = false
 
   tags = local.tags

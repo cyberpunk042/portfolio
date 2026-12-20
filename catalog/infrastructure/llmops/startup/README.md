@@ -198,7 +198,7 @@ Creating applications needs Entra ID rights that `tf-apply` does not have, which
 
 **Registry** ([`registry.tf`](./infra/registry.tf)). ACR Basic, with the admin user and anonymous pull off. The runtime identity pulls with AcrPull, and the deploy identity pushes with AcrPush.
 
-**Logs** ([`logs.tf`](./infra/logs.tf)). A Log Analytics workspace with shared-key access off and 30-day retention by default. The service logs one JSON line per answer (prompt id, version and hash, model, tokens, latency) and never the question or the answer.
+**Logs** ([`logs.tf`](./infra/logs.tf)). A Log Analytics workspace with shared-key access off and 30-day retention by default. The Container Apps environment sends its logs there through an Azure Monitor diagnostic setting, into the `ContainerAppConsoleLogs` and `ContainerAppSystemLogs` tables. The older `log-analytics` destination is not used: it writes with the workspace's shared key, through an API whose support ended on 14 September 2026. The service logs one JSON line per answer (prompt id, version and hash, model, tokens, latency) and never the question or the answer.
 
 **Container Apps** ([`app.tf`](./infra/app.tf)):
 

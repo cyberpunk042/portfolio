@@ -7,13 +7,33 @@ resource "azurerm_user_assigned_identity" "runtime" {
   tags                = local.tags
 }
 
+# Logs go through Azure Monitor (a diagnostic setting), not the legacy
+# "log-analytics" destination: that one writes with the workspace's shared
+# key through the HTTP Data Collector API, which this workspace refuses
+# (local authentication off) and whose support ended on 14 September 2026.
+# The tables are the resource-specific ContainerAppConsoleLogs and
+# ContainerAppSystemLogs.
 resource "azurerm_container_app_environment" "this" {
-  name                       = "cae-${var.name}"
-  resource_group_name        = data.azurerm_resource_group.app.name
-  location                   = local.location
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
-  logs_destination           = "log-analytics"
-  tags                       = local.tags
+  name                = "cae-${var.name}"
+  resource_group_name = data.azurerm_resource_group.app.name
+  location            = local.location
+  logs_destination    = "azure-monitor"
+  tags                = local.tags
+}
+
+resource "azurerm_monitor_diagnostic_setting" "environment_logs" {
+  name                           = "logs-to-workspace"
+  target_resource_id             = azurerm_container_app_environment.this.id
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.this.id
+  log_analytics_destination_type = "Dedicated"
+
+  enabled_log {
+    category = "ContainerAppConsoleLogs"
+  }
+
+  enabled_log {
+    category = "ContainerAppSystemLogs"
+  }
 }
 
 resource "azurerm_container_app" "assistant" {
