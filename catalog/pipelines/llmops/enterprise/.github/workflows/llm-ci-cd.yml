@@ -1,0 +1,858 @@
+# =============================================================================
+# LLMOps — Enterprise tier: the Scale-up chain, private, with a frozen holdout,
+# red teaming and a model-risk approval before production
+#
+#   quality             ruff · pytest, for the assistant and for redteam/ —
+#                       no model, no network, no Azure account
+#   index               the index this commit needs (content-addressed name),
+#                       built if missing; retrieval gated, against main's on
+#                       pull requests
+#   evaluate            pull requests: candidate against main on the same rows;
+#                       main: the merged code against the floors
+#   holdout             (main) the 60 rows of eval/holdout.jsonl, which no pull
+#                       request ever runs: a candidate fitted to the dataset
+#                       fails here
+#   staging-release     image → private registry, once; staging revision with
+#                       NO traffic, pinned to the evaluated index
+#   staging-canary      the candidate answers the smoke rows; gate
+#   staging-redteam     PyRIT attacks the candidate revision (suite release);
+#                       attack-success ceilings per risk category
+#   staging-promote     100 % of staging traffic to it
+#   risk-report         every report of this run, gathered for the reviewers
+#   model-risk          approval by the model-risk reviewers (environment
+#                       model-risk), who read the risk report
+#   production-index    the same index, built in production's search service
+#   production-release  approval 1 (release managers) — revision, no traffic
+#   production-canary   the production candidate answers the smoke rows
+#   production-promote  approval 2 — 100 % of production traffic to it
+#
+# PRIVATE NETWORK. The registry, the search services, the gateways and the
+# apps have public network access disabled. Every job that reaches one of
+# them runs on GitHub-hosted runners injected into the environment's virtual
+# network: runner groups llmops-staging and llmops-production (README §4,
+# infrastructure README §6.3). Jobs that touch only GitHub or Azure Resource
+# Manager run on standard runners.
+#
+# TOKENS. Each job has a ceiling (eval/thresholds.yaml) AND the run has one:
+# RUN_TOKEN_BUDGET. Each model-calling job receives the total spent before it
+# (`spent` outputs, passed down the chain), runs with what is left, and hands
+# on the new total (assistant.budget). The gateway's per-caller quota is the
+# independent second limit.
+#
+# Sign-in to Azure is keyless (OIDC → user-assigned managed identity); each
+# GitHub environment maps to one identity, and every federated credential
+# names its environment:
+#   evaluation             ci-staging        search, gateway, Foundry project
+#   staging                deploy-staging    registry push, staging app
+#   evaluation-production  ci-production     the same, in production; main only
+#   production             deploy-production production app; main, reviewers
+#   model-risk             (none)            an approval only: no Azure access
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: llm-ci-cd
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: llm-ci-cd-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a release half-way through a traffic change.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.13.16"
+  # The Azure SDK uses only the Azure CLI sign-in made by azure/login, never
+  # another credential it might find on the runner.
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  CHAT_DEPLOYMENT: ${{ vars.CHAT_DEPLOYMENT }}
+  EMBEDDING_DEPLOYMENT: ${{ vars.EMBEDDING_DEPLOYMENT }}
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  # "true" when the judge is a reasoning model (the default, gpt-5.1).
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+  # Per-job ceilings, equal to eval/thresholds.yaml
+  # (tests/test_workflow_contract.py). One full run of the dataset is
+  # estimated at 1,200,000 tokens (README §3.9).
+  MAX_TOTAL_TOKENS: "2000000"
+  HOLDOUT_MAX_TOTAL_TOKENS: "600000"
+  CANARY_MAX_TOTAL_TOKENS: "100000"
+  # The whole run: a pull request (candidate + baseline, 2 × 2,000,000 at
+  # most) or a release (evaluation, holdout, two canaries, red team: about
+  # 3,300,000 at most), with room for retrieval scoring.
+  RUN_TOKEN_BUDGET: "4500000"
+
+jobs:
+  quality:
+    name: Lint & tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      # --locked: fail if a uv.lock doesn't match its pyproject.toml.
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      # Includes the prompt, dataset, holdout, chunking and threshold checks.
+      - run: uv run --locked pytest
+      # The red-team project: its own lock file and environment (PyRIT).
+      # Its tests drive PyRIT with a fake assistant: no model is called.
+      - run: uv sync --locked --all-groups
+        working-directory: redteam
+      - run: uv run --locked ruff check . && uv run --locked ruff format --check .
+        working-directory: redteam
+      - run: uv run --locked pytest
+        working-directory: redteam
+
+  # ---------------------------------------------------------------------------
+  # Index: build what this commit needs, score retrieval before any answer
+  # ---------------------------------------------------------------------------
+  index:
+    name: Index (build and retrieval gate)
+    needs: quality
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 30
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    outputs:
+      candidate: ${{ steps.names.outputs.candidate }}
+      baseline: ${{ steps.names.outputs.baseline }}
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      BASELINE_DIR: ${{ github.workspace }}/baseline-main
+    steps:
+      # GitHub gives no OIDC token to pull requests from forks, so they cannot
+      # be evaluated. Say so, instead of passing with nothing checked.
+      - name: Refuse pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error title=evaluation::Pull requests from forks get no Azure sign-in, so they cannot be evaluated. A maintainer re-opens the change from a branch of this repository."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      # The baseline is main as it is now, with its own code and lock file,
+      # in a sub-directory with its own environment.
+      - name: Check out main as the baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: baseline-main
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        run: uv sync --locked --group eval --directory "$BASELINE_DIR"
+
+      - name: Index names
+        id: names
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          echo "candidate=$(uv run --locked python -m assistant.indexer name)" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "pull_request" ]]; then
+            echo "baseline=$(uv run --locked --directory "$BASELINE_DIR" python -m assistant.indexer name)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Same files, same name: when this commit changes no document and no
+      # index setting, the candidate IS main's index and nothing is built.
+      - name: Build the candidate index (if missing)
+        env:
+          INDEX: ${{ steps.names.outputs.candidate }}
+        run: uv run --locked python -m assistant.indexer build --index "$INDEX"
+
+      - name: Score retrieval (candidate)
+        env:
+          INDEX: ${{ steps.names.outputs.candidate }}
+        run: |
+          uv run --locked python -m assistant.evaluate retrieval --index "$INDEX" \
+            --out reports/index-candidate.json
+
+      # The baseline answers this branch's questions, so both reports have
+      # the same rows; labels for sections main does not have yet simply
+      # score zero for main.
+      - name: Score retrieval (baseline)
+        if: github.event_name == 'pull_request'
+        env:
+          INDEX: ${{ steps.names.outputs.baseline }}
+        run: |
+          uv run --locked --directory "$BASELINE_DIR" python -m assistant.evaluate retrieval \
+            --index "$INDEX" --no-section-check --dataset "$GITHUB_WORKSPACE/eval/dataset.jsonl" \
+            --out "$GITHUB_WORKSPACE/reports/index-baseline.json"
+
+      - name: Gate (retrieval)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then
+            args=(--profile index --baseline reports/index-baseline.json)
+          else
+            args=(--profile index_release)
+          fi
+          uv run --locked python -m assistant.gate reports/index-candidate.json \
+            eval/thresholds.yaml "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: echo "total=$(uv run --locked python -m assistant.budget spent reports/index-*.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: index
+          path: reports/index-*.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Evaluate: candidate against baseline on the same rows
+  # ---------------------------------------------------------------------------
+  evaluate:
+    name: Evaluation gate
+    needs: index
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 60
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    outputs:
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      CANDIDATE_INDEX: ${{ needs.index.outputs.candidate }}
+      BASELINE_INDEX: ${{ needs.index.outputs.baseline }}
+      BASELINE_DIR: ${{ github.workspace }}/baseline-main
+      SPENT_BEFORE: ${{ needs.index.outputs.spent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      - name: Check out main as the baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: baseline-main
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        run: uv sync --locked --group eval --directory "$BASELINE_DIR"
+
+      - name: Answer and judge every row (candidate)
+        run: |
+          set -euo pipefail
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$SPENT_BEFORE" --cap "$MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target local \
+            --index "$CANDIDATE_INDEX" --max-total-tokens "$left" \
+            --out reports/candidate.json
+
+      # Main's prompt, code and index, on this branch's questions, now: the
+      # same judge on the same day, so judge drift cancels out.
+      - name: Answer and judge every row (baseline)
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          spent=$(uv run --locked python -m assistant.budget spent reports/candidate.json \
+            --before "$SPENT_BEFORE")
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$spent" --cap "$MAX_TOTAL_TOKENS")
+          uv run --locked --directory "$BASELINE_DIR" python -m assistant.evaluate answers \
+            --target local --index "$BASELINE_INDEX" --max-total-tokens "$left" \
+            --no-section-check --dataset "$GITHUB_WORKSPACE/eval/dataset.jsonl" \
+            --out "$GITHUB_WORKSPACE/reports/baseline.json"
+
+      - name: Gate (floors, and against main on pull requests)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then
+            args=(--profile pull_request --baseline reports/baseline.json)
+          else
+            args=(--profile release)
+          fi
+          uv run --locked python -m assistant.gate reports/candidate.json \
+            eval/thresholds.yaml "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          reports=(reports/candidate.json)
+          [[ -f reports/baseline.json ]] && reports+=(reports/baseline.json)
+          echo "total=$(uv run --locked python -m assistant.budget spent "${reports[@]}" \
+            --before "$SPENT_BEFORE")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evaluation
+          path: reports/*.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Holdout: main only. No pull request runs it, so no change is chosen for
+  # its holdout score (README §3.4).
+  # ---------------------------------------------------------------------------
+  holdout:
+    name: Holdout gate
+    needs: [index, evaluate]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 30
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    outputs:
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      INDEX: ${{ needs.index.outputs.candidate }}
+      SPENT_BEFORE: ${{ needs.evaluate.outputs.spent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      - name: Answer and judge the holdout rows
+        run: |
+          set -euo pipefail
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$SPENT_BEFORE" --cap "$HOLDOUT_MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target local \
+            --index "$INDEX" --dataset eval/holdout.jsonl --max-total-tokens "$left" \
+            --out reports/holdout.json
+
+      - name: Gate (profile holdout)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/holdout.json eval/thresholds.yaml \
+            --profile holdout | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          echo "total=$(uv run --locked python -m assistant.budget spent reports/holdout.json \
+            --before "$SPENT_BEFORE")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: holdout
+          path: reports/holdout.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Staging
+  # ---------------------------------------------------------------------------
+  staging-release:
+    name: Staging — candidate revision
+    needs: [index, evaluate, holdout]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The registry is reachable only through its private endpoints.
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-staging
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      current: ${{ steps.release.outputs.current }}
+      candidate: ${{ steps.release.outputs.candidate }}
+      candidate-url: ${{ steps.release.outputs.url }}
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/assistant
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      RUNTIME_CLIENT_ID: ${{ vars.RUNTIME_CLIENT_ID }}
+      TRACE_SAMPLE_RATE: ${{ vars.TRACE_SAMPLE_RATE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The registry has its admin user off and public access disabled: Docker
+      # signs in with the deploy identity's Entra ID token, through the
+      # private endpoint. --expose-token is not used: the token never leaves
+      # the Docker credential store. The registry lives in the shared
+      # subscription, where this identity has Reader on the registry alone.
+      - run: az acr login --name "${IMAGE%%.*}" --subscription "$SHARED_SUBSCRIPTION_ID"
+        env:
+          SHARED_SUBSCRIPTION_ID: ${{ vars.SHARED_SUBSCRIPTION_ID }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - id: release
+        name: Pin traffic, then create the candidate revision (no traffic)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          INDEX: ${{ needs.index.outputs.candidate }}
+        run: ./scripts/release_candidate.sh
+
+  staging-canary:
+    name: Staging — evaluate the candidate
+    needs: [index, holdout, staging-release]
+    # The app's environment is internal: its address resolves and answers
+    # only inside the virtual network.
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 20
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging, a client of the app
+    outputs:
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CANDIDATE_URL: ${{ needs.staging-release.outputs.candidate-url }}
+      EXPECTED_INDEX: ${{ needs.index.outputs.candidate }}
+      SPENT_BEFORE: ${{ needs.holdout.outputs.spent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      - name: Smoke test (health, sign-in required, sourced answer, index, validation)
+        run: ./scripts/smoke_test.sh "$CANDIDATE_URL"
+
+      # The deployed revision answers, not the code in the checkout: this is
+      # what catches a wrong setting, a missing role or an image built wrong.
+      - name: Answer and judge the smoke rows on the candidate
+        run: |
+          set -euo pipefail
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$SPENT_BEFORE" --cap "$CANARY_MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target http \
+            --url "$CANDIDATE_URL" --index "$EXPECTED_INDEX" --smoke \
+            --max-total-tokens "$left" --out reports/canary-staging.json
+
+      - name: Gate (profile canary)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/canary-staging.json \
+            eval/thresholds.yaml --profile canary | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Indexes nobody serves any more: built by pull requests, or replaced.
+      # The index of every ACTIVE revision is kept (the current one, the
+      # candidate, and the previous one kept for rollback).
+      - name: Prune unused staging indexes
+        run: ./scripts/prune_indexes.sh
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          echo "total=$(uv run --locked python -m assistant.budget spent reports/canary-staging.json \
+            --before "$SPENT_BEFORE")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: canary-staging
+          path: reports/canary-staging.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  # PyRIT against the candidate revision, through the gateway and its content
+  # safety check: what will be released is what is attacked.
+  staging-redteam:
+    name: Staging — red team the candidate
+    needs: [staging-release, staging-canary]
+    uses: ./.github/workflows/redteam.yml
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging, a client of the app
+    with:
+      suite: release
+      profile: redteam_release
+      target: http
+      url: ${{ needs.staging-release.outputs.candidate-url }}
+      spent-before: ${{ needs.staging-canary.outputs.spent }}
+      run-token-budget: "4500000"
+
+  staging-promote:
+    name: Staging — promote
+    needs: [staging-release, staging-canary, staging-redteam]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-staging
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CURRENT: ${{ needs.staging-release.outputs.current }}
+      CANDIDATE: ${{ needs.staging-release.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # Traffic and revisions are Azure Resource Manager calls: no private
+      # network needed.
+      - run: ./scripts/promote.sh
+
+  # ---------------------------------------------------------------------------
+  # Model risk: the reviewers see every report of this run before production
+  # ---------------------------------------------------------------------------
+  risk-report:
+    name: Risk report
+    needs: [index, evaluate, holdout, staging-canary, staging-redteam, staging-promote]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{index,evaluation,holdout,canary-staging,redteam-release}"
+          path: reports
+          merge-multiple: true
+      - name: Write the risk report
+        env:
+          INDEX: ${{ needs.index.outputs.candidate }}
+          SPENT: ${{ needs.staging-redteam.outputs.spent }}
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.risk_report --thresholds eval/thresholds.yaml \
+            --evaluation reports/candidate.json --holdout reports/holdout.json \
+            --canary reports/canary-staging.json --redteam reports/redteam.json \
+            --index "$INDEX" --commit "$GITHUB_SHA" --run-tokens "$SPENT" \
+            --run-token-budget "$RUN_TOKEN_BUDGET" --out reports/risk-report.md
+          cat reports/risk-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: risk-report
+          path: reports/risk-report.md
+          retention-days: 400
+          if-no-files-found: error
+
+  model-risk:
+    name: Model-risk approval
+    needs: risk-report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Required reviewers: the model-risk group, not the release managers.
+    # They approve here after reading the risk report above; the approval,
+    # its reviewer and its time are kept in the environment's history.
+    environment: model-risk
+    permissions: {}
+    steps:
+      - name: Record the approval
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          {
+            echo "### Model-risk approval"
+            echo "Commit \`${GITHUB_SHA}\` approved for production by the model-risk reviewers."
+            echo "The approval is recorded in the \`model-risk\` environment's deployment history."
+            echo "Run started by ${ACTOR}; self-review is not allowed on this environment."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Production
+  # ---------------------------------------------------------------------------
+  production-index:
+    name: Production — index (build and retrieval gate)
+    needs: [index, staging-redteam, model-risk]
+    runs-on:
+      group: llmops-production
+    timeout-minutes: 30
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production (main only)
+    outputs:
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      INDEX: ${{ needs.index.outputs.candidate }}
+      SPENT_BEFORE: ${{ needs.staging-redteam.outputs.spent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # Production has its own subscription, search service and embedding
+      # deployment: the same files give the same index NAME, but its vectors
+      # are computed again here, and scored again before use.
+      - name: Build the index in production (if missing)
+        run: uv run --locked python -m assistant.indexer build --index "$INDEX"
+      - name: Score retrieval
+        run: |
+          uv run --locked python -m assistant.evaluate retrieval --index "$INDEX" \
+            --out reports/index-production.json
+      - name: Gate (retrieval)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/index-production.json \
+            eval/thresholds.yaml --profile index_release | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          echo "total=$(uv run --locked python -m assistant.budget spent reports/index-production.json \
+            --before "$SPENT_BEFORE")" >> "$GITHUB_OUTPUT"
+
+  production-release:
+    name: Production — candidate revision (approval)
+    needs: [index, staging-release, production-index]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Release managers approve here before anything changes in production.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-production
+    outputs:
+      current: ${{ steps.release.outputs.current }}
+      candidate: ${{ steps.release.outputs.candidate }}
+      candidate-url: ${{ steps.release.outputs.url }}
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/assistant
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      RUNTIME_CLIENT_ID: ${{ vars.RUNTIME_CLIENT_ID }}
+      TRACE_SAMPLE_RATE: ${{ vars.TRACE_SAMPLE_RATE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The digest staging tested and the red team attacked, not a tag:
+      # production runs the same bytes. The app pulls it from the shared
+      # registry through production's own private endpoint.
+      - id: release
+        name: Pin traffic, then create the candidate revision (no traffic)
+        env:
+          DIGEST: ${{ needs.staging-release.outputs.digest }}
+          INDEX: ${{ needs.index.outputs.candidate }}
+        run: ./scripts/release_candidate.sh
+
+  production-canary:
+    name: Production — evaluate the candidate
+    needs: [index, production-index, production-release]
+    runs-on:
+      group: llmops-production
+    timeout-minutes: 20
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production, a client of the app
+    env:
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CANDIDATE_URL: ${{ needs.production-release.outputs.candidate-url }}
+      EXPECTED_INDEX: ${{ needs.index.outputs.candidate }}
+      SPENT_BEFORE: ${{ needs.production-index.outputs.spent }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+      - name: Smoke test
+        run: ./scripts/smoke_test.sh "$CANDIDATE_URL"
+      - name: Answer and judge the smoke rows on the candidate
+        run: |
+          set -euo pipefail
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$SPENT_BEFORE" --cap "$CANARY_MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target http \
+            --url "$CANDIDATE_URL" --index "$EXPECTED_INDEX" --smoke \
+            --max-total-tokens "$left" --out reports/canary-production.json
+      - name: Gate (profile canary)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/canary-production.json \
+            eval/thresholds.yaml --profile canary | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prune unused production indexes
+        run: ./scripts/prune_indexes.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: canary-production
+          path: reports/canary-production.json
+          retention-days: 90
+          if-no-files-found: warn
+
+  production-promote:
+    name: Production — promote (approval)
+    needs: [production-release, production-canary]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # A second approval: the release managers read the canary report first.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-production
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CURRENT: ${{ needs.production-release.outputs.current }}
+      CANDIDATE: ${{ needs.production-release.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: ./scripts/promote.sh

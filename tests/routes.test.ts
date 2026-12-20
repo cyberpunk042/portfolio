@@ -82,7 +82,7 @@ describe("routes manifest", () => {
       }
     }
     expect(prerenderPaths).toContain(pipelinePath("en", "llmops", "startup"));
-    expect(prerenderPaths).not.toContain(
+    expect(prerenderPaths).toContain(
       pipelinePath("en", "llmops", "enterprise"),
     );
   });

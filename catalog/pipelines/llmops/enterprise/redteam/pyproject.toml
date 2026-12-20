@@ -1,0 +1,51 @@
+[project]
+name = "redteam"
+version = "1.0.0"
+description = "Red teaming of the Ledgerly assistant with PyRIT: attacks per risk category, scored, as a report the gate judges."
+requires-python = ">=3.13,<3.14"
+# Its own project and lock file (design §6.5): PyRIT brings a large
+# dependency tree (transformers, datasets, scipy, ODBC drivers' bindings)
+# that must reach neither the service image nor the evaluation
+# environment. The assistant itself is a path dependency, so the "local"
+# target runs the code of this checkout in-process.
+dependencies = [
+  "assistant",
+  # Pinned exactly: a PyRIT upgrade changes converters and scorer rubrics,
+  # so it changes what "attack success" means. Reviewed like the judge.
+  "pyrit==1.2.1",
+  "httpx>=0.29",
+  "pyyaml>=6.0.5",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2",
+  "ruff>=0.17.8",
+]
+
+[tool.uv.sources]
+assistant = { path = "..", editable = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/redteam"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"] # assert is how pytest works
+
+[tool.ruff.lint.isort]
+known-first-party = ["redteam", "assistant"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

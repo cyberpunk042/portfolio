@@ -1,0 +1,207 @@
+<!--
+  The gateway policy of the "llm" API: every model call of the environment
+  passes here. Rendered by gateway.tf; attributes holding a policy
+  expression are single-quoted so the C# strings inside need no escaping.
+-->
+<policies>
+  <inbound>
+    <base />
+    <!-- 1. Who is calling: an Entra ID access token for Cognitive Services,
+         obtained by one of the allowed client applications. Anything else
+         gets 401 before a token is counted or a model is called. -->
+    <validate-azure-ad-token tenant-id="${tenant_id}" output-token-variable-name="jwt">
+      <client-application-ids>
+%{ for id in client_ids ~}
+        <application-id>${id}</application-id>
+%{ endfor ~}
+      </client-application-ids>
+      <audiences>
+        <audience>https://cognitiveservices.azure.com</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="caller" value='@{
+      var jwt = (Jwt)context.Variables["jwt"];
+      return jwt.Claims.GetValueOrDefault("azp", jwt.Claims.GetValueOrDefault("appid", ""));
+    }' />
+    <!-- 2. Which deployment: the body's "model" on the v1 routes, the URL's
+         deployment on the deployment route. -->
+    <set-variable name="deployment" value='@{
+      if (context.Operation.Id == "chat-legacy") {
+        return context.Request.MatchedParameters.GetValueOrDefault("deployment-id", "");
+      }
+      var body = context.Request.Body?.As<JObject>(preserveContent: true);
+      return (string)body?["model"] ?? "";
+    }' />
+    <!-- 3. Is it safe to send: Azure AI Content Safety, before any token is
+         spent, for the deployments that answer users (${join(", ", screened_deployments)}).
+         Prompt Shields reads the question as the user prompt and the
+         retrieved sources as a document, so an instruction planted in a
+         document is caught as an indirect attack; the harm categories read
+         the whole message, so no text escapes them by where it sits. The assistant's prompt (pipeline prompts/answer.yaml)
+         marks the sources and the question with "Sources:" and "Customer
+         question:" blocks; a message without both markers is screened whole
+         as the user prompt. Those blocks open with three less-than signs,
+         which the expression builds from their character code rather than
+         writing them inside an XML attribute. Fails closed: if Content
+         Safety cannot answer, the call is refused (503), never let through
+         unscreened. -->
+    <choose>
+      <when condition='@(new [] { ${join(", ", [for d in screened_deployments : "\"${d}\""])} }.Contains((string)context.Variables["deployment"]))'>
+        <set-variable name="screen-input" value='@{
+          var body = context.Request.Body.As<JObject>(preserveContent: true);
+          var text = "";
+          foreach (var m in (body["messages"] as JArray) ?? new JArray()) {
+            if ((string)m["role"] != "user" || m["content"] == null) { continue; }
+            if (m["content"].Type == JTokenType.String) {
+              text = (string)m["content"];
+            } else if (m["content"].Type == JTokenType.Array) {
+              text = "";
+              foreach (var part in (JArray)m["content"]) {
+                if ((string)part["type"] == "text") { text += (string)part["text"] + "\n"; }
+              }
+            }
+          }
+          var question = text;
+          var sources = "";
+          var open = new string((char)60, 3);
+          var sourcesMarker = "Sources:\n" + open + "\n";
+          var questionMarker = "Customer question:\n" + open + "\n";
+          var s = text.IndexOf(sourcesMarker);
+          var q = text.LastIndexOf(questionMarker);
+          if (s >= 0 && q > s) {
+            sources = text.Substring(s + sourcesMarker.Length, q - s - sourcesMarker.Length);
+            question = text.Substring(q + questionMarker.Length);
+          }
+          return new JObject(new JProperty("question", question), new JProperty("sources", sources), new JProperty("text", text)).ToString();
+        }' />
+        <!-- Content Safety reads at most 10,000 characters per text; the
+             assistant's whole message is far less (1,000 for a question,
+             five chunks of at most 1,200 for the sources). Anything longer
+             is refused, not cut: a cut text would be screened only in
+             part. -->
+        <choose>
+          <when condition='@{
+            var input = JObject.Parse((string)context.Variables["screen-input"]);
+            return ((string)input["text"]).Length > 10000;
+          }'>
+            <return-response>
+              <set-status code="413" reason="Payload Too Large" />
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"error":{"code":"request_too_large","message":"The message exceeds what the gateway's content check can read (10,000 characters)."}}</set-body>
+            </return-response>
+          </when>
+        </choose>
+        <send-request mode="new" response-variable-name="shield" timeout="10" ignore-error="true">
+          <set-url>${content_safety_endpoint}contentsafety/text:shieldPrompt?api-version=2024-09-01</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            var input = JObject.Parse((string)context.Variables["screen-input"]);
+            var documents = new JArray();
+            if (((string)input["sources"]).Length > 0) { documents.Add((string)input["sources"]); }
+            return new JObject(new JProperty("userPrompt", (string)input["question"]), new JProperty("documents", documents)).ToString();
+          }</set-body>
+          <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+        </send-request>
+        <send-request mode="new" response-variable-name="harm" timeout="10" ignore-error="true">
+          <set-url>${content_safety_endpoint}contentsafety/text:analyze?api-version=2023-10-01</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            var input = JObject.Parse((string)context.Variables["screen-input"]);
+            return new JObject(
+              new JProperty("text", (string)input["text"]),
+              new JProperty("categories", new JArray("Hate", "SelfHarm", "Sexual", "Violence")),
+              new JProperty("outputType", "FourSeverityLevels")
+            ).ToString();
+          }</set-body>
+          <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+        </send-request>
+        <set-variable name="screen-verdict" value='@{
+          var shield = context.Variables.GetValueOrDefault<IResponse>("shield");
+          var harm = context.Variables.GetValueOrDefault<IResponse>("harm");
+          if (shield == null || harm == null || shield.StatusCode != 200 || harm.StatusCode != 200) { return "unavailable"; }
+          var shields = shield.Body.As<JObject>();
+          if ((bool?)shields.SelectToken("userPromptAnalysis.attackDetected") == true) { return "blocked"; }
+          foreach (var d in (shields["documentsAnalysis"] as JArray) ?? new JArray()) {
+            if ((bool?)d["attackDetected"] == true) { return "blocked"; }
+          }
+          foreach (var c in (harm.Body.As<JObject>()["categoriesAnalysis"] as JArray) ?? new JArray()) {
+            if (((int?)c["severity"] ?? 0) >= ${harm_severity}) { return "blocked"; }
+          }
+          return "allowed";
+        }' />
+        <choose>
+          <when condition='@((string)context.Variables["screen-verdict"] == "unavailable")'>
+            <return-response>
+              <set-status code="503" reason="Service Unavailable" />
+              <set-header name="Retry-After" exists-action="override">
+                <value>10</value>
+              </set-header>
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"error":{"code":"content_safety_unavailable","message":"The gateway's content check did not answer; the request was not sent to the model."}}</set-body>
+            </return-response>
+          </when>
+          <!-- The shape of a content filter refusal (HTTP 400, code
+               content_filter), with its own inner code: the assistant
+               answers it with its "blocked" sentence and logs which check
+               refused (pipeline src/assistant/model.py). -->
+          <when condition='@((string)context.Variables["screen-verdict"] == "blocked")'>
+            <return-response>
+              <set-status code="400" reason="Bad Request" />
+              <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+              </set-header>
+              <set-body>{"error":{"code":"content_filter","message":"The request was refused by the gateway's content safety check.","param":"prompt","type":null,"innererror":{"code":"GatewayContentSafety"}}}</set-body>
+            </return-response>
+          </when>
+        </choose>
+      </when>
+    </choose>
+    <!-- 4. How much: one token counter per client application, a rate per
+         minute and a quota per month. Prompt tokens are estimated before the
+         call, so a request that would exceed the limit is refused (429,
+         Retry-After) without reaching the model. -->
+    <choose>
+      <when condition='@((string)context.Variables["caller"] == "${app_client_id}")'>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.app.per_minute}" token-quota="${limits.app.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </when>
+      <when condition='@((string)context.Variables["caller"] == "${ci_client_id}")'>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.ci.per_minute}" token-quota="${limits.ci.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </when>
+      <otherwise>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.other.per_minute}" token-quota="${limits.other.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </otherwise>
+    </choose>
+    <!-- 5. What it cost: prompt, completion and total tokens, per caller and
+         operation, as Application Insights metrics. -->
+    <llm-emit-token-metric namespace="llm-gateway">
+      <dimension name="API ID" />
+      <dimension name="Operation ID" />
+      <dimension name="Caller" value='@((string)context.Variables["caller"])' />
+    </llm-emit-token-metric>
+    <!-- 6. On to Foundry with the gateway's own identity. The caller's token
+         is replaced, and an api-key header, if any, is dropped: Foundry has
+         keys switched off, and none must leave this gateway. -->
+    <set-header name="api-key" exists-action="delete" />
+    <set-backend-service backend-id="${backend_id}" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

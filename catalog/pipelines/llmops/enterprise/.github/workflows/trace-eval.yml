@@ -1,0 +1,186 @@
+# =============================================================================
+# LLMOps — Enterprise tier: daily evaluation of sampled production traces,
+# and the closed loop that proposes the worst of them as dataset rows
+#
+#   evaluate   reads the last 24 hours of sampled, redacted traces from Log
+#              Analytics, re-reads the chunks each answer was given, scores
+#              them as the pull-request gate does; a score below the floors
+#              of profile production_traces fails the run and notifies
+#   propose    picks the traces worth a person's attention (unsafe, blocked,
+#              refused, low score), redacts them again, and opens a DRAFT
+#              pull request adding them to eval/proposed/. It never merges,
+#              and nothing reads eval/proposed/: a reviewer rewrites each
+#              useful one as a dataset row, or closes the pull request and
+#              deletes its branch (README §3.7)
+#
+# The two jobs are separated on purpose: the job that reads production data
+# has no write access to the repository, and the job that writes to the
+# repository has no Azure identity.
+#
+# Traces contain what customers typed (redacted, not anonymised): the report
+# is kept 7 days, and the proposals live only in an unmerged branch until a
+# person decides. The repository must therefore be private.
+# =============================================================================
+name: trace-eval
+
+on:
+  schedule:
+    # 06:17 UTC daily: after the busiest hours of the support team's day
+    # (Eastern Time), off the top of the hour.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: trace-eval
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+  # At most this many proposals a day: a person reviews every one.
+  MAX_PROPOSALS: "20"
+
+jobs:
+  evaluate:
+    name: Evaluate yesterday's sampled answers
+    # The search service and the gateway are private: production's runners.
+    runs-on:
+      group: llmops-production
+    timeout-minutes: 60
+    # Branch main only (environment deployment policy): the production
+    # evaluation identity is never reachable from a pull request.
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      LOG_ANALYTICS_WORKSPACE: ${{ vars.LOG_ANALYTICS_WORKSPACE_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # The query API needs the workspace's customer ID (a GUID Azure assigns),
+      # read here from its fixed name.
+      - name: Find the workspace
+        id: workspace
+        run: |
+          id=$(az monitor log-analytics workspace show -g "$RESOURCE_GROUP" \
+            -n "$LOG_ANALYTICS_WORKSPACE" --query customerId -o tsv)
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+
+      - name: Score the sampled traces of the last 24 hours
+        env:
+          WORKSPACE_ID: ${{ steps.workspace.outputs.id }}
+        run: |
+          uv run --locked python -m assistant.traces --workspace-id "$WORKSPACE_ID" \
+            --app "$CONTAINER_APP" --hours 24 --max-rows 100 --out reports/traces.json
+
+      - name: Gate (profile production_traces)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/traces.json eval/thresholds.yaml \
+            --profile production_traces | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: traces
+          path: reports/traces.json
+          retention-days: 7
+          if-no-files-found: warn
+
+  propose:
+    name: Propose traces for the dataset
+    needs: evaluate
+    # Also, and above all, when the gate failed: the failing traces are the
+    # ones to look at. Not when the evaluation itself could not run.
+    if: ${{ !cancelled() && needs.evaluate.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the proposal branch and its one file
+      pull-requests: write # open the draft pull request
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: traces
+          path: reports
+
+      - name: Select and redact
+        id: select
+        run: |
+          set -euo pipefail
+          day=$(date -u +%F)
+          out="eval/proposed/${day}.jsonl"
+          uv run --locked python -m assistant.proposals reports/traces.json eval/thresholds.yaml \
+            --date "$day" --max-rows "$MAX_PROPOSALS" --out "$out"
+          echo "day=${day}" >> "$GITHUB_OUTPUT"
+          if [[ -s "$out" ]]; then echo "file=${out}" >> "$GITHUB_OUTPUT"; fi
+
+      # Through the REST API: a branch from main, one file, a draft pull
+      # request. No git credential is ever written to disk. A pull request
+      # opened with the workflow token starts no workflow: nothing is
+      # evaluated until a person pushes the rows they rewrote.
+      - name: Open a draft pull request
+        if: steps.select.outputs.file != ''
+        env:
+          DAY: ${{ steps.select.outputs.day }}
+          FILE: ${{ steps.select.outputs.file }}
+        run: |
+          set -euo pipefail
+          branch="closed-loop/${DAY}"
+          base=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/heads/${branch}" -f sha="$base" >/dev/null
+          gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/${FILE}" \
+            -f message="closed loop: production traces proposed for review (${DAY})" \
+            -f content="$(base64 -w0 "$FILE")" -f branch="$branch" >/dev/null
+          count=$(wc -l < "$FILE")
+          body=$(cat <<EOF
+          ${count} production trace(s) from ${DAY}, redacted, proposed for the golden dataset.
+
+          **Never merge this pull request as it is.** For each proposal in \`${FILE}\`:
+
+          1. Decide whether it belongs in the dataset. If it holds personal data the redaction missed, close this pull request and delete its branch.
+          2. If it belongs, write it as a row of \`eval/dataset.jsonl\` (category, sources, your wording), then delete the proposal.
+          3. Push your rows: that push runs the evaluation like any change.
+
+          The holdout set is never fed from here. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          EOF
+          )
+          gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="Closed loop: ${count} trace(s) to review (${DAY})" \
+            -f head="$branch" -f base=main -F draft=true -f body="$body" --jq .html_url \
+            >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,47 @@
+id: llmops-enterprise
+discipline: llmops
+tier: enterprise
+title:
+  en: Red-team a private RAG assistant, approve it as model risk, learn from production
+  fr: Attaquer un assistant RAG privé, le faire approuver par le risque de modèle, apprendre de la production
+summary:
+  en: "The Scale-up assistant, for a regulated organisation. Every service is private, reached by GitHub-hosted runners in the network. On main, 60 frozen questions no pull request sees must pass. PyRIT then attacks the staging candidate in five risk categories, and model-risk reviewers approve production on one risk report. New model versions have their own path. Production's worst answers return as draft pull requests a person reviews."
+  fr: "L'assistant Scale-up, pour une organisation réglementée. Tous les services sont privés, et les tâches qui les atteignent tournent sur des exécuteurs GitHub dans le réseau. Sur main, 60 questions figées qu'aucune pull request ne voit doivent passer. PyRIT attaque ensuite le candidat de préproduction dans cinq catégories de risque, et les relecteurs du risque de modèle approuvent la production sur un seul rapport de risque. Les nouvelles versions de modèle ont leur propre chemin. Les pires réponses de production reviennent en pull requests brouillons qu'une personne relit."
+why:
+  en: "Comparing with main catches regressions, not a prompt fitted to its test set, attacks nobody wrote, or a model nobody re-evaluated. A regulator also asks who approved each release, and on what evidence."
+  fr: "Comparer à main détecte les régressions, pas une invite ajustée à son jeu de test, des attaques que personne n'a écrites, ni un modèle que personne n'a réévalué. Un régulateur demande aussi qui a approuvé chaque version, et sur quelles preuves."
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/llm-ci-cd.yml
+  - .github/workflows/redteam.yml
+  - .github/workflows/model-upgrade.yml
+  - .github/workflows/trace-eval.yml
+stack: [GitHub Actions, uv, PyRIT, OpenAI SDK, Azure AI Search, Azure AI Evaluation, Azure AI Content Safety, Azure API Management, FastAPI, Docker, Microsoft Foundry, Azure Container Apps, Azure Private Link, Log Analytics, Entra ID]
+controls:
+  - locked-environment
+  - code-quality
+  - versioned-prompts
+  - versioned-index
+  - retrieval-gate
+  - eval-gate
+  - baseline-comparison
+  - holdout-eval
+  - separate-judge
+  - citation-check
+  - safety-gate
+  - content-safety
+  - refusal-check
+  - red-team
+  - token-budget
+  - run-token-budget
+  - keyless-ci
+  - authenticated-endpoint
+  - llm-gateway
+  - private-network
+  - canary-eval
+  - staged-release
+  - model-risk-approval
+  - model-upgrade
+  - trace-eval
+  - closed-loop

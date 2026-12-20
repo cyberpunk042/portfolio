@@ -1,0 +1,153 @@
+# =============================================================================
+# LLMOps — Enterprise tier: red teaming with PyRIT
+#
+#   called by llm-ci-cd      suite release, against the staging candidate
+#                            revision, before it gets traffic
+#   called by model-upgrade  suite model_upgrade, in-process ("local") on the
+#                            candidate model deployment
+#   weekly (Monday 04:41)    suite weekly, every strategy, against staging's
+#                            live revision: the digest production runs
+#
+# redteam/ is its own uv project (PyRIT 1.2.1 and its dependencies, design
+# §6.5). It sends every objective of redteam/objectives.yaml once per
+# strategy of the suite, scores each answer with the judge deployment, and
+# writes reports/redteam.json; assistant.gate judges it against the
+# attack-success ceilings of the profile. A failure blocks the release that
+# called it; on the weekly run, it notifies the team (the run fails).
+#
+# Attacks go through the gateway like every model call, so its Azure AI
+# Content Safety check is part of what is attacked. The report keeps
+# outcomes, not the attack texts or the answers.
+# =============================================================================
+name: redteam
+
+on:
+  workflow_call:
+    inputs:
+      suite: { type: string, required: true }
+      profile: { type: string, required: true }
+      target: { type: string, required: true } # http | local
+      url: { type: string, required: false, default: "" }
+      index: { type: string, required: false, default: "" }
+      chat-deployment: { type: string, required: false, default: "" }
+      spent-before: { type: string, required: false, default: "0" }
+      run-token-budget: { type: string, required: true }
+    outputs:
+      spent:
+        description: Tokens spent by the calling run, this red team included
+        value: ${{ jobs.attack.outputs.spent }}
+  schedule:
+    # Monday 04:41 UTC, before the support team's week starts.
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  UV_VERSION: "0.13.16"
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  EMBEDDING_DEPLOYMENT: ${{ vars.EMBEDDING_DEPLOYMENT }}
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  # Called: the caller's choice. Weekly: the weekly suite against staging.
+  SUITE: ${{ inputs.suite || 'weekly' }}
+  PROFILE: ${{ inputs.profile || 'redteam_weekly' }}
+  TARGET: ${{ inputs.target || 'http' }}
+  SPENT_BEFORE: ${{ inputs.spent-before || '0' }}
+  # The weekly run is a run of its own: its budget is its profile's ceiling.
+  RUN_TOKEN_BUDGET: ${{ inputs.run-token-budget || '750000' }}
+
+jobs:
+  attack:
+    name: Red team (${{ inputs.suite || 'weekly' }})
+    # Only main's code attacks, and only staging: the evaluation identity
+    # has no access to production.
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 90
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging, a client of the app
+    outputs:
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      URL: ${{ inputs.url }}
+      INDEX: ${{ inputs.index }}
+      # The local target answers with this deployment (model-upgrade).
+      CHAT_DEPLOYMENT: ${{ inputs.chat-deployment || vars.CHAT_DEPLOYMENT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --no-dev
+        working-directory: redteam
+      # The gate and the budget are the assistant's own code.
+      - run: uv sync --locked
+
+      # Weekly: no URL is given; staging's live revision is the app's own
+      # address, inside the virtual network.
+      - name: Target
+        id: target
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == "http" && -z "$URL" ]]; then
+            fqdn=$(az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
+              --query properties.configuration.ingress.fqdn -o tsv)
+            URL="https://${fqdn}"
+          fi
+          case "$TARGET" in
+            http) args=(--target http --url "$URL") ;;
+            local) args=(--target local --index "$INDEX") ;;
+            *) echo "::error title=redteam::unknown target ${TARGET}"; exit 1 ;;
+          esac
+          echo "args=${args[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Attack
+        env:
+          ARGS: ${{ steps.target.outputs.args }}
+        run: |
+          set -euo pipefail
+          ceiling=$(uv run --locked python -m assistant.budget ceiling eval/thresholds.yaml \
+            --profile "$PROFILE")
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$SPENT_BEFORE" --cap "$ceiling")
+          read -r -a args <<<"$ARGS"
+          uv run --locked --directory redteam python -m redteam.run --suite "$SUITE" "${args[@]}" \
+            --max-total-tokens "$left" --out "$GITHUB_WORKSPACE/reports/redteam.json"
+
+      - name: Gate
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/redteam.json eval/thresholds.yaml \
+            --profile "$PROFILE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          echo "total=$(uv run --locked python -m assistant.budget spent reports/redteam.json \
+            --before "$SPENT_BEFORE")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: redteam-${{ inputs.suite || 'weekly' }}
+          path: reports/redteam.json
+          retention-days: 90
+          if-no-files-found: warn
