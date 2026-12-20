@@ -1,0 +1,182 @@
+# =============================================================================
+# LLMOps — Enterprise tier: evaluate a new model version before anyone
+# proposes it
+#
+# The chat model is pinned (`NoAutoUpgrade`) in Terraform. A new version is
+# deployed in STAGING ONLY, next to the current one, as a second deployment
+# (infrastructure: `chat_candidate` in environments/staging). This workflow
+# then answers the same rows with both, on main's code and main's index, and
+# judges both with the same judge:
+#
+#   compare    candidate deployment vs current deployment, the whole dataset,
+#              profile model_upgrade (floors + tolerances against current)
+#   redteam    PyRIT against the candidate deployment, in-process (suite
+#              model_upgrade): a new model can be easier to jailbreak
+#   summary    what to do next, with both reports linked
+#
+# Nothing changes anywhere: the upgrade itself is a reviewed pull request in
+# the infrastructure that pins the new version for production, approved by
+# the model-risk reviewers with this run's reports (README §3.6). The
+# holdout is not used here: it stays for releases.
+# =============================================================================
+name: model-upgrade
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate-deployment:
+        description: The staging deployment that runs the new model version
+        type: string
+        default: chat-candidate
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: model-upgrade
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  EMBEDDING_DEPLOYMENT: ${{ vars.EMBEDDING_DEPLOYMENT }}
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+  MAX_TOTAL_TOKENS: "2000000"
+  # Two full runs and a red team (2 × 2,000,000 + 450,000 at most).
+  RUN_TOKEN_BUDGET: "4500000"
+
+jobs:
+  compare:
+    name: Candidate model vs current model
+    if: github.ref == 'refs/heads/main'
+    runs-on:
+      group: llmops-staging
+    timeout-minutes: 90
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    outputs:
+      index: ${{ steps.index.outputs.name }}
+      candidate: ${{ steps.check.outputs.candidate }}
+      spent: ${{ steps.spent.outputs.total }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      CURRENT: ${{ vars.CHAT_DEPLOYMENT }}
+      CANDIDATE: ${{ inputs.candidate-deployment }}
+    steps:
+      # The input names a deployment: accept a deployment name and nothing
+      # else, and never the deployment production uses today.
+      - name: Check the input
+        id: check
+        run: |
+          [[ "$CANDIDATE" =~ ^[a-z][a-z0-9-]{1,62}$ ]] || {
+            echo "::error title=model-upgrade::not a deployment name: ${CANDIDATE}"; exit 1; }
+          [[ "$CANDIDATE" != "$CURRENT" ]] || {
+            echo "::error title=model-upgrade::the candidate is the current deployment"; exit 1; }
+          echo "candidate=${CANDIDATE}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # main's index: built by main's release, rebuilt here only if pruned.
+      - name: Index
+        id: index
+        run: |
+          set -euo pipefail
+          name=$(uv run --locked python -m assistant.indexer name)
+          uv run --locked python -m assistant.indexer build --index "$name"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Answer and judge every row (current model)
+        env:
+          INDEX: ${{ steps.index.outputs.name }}
+          CHAT_DEPLOYMENT: ${{ vars.CHAT_DEPLOYMENT }}
+        run: |
+          set -euo pipefail
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent 0 --cap "$MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target local --index "$INDEX" \
+            --max-total-tokens "$left" --out reports/current.json
+
+      - name: Answer and judge every row (candidate model)
+        env:
+          INDEX: ${{ steps.index.outputs.name }}
+          CHAT_DEPLOYMENT: ${{ inputs.candidate-deployment }}
+        run: |
+          set -euo pipefail
+          spent=$(uv run --locked python -m assistant.budget spent reports/current.json)
+          left=$(uv run --locked python -m assistant.budget remaining --budget "$RUN_TOKEN_BUDGET" \
+            --spent "$spent" --cap "$MAX_TOTAL_TOKENS")
+          uv run --locked python -m assistant.evaluate answers --target local --index "$INDEX" \
+            --max-total-tokens "$left" --out reports/candidate.json
+
+      - name: Gate (profile model_upgrade, against the current model)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/candidate.json eval/thresholds.yaml \
+            --profile model_upgrade --baseline reports/current.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Tokens spent so far in this run
+        id: spent
+        if: ${{ !cancelled() }}
+        run: |
+          echo "total=$(uv run --locked python -m assistant.budget spent reports/current.json \
+            reports/candidate.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: model-upgrade
+          path: reports/*.json
+          retention-days: 400
+          if-no-files-found: warn
+
+  redteam:
+    name: Red team the candidate model
+    needs: compare
+    uses: ./.github/workflows/redteam.yml
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    with:
+      suite: model_upgrade
+      profile: redteam_model_upgrade
+      target: local
+      index: ${{ needs.compare.outputs.index }}
+      chat-deployment: ${{ needs.compare.outputs.candidate }}
+      spent-before: ${{ needs.compare.outputs.spent }}
+      run-token-budget: "4500000"
+
+  summary:
+    name: Next step
+    needs: [compare, redteam]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          CANDIDATE: ${{ needs.compare.outputs.candidate }}
+        run: |
+          {
+            echo "### The candidate model passed"
+            echo "Deployment \`${CANDIDATE}\` matched the current model within the tolerances and"
+            echo "stayed under every red-team ceiling. To upgrade, open a pull request in the"
+            echo "infrastructure that pins its model version for \`chat\` in staging and production"
+            echo "and removes \`chat_candidate\`; link this run. The model-risk reviewers approve it."
+          } >> "$GITHUB_STEP_SUMMARY"

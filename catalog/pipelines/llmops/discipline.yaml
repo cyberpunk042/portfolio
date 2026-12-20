@@ -22,3 +22,11 @@ controls:
   - { id: staged-release, label: { en: "Staging, then production, same image, approvals", fr: "Préproduction puis production, même image, approbations" } }
   - { id: llm-gateway, label: { en: "Every model call through a metered gateway", fr: "Chaque appel de modèle passe par une passerelle mesurée" } }
   - { id: trace-eval, label: { en: "Sampled, redacted production answers scored daily", fr: "Réponses de production échantillonnées et caviardées, notées chaque jour" } }
+  - { id: holdout-eval, label: { en: "Frozen holdout no pull request ever runs", fr: "Jeu réservé figé qu'aucune pull request n'exécute" } }
+  - { id: red-team, label: { en: "Automated red teaming per risk category, before release", fr: "Red teaming automatisé par catégorie de risque, avant livraison" } }
+  - { id: content-safety, label: { en: "Content Safety and Prompt Shields at the gateway", fr: "Content Safety et Prompt Shields à la passerelle" } }
+  - { id: model-risk-approval, label: { en: "Model-risk approval on a risk report", fr: "Approbation du risque de modèle sur un rapport de risque" } }
+  - { id: model-upgrade, label: { en: "New model versions compared and attacked before adoption", fr: "Nouvelles versions de modèle comparées et attaquées avant adoption" } }
+  - { id: closed-loop, label: { en: "Bad production answers proposed as reviewed test rows", fr: "Mauvaises réponses de production proposées comme lignes de test relues" } }
+  - { id: private-network, label: { en: "No public data plane; CI runners inside the network", fr: "Aucun plan de données public ; exécuteurs de CI dans le réseau" } }
+  - { id: run-token-budget, label: { en: "Hard token budget per run, across jobs", fr: "Budget de jetons strict par exécution, entre les tâches" } }

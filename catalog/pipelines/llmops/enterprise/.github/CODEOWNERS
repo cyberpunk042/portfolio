@@ -1,0 +1,28 @@
+# Who must approve a change, by path (README §5). Enforced by the branch
+# ruleset on main ("require review from Code Owners"), which the
+# infrastructure's bootstrap creates. The last matching line wins.
+#
+# EXAMPLE: replace the organisation and team names with your own teams.
+
+# Everything: the assistant's engineers.
+*                               @ledgerly/assistant-engineers
+
+# What the assistant says and how it is judged: the engineers AND the
+# model-risk reviewers. A prompt, a threshold, a judge or a red-team ceiling
+# is a product and risk decision, reviewed like code.
+/prompts/                       @ledgerly/assistant-engineers @ledgerly/model-risk
+/eval/thresholds.yaml           @ledgerly/assistant-engineers @ledgerly/model-risk
+/eval/dataset.jsonl             @ledgerly/assistant-engineers @ledgerly/model-risk
+/redteam/objectives.yaml        @ledgerly/assistant-engineers @ledgerly/model-risk
+/redteam/pyproject.toml         @ledgerly/assistant-engineers @ledgerly/model-risk
+/redteam/uv.lock                @ledgerly/assistant-engineers @ledgerly/model-risk
+
+# The frozen holdout: model risk only. A change to it is rare, deliberate,
+# and changes eval/holdout.sha256 with it (tests/test_dataset.py).
+/eval/holdout.jsonl             @ledgerly/model-risk
+/eval/holdout.sha256            @ledgerly/model-risk
+
+# The gates' own code and the release chain.
+/src/assistant/gate.py          @ledgerly/assistant-engineers @ledgerly/model-risk
+/src/assistant/evaluate.py      @ledgerly/assistant-engineers @ledgerly/model-risk
+/.github/                       @ledgerly/assistant-engineers @ledgerly/platform

@@ -1,0 +1,27 @@
+# How knowledge/ becomes a search index (README §3.1). This file, the
+# documents and nothing else decide the index name: `ledgerly-docs-<hash>`,
+# where the hash covers this file and every document. Change either, and the
+# next run builds a NEW index next to the old one; nothing is ever rebuilt in
+# place, so the revision serving users keeps the index it was tested with.
+#
+#   chunking.max_chars   longest chunk, in characters. Chunks never cross a
+#                        section (## heading) of a document, so a retrieved
+#                        chunk always belongs to exactly one labelled section
+#   embedding.model      the model the embedding deployment must serve. The
+#                        build refuses to run if the deployment reports
+#                        another one: vectors from two models are not
+#                        comparable, so a model change must be a new index
+#   embedding.dimensions vector size the index is created with
+#   retrieval.top_k      chunks given to the model per question
+#   retrieval.candidates nearest neighbours the vector half of the hybrid
+#                        query fetches before semantic ranking
+version: 1
+name_prefix: ledgerly-docs
+chunking:
+  max_chars: 1200
+embedding:
+  model: text-embedding-3-small
+  dimensions: 1536
+retrieval:
+  top_k: 5
+  candidates: 50

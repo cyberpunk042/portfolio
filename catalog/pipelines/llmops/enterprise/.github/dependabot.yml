@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: uv # reads pyproject.toml + uv.lock
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  # The red-team project (PyRIT): its own lock file. A PyRIT upgrade changes
+  # what "attack success" means, so it is grouped on its own and reviewed by
+  # model risk (.github/CODEOWNERS).
+  - package-ecosystem: uv
+    directory: /redteam
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      pyrit: { patterns: ["pyrit"] }
+      minor-and-patch: { update-types: [minor, patch], exclude-patterns: ["pyrit"] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
