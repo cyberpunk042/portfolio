@@ -1,15 +1,17 @@
 # =============================================================================
 # Portfolio CI/CD
 #
-#   quality    ─┐
-#   catalog    ─┤
-#   catalog-ml ─┤
-#   catalog-iac─┤
-#   smoke      ─┤
-#   secrets    ─┼─► security-gate (single required check) ─► deploy (main only)
-#   sast       ─┤                                              ▲
-#   sca        ─┘                                              │
-#   pages-build (main only: build with Pages coordinates) ─────┘
+#   quality          ─┐
+#   catalog          ─┤
+#   catalog-ml       ─┤
+#   catalog-llm      ─┤
+#   catalog-starter  ─┤
+#   catalog-iac      ─┤
+#   smoke            ─┤
+#   secrets          ─┼─► security-gate (single required check) ─► deploy (main only)
+#   sast             ─┤                                              ▲
+#   sca              ─┘                                              │
+#   pages-build (main only: build with Pages coordinates) ───────────┘
 #
 # catalog / catalog-ml check the example pipelines the site publishes: they
 # are never executed as workflows here, so they are linted (actionlint,
@@ -196,6 +198,51 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked pytest
 
+  # The starter service the DevOps tutorials deploy when you have no
+  # application yet (catalog/starters/node-service): every script the DevOps
+  # pipelines call, the migration against a real Postgres, and its image
+  # built with DevOps · Startup's Dockerfile.
+  catalog-starter:
+    name: Catalogue starter service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        # The image DevOps · Scale-up's CI uses, pinned by digest.
+        image: postgres:18.7-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: app_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app -d app_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://app:ci-only-password@localhost:5432/app_test
+    defaults:
+      run:
+        working-directory: catalog/starters/node-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache: this workflow also deploys the site on main.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: catalog/starters/node-service/.nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run db:migrate
+      - run: npm run test:integration
+      - name: Image with DevOps · Startup's Dockerfile
+        run: docker build --file ../../pipelines/devops/startup/Dockerfile --tag starter:ci .
+
   catalog-iac:
     name: Catalogue IaC (fmt · validate · test · TFLint · Trivy · Checkov)
     runs-on: ubuntu-24.04
@@ -253,6 +300,7 @@ jobs:
         catalog,
         catalog-ml,
         catalog-llm,
+        catalog-starter,
         catalog-iac,
         smoke,
         secrets,
