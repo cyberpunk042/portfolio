@@ -1,0 +1,37 @@
+id: llmops-scaleup
+discipline: llmops
+tier: scaleup
+title:
+  en: Gate a RAG assistant against main, release through staging to production
+  fr: Valider un assistant RAG contre main, livrer de la préproduction à la production
+summary:
+  en: "A support assistant answers from nine documents through Azure AI Search. Each pull request builds the index its documents need and gates retrieval on labelled questions. The change and main then answer the same 153 questions, judged together. Releases run in staging, then production, each tested before traffic. Every model call goes through a metered gateway; sampled real answers are scored daily."
+  fr: "Un assistant de support répond à partir de neuf documents via Azure AI Search. Chaque pull request construit l'index dont ses documents ont besoin et valide la recherche sur des questions étiquetées. Le changement et main répondent ensuite aux mêmes 153 questions, jugées ensemble. Les versions passent par la préproduction puis la production, chacune testée avant de recevoir du trafic. Chaque appel de modèle passe par une passerelle mesurée ; des réponses réelles échantillonnées sont notées chaque jour."
+why:
+  en: "With search, retrieval and answers degrade separately, and a fixed floor misses small drops. Each is gated, compared with main, and watched on real questions."
+  fr: "Avec la recherche, la recherche et les réponses se dégradent séparément, et un plancher fixe laisse passer les petites baisses. Chacune est validée, comparée à main et surveillée sur de vraies questions."
+platform: github-actions
+status: statically-validated
+entrypoints:
+  - .github/workflows/llm-ci-cd.yml
+  - .github/workflows/trace-eval.yml
+stack: [GitHub Actions, uv, OpenAI SDK, Azure AI Search, Azure AI Evaluation, Azure API Management, FastAPI, Docker, Microsoft Foundry, Azure Container Apps, Log Analytics, Entra ID]
+controls:
+  - locked-environment
+  - code-quality
+  - versioned-prompts
+  - versioned-index
+  - retrieval-gate
+  - eval-gate
+  - baseline-comparison
+  - separate-judge
+  - citation-check
+  - safety-gate
+  - refusal-check
+  - token-budget
+  - keyless-ci
+  - authenticated-endpoint
+  - llm-gateway
+  - canary-eval
+  - staged-release
+  - trace-eval

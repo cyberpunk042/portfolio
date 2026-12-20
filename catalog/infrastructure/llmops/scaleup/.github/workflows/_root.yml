@@ -1,0 +1,170 @@
+# Reusable: plan one environment root, and optionally apply that same plan.
+#
+#   plan    GitHub environment infra-plan → tf-plan, read-only (Reader, and
+#           Storage Blob Data Reader on the state); -lock=false, because
+#           reading the state takes no lease. The plan is printed in the job
+#           summary and, when it will be applied, uploaded as an artefact.
+#   apply   GitHub environment infra-<env> → tf-apply-<env>: main only,
+#           reviewers for production. It applies the saved plan file: what
+#           the reviewer read is exactly what runs, and Terraform refuses it
+#           if the state changed in between.
+#
+# Sign-in: the azurerm and azapi providers and the azurerm backend exchange
+# GitHub's OIDC token for an Entra ID token themselves (ARM_USE_OIDC). Each
+# job's client ID is its GitHub environment's AZURE_CLIENT_ID variable, set
+# by the bootstrap: the environment decides the identity.
+name: terraform-root
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: staging or production
+        type: string
+        required: true
+      apply:
+        description: Apply the plan after the environment gate
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  CHECKPOINT_DISABLE: "1"
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  # Identifiers the bootstrap wrote as repository variables (README §6.3).
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+  TF_VAR_name: ${{ vars.AZURE_NAME }}
+  TF_VAR_unique_suffix: ${{ vars.AZURE_UNIQUE_SUFFIX }}
+  TF_VAR_api_client_id: ${{ inputs.env == 'production' && vars.API_CLIENT_ID_PRODUCTION || vars.API_CLIENT_ID_STAGING }}
+  ROOT: infra/environments/${{ inputs.env }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: infra-plan
+    permissions:
+      contents: read
+      id-token: write # OIDC → tf-plan (environment:infra-plan subject)
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      # GitHub gives no OIDC token to pull requests from forks.
+      - name: Refuse pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error title=plan::Pull requests from forks get no Azure sign-in, so they cannot be planned."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        env:
+          STATE_STORAGE: ${{ vars.TF_STATE_STORAGE }}
+        run: terraform -chdir="$ROOT" init -lockfile=readonly -backend-config="storage_account_name=${STATE_STORAGE}"
+
+      - id: plan
+        name: terraform plan
+        run: |
+          set +e
+          terraform -chdir="$ROOT" plan -lock=false -no-color -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          # 0: no changes, 2: changes, anything else: error.
+          case "$code" in
+            0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+          {
+            echo "### \`${ROOT}\`"
+            echo '```'
+            # Job summaries are limited to 1 MiB; longer plans are in the log.
+            terraform -chdir="$ROOT" show -no-color tfplan | head -c 60000
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The plan file holds the planned values, sensitive ones included: kept
+      # for the apply only, and briefly.
+      - if: inputs.apply && steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan-${{ inputs.env }}
+          path: ${{ env.ROOT }}/tfplan
+          retention-days: 3
+          if-no-files-found: error
+
+  apply:
+    name: Apply
+    needs: plan
+    if: inputs.apply && needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: infra-${{ inputs.env }}
+    # One apply per root at a time, never cancelled halfway.
+    concurrency:
+      group: terraform-apply-${{ inputs.env }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # OIDC → tf-apply-<env> (environment:infra-<env> subject)
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The committed example values are not yours: each one carries an
+      # EXAMPLE comment in the environment's main.tf. This runs before any
+      # credential is requested: the job's first Azure sign-in is terraform
+      # init (ARM_USE_OIDC), below. README, "Values to replace", lists them.
+      - name: No example values left
+        env:
+          ROOT: infra/environments/${{ inputs.env }}
+        run: |
+          found=0
+          grep -rns --include='*.tf' --include='*.tfvars' '# EXAMPLE' "${ROOT}" && found=1
+          grep -ns '@ORG/' .github/CODEOWNERS && found=1
+          if [ "$found" = 1 ]; then
+            echo "::error::Replace the values listed above with your own and delete their EXAMPLE comment (README, Values to replace)."
+            exit 1
+          fi
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        working-directory: infra/environments/${{ inputs.env }}
+        env:
+          STATE_STORAGE: ${{ vars.TF_STATE_STORAGE }}
+        run: terraform init -lockfile=readonly -backend-config="storage_account_name=${STATE_STORAGE}"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan-${{ inputs.env }}
+          path: ${{ env.ROOT }}
+
+      - name: terraform apply (the reviewed plan)
+        working-directory: infra/environments/${{ inputs.env }}
+        run: terraform apply -no-color tfplan

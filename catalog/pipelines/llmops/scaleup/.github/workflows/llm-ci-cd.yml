@@ -1,0 +1,614 @@
+# =============================================================================
+# LLMOps — Scale-up tier: a RAG assistant, its index and its prompt, gated
+# against main, released to staging and then to production
+#
+#   quality             ruff · pytest — no model, no network, no Azure account
+#   index               the index this commit needs (content-addressed name),
+#                       built if missing; retrieval scored on the labelled
+#                       rows and, on pull requests, compared with main's index
+#   evaluate            pull requests: the candidate (this branch, its index)
+#                       and the baseline (main, main's index) answer the SAME
+#                       rows, judged by the same judge; the gate blocks on a
+#                       floor or on a regression beyond tolerance
+#                       main: the merged code against the floors
+#   staging-release     (main) image → registry, once; new staging revision
+#                       with NO traffic, pinned to the evaluated index
+#   staging-canary      the staging candidate answers the smoke rows; gate
+#   staging-promote     100 % of staging traffic to it
+#   production-index    the same index, built in production's search service
+#   production-release  approval 1 — new production revision, no traffic
+#   production-canary   the production candidate answers the smoke rows
+#   production-promote  approval 2 — 100 % of production traffic to it; the
+#                       previous revision stays active for an instant rollback
+#
+# Sign-in to Azure is keyless: GitHub's OIDC token is exchanged for an Entra
+# ID token of a user-assigned managed identity. Each GitHub environment maps
+# to exactly one identity (infrastructure README §4), and every federated
+# credential names its environment:
+#   evaluation             ci-staging        search, gateway, Foundry project
+#   staging                deploy-staging    registry push, staging app
+#   evaluation-production  ci-production     the same, in production; main only
+#   production             deploy-production production app; main, reviewers
+# Every action is pinned to a full commit SHA; Dependabot keeps pins current.
+# =============================================================================
+name: llm-ci-cd
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: llm-ci-cd-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a release half-way through a traffic change.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.13.16"
+  # The Azure SDK uses only the Azure CLI sign-in made by azure/login, never
+  # another credential it might find on the runner.
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  CHAT_DEPLOYMENT: ${{ vars.CHAT_DEPLOYMENT }}
+  EMBEDDING_DEPLOYMENT: ${{ vars.EMBEDDING_DEPLOYMENT }}
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  # "true" when the judge is a reasoning model (the default, gpt-5.1).
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+  # One full run of the dataset is estimated at 1,200,000 tokens (README §3.7).
+  # Each run stops at this ceiling, and the gate blocks a run that hit it.
+  # Keep it equal to eval/thresholds.yaml (tests/test_workflow_contract.py).
+  MAX_TOTAL_TOKENS: "2000000"
+  CANARY_MAX_TOTAL_TOKENS: "100000"
+
+jobs:
+  quality:
+    name: Lint & tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      # --locked: fail if uv.lock doesn't match pyproject.toml (no silent
+      # upgrades). All groups: the retrieval tests use the SDK's evaluator.
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      # Includes the prompt, dataset, chunking and threshold checks: a
+      # malformed file fails here, before any token is spent.
+      - run: uv run --locked pytest
+
+  # ---------------------------------------------------------------------------
+  # Index: build what this commit needs, score retrieval before any answer
+  # ---------------------------------------------------------------------------
+  index:
+    name: Index (build and retrieval gate)
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    outputs:
+      candidate: ${{ steps.names.outputs.candidate }}
+      baseline: ${{ steps.names.outputs.baseline }}
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      BASELINE_DIR: ${{ github.workspace }}/baseline-main
+    steps:
+      # GitHub gives no OIDC token to pull requests from forks, so they cannot
+      # be evaluated. Say so, instead of passing with nothing checked.
+      - name: Refuse pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error title=evaluation::Pull requests from forks get no Azure sign-in, so they cannot be evaluated. A maintainer re-opens the change from a branch of this repository."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      # The baseline is main as it is now, with its own code and lock file,
+      # in a sub-directory with its own environment.
+      - name: Check out main as the baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: baseline-main
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        run: uv sync --locked --group eval --directory "$BASELINE_DIR"
+
+      - name: Index names
+        id: names
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          echo "candidate=$(uv run --locked python -m assistant.indexer name)" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "pull_request" ]]; then
+            echo "baseline=$(uv run --locked --directory "$BASELINE_DIR" python -m assistant.indexer name)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Same files, same name: when this commit changes no document and no
+      # index setting, the candidate IS main's index and nothing is built.
+      - name: Build the candidate index (if missing)
+        env:
+          INDEX: ${{ steps.names.outputs.candidate }}
+        run: uv run --locked python -m assistant.indexer build --index "$INDEX"
+
+      - name: Score retrieval (candidate)
+        env:
+          INDEX: ${{ steps.names.outputs.candidate }}
+        run: |
+          uv run --locked python -m assistant.evaluate retrieval --index "$INDEX" \
+            --out reports/index-candidate.json
+
+      # The baseline answers this branch's questions, so both reports have
+      # the same rows; labels for sections main does not have yet simply
+      # score zero for main.
+      - name: Score retrieval (baseline)
+        if: github.event_name == 'pull_request'
+        env:
+          INDEX: ${{ steps.names.outputs.baseline }}
+        run: |
+          uv run --locked --directory "$BASELINE_DIR" python -m assistant.evaluate retrieval \
+            --index "$INDEX" --no-section-check --dataset "$GITHUB_WORKSPACE/eval/dataset.jsonl" \
+            --out "$GITHUB_WORKSPACE/reports/index-baseline.json"
+
+      - name: Gate (retrieval)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then
+            args=(--profile index --baseline reports/index-baseline.json)
+          else
+            args=(--profile index_release)
+          fi
+          uv run --locked python -m assistant.gate reports/index-candidate.json \
+            eval/thresholds.yaml "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: index
+          path: reports/index-*.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Evaluate: candidate against baseline on the same rows
+  # ---------------------------------------------------------------------------
+  evaluate:
+    name: Evaluation gate
+    needs: index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      CANDIDATE_INDEX: ${{ needs.index.outputs.candidate }}
+      BASELINE_INDEX: ${{ needs.index.outputs.baseline }}
+      BASELINE_DIR: ${{ github.workspace }}/baseline-main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked --group eval
+
+      # The baseline is main as it is now, with its own code and lock file,
+      # in a sub-directory with its own environment.
+      - name: Check out main as the baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: baseline-main
+          persist-credentials: false
+      - if: github.event_name == 'pull_request'
+        run: uv sync --locked --group eval --directory "$BASELINE_DIR"
+
+      - name: Answer and judge every row (candidate)
+        run: |
+          uv run --locked python -m assistant.evaluate answers --target local \
+            --index "$CANDIDATE_INDEX" --max-total-tokens "$MAX_TOTAL_TOKENS" \
+            --out reports/candidate.json
+
+      # Main's prompt, code and index, on this branch's questions, now: the
+      # same judge on the same day, so judge drift cancels out.
+      - name: Answer and judge every row (baseline)
+        if: github.event_name == 'pull_request'
+        run: |
+          uv run --locked --directory "$BASELINE_DIR" python -m assistant.evaluate answers \
+            --target local --index "$BASELINE_INDEX" --max-total-tokens "$MAX_TOTAL_TOKENS" \
+            --no-section-check --dataset "$GITHUB_WORKSPACE/eval/dataset.jsonl" \
+            --out "$GITHUB_WORKSPACE/reports/baseline.json"
+
+      - name: Gate (floors, and against main on pull requests)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then
+            args=(--profile pull_request --baseline reports/baseline.json)
+          else
+            args=(--profile release)
+          fi
+          uv run --locked python -m assistant.gate reports/candidate.json \
+            eval/thresholds.yaml "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evaluation
+          path: reports/*.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Staging
+  # ---------------------------------------------------------------------------
+  staging-release:
+    name: Staging — candidate revision
+    needs: [index, evaluate]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-staging
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      current: ${{ steps.release.outputs.current }}
+      candidate: ${{ steps.release.outputs.candidate }}
+      candidate-url: ${{ steps.release.outputs.url }}
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/assistant
+      # The revision's settings (scripts/release_candidate.sh), from this
+      # environment's variables, set by the infrastructure's bootstrap.
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      RUNTIME_CLIENT_ID: ${{ vars.RUNTIME_CLIENT_ID }}
+      TRACE_SAMPLE_RATE: ${{ vars.TRACE_SAMPLE_RATE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Docker signs in to the registry with the deploy identity's Entra ID
+      # token: the registry has its admin user switched off. The image is
+      # built once, here; production deploys the same digest.
+      - run: az acr login --name "${IMAGE%%.*}"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - id: release
+        name: Pin traffic, then create the candidate revision (no traffic)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          INDEX: ${{ needs.index.outputs.candidate }}
+        run: ./scripts/release_candidate.sh
+
+  staging-canary:
+    name: Staging — evaluate the candidate
+    needs: [index, staging-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: evaluation
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-staging, a client of the app
+    env:
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CANDIDATE_URL: ${{ needs.staging-release.outputs.candidate-url }}
+      EXPECTED_INDEX: ${{ needs.index.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      - name: Smoke test (health, sign-in required, sourced answer, index, validation)
+        run: ./scripts/smoke_test.sh "$CANDIDATE_URL"
+
+      # The deployed revision answers, not the code in the checkout: this is
+      # what catches a wrong setting, a missing role or an image built wrong.
+      - name: Answer and judge the smoke rows on the candidate
+        run: |
+          uv run --locked python -m assistant.evaluate answers --target http \
+            --url "$CANDIDATE_URL" --index "$EXPECTED_INDEX" --smoke \
+            --max-total-tokens "$CANARY_MAX_TOTAL_TOKENS" --out reports/canary-staging.json
+
+      - name: Gate (profile canary)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/canary-staging.json \
+            eval/thresholds.yaml --profile canary | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Indexes nobody serves any more: built by pull requests, or replaced.
+      # The index of every ACTIVE revision is kept (the current one, the
+      # candidate, and the previous one kept for rollback).
+      - name: Prune unused staging indexes
+        run: ./scripts/prune_indexes.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: canary-staging
+          path: reports/canary-staging.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  staging-promote:
+    name: Staging — promote
+    needs: [staging-release, staging-canary]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-staging
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CURRENT: ${{ needs.staging-release.outputs.current }}
+      CANDIDATE: ${{ needs.staging-release.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: ./scripts/promote.sh
+
+  # ---------------------------------------------------------------------------
+  # Production
+  # ---------------------------------------------------------------------------
+  production-index:
+    name: Production — index (build and retrieval gate)
+    needs: [index, staging-promote]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production (main only)
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      INDEX: ${{ needs.index.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # Production has its own search service and its own embedding
+      # deployment: the same files give the same index NAME, but its vectors
+      # are computed again here, and scored again before use.
+      - name: Build the index in production (if missing)
+        run: uv run --locked python -m assistant.indexer build --index "$INDEX"
+      - name: Score retrieval
+        run: |
+          uv run --locked python -m assistant.evaluate retrieval --index "$INDEX" \
+            --out reports/index-production.json
+      - name: Gate (retrieval)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/index-production.json \
+            eval/thresholds.yaml --profile index_release | tee -a "$GITHUB_STEP_SUMMARY"
+
+  production-release:
+    name: Production — candidate revision (approval)
+    needs: [index, staging-release, production-index]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Reviewers approve here before anything changes in production.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-production
+    outputs:
+      current: ${{ steps.release.outputs.current }}
+      candidate: ${{ steps.release.outputs.candidate }}
+      candidate-url: ${{ steps.release.outputs.url }}
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/assistant
+      # The revision's settings (scripts/release_candidate.sh), from this
+      # environment's variables, set by the infrastructure's bootstrap.
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      RUNTIME_CLIENT_ID: ${{ vars.RUNTIME_CLIENT_ID }}
+      TRACE_SAMPLE_RATE: ${{ vars.TRACE_SAMPLE_RATE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The digest staging tested, not a tag: production runs the same bytes.
+      - id: release
+        name: Pin traffic, then create the candidate revision (no traffic)
+        env:
+          DIGEST: ${{ needs.staging-release.outputs.digest }}
+          INDEX: ${{ needs.index.outputs.candidate }}
+        run: ./scripts/release_candidate.sh
+
+  production-canary:
+    name: Production — evaluate the candidate
+    needs: [index, production-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production, a client of the app
+    env:
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      API_SCOPE: ${{ vars.API_SCOPE }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CANDIDATE_URL: ${{ needs.production-release.outputs.candidate-url }}
+      EXPECTED_INDEX: ${{ needs.index.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+      - name: Smoke test
+        run: ./scripts/smoke_test.sh "$CANDIDATE_URL"
+      - name: Answer and judge the smoke rows on the candidate
+        run: |
+          uv run --locked python -m assistant.evaluate answers --target http \
+            --url "$CANDIDATE_URL" --index "$EXPECTED_INDEX" --smoke \
+            --max-total-tokens "$CANARY_MAX_TOTAL_TOKENS" --out reports/canary-production.json
+      - name: Gate (profile canary)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/canary-production.json \
+            eval/thresholds.yaml --profile canary | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prune unused production indexes
+        run: ./scripts/prune_indexes.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: canary-production
+          path: reports/canary-production.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  production-promote:
+    name: Production — promote (approval)
+    needs: [production-release, production-canary]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # A second approval: the reviewers read the canary report first.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # OIDC → deploy-production
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      CURRENT: ${{ needs.production-release.outputs.current }}
+      CANDIDATE: ${{ needs.production-release.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: ./scripts/promote.sh

@@ -1,0 +1,99 @@
+# =============================================================================
+# LLMOps — Scale-up tier: daily evaluation of sampled production traces
+#
+# The service writes a redacted trace for a sample of its answers
+# (TRACE_SAMPLE_RATE, README §3.6). Every day this workflow reads the last
+# 24 hours of them from Log Analytics, re-reads the chunks each answer was
+# given, and scores the answers as the pull-request gate does. A score below
+# the floors of profile production_traces fails the run, and GitHub notifies
+# the team. Nothing is rolled back automatically: a person reads the report.
+#
+# The report contains what customers typed (redacted, not anonymised). It is
+# kept as an artefact for 7 days, and is never committed anywhere.
+# =============================================================================
+name: trace-eval
+
+on:
+  schedule:
+    # 06:17 UTC daily: after the busiest hours of the support team's day
+    # (Eastern Time), off the top of the hour.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: trace-eval
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.16"
+  AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+  JUDGE_DEPLOYMENT: ${{ vars.JUDGE_DEPLOYMENT }}
+  JUDGE_IS_REASONING_MODEL: ${{ vars.JUDGE_IS_REASONING_MODEL }}
+
+jobs:
+  evaluate:
+    name: Evaluate yesterday's sampled answers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Branch main only (environment deployment policy): the production
+    # evaluation identity is never reachable from a pull request.
+    environment: evaluation-production
+    permissions:
+      contents: read
+      id-token: write # OIDC → ci-production
+    env:
+      GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+      SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+      AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+      LOG_ANALYTICS_WORKSPACE: ${{ vars.LOG_ANALYTICS_WORKSPACE_NAME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group eval
+
+      # The query API needs the workspace's customer ID (a GUID Azure assigns),
+      # read here from its fixed name.
+      - name: Find the workspace
+        id: workspace
+        run: |
+          id=$(az monitor log-analytics workspace show -g "$RESOURCE_GROUP" \
+            -n "$LOG_ANALYTICS_WORKSPACE" --query customerId -o tsv)
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+
+      - name: Score the sampled traces of the last 24 hours
+        env:
+          WORKSPACE_ID: ${{ steps.workspace.outputs.id }}
+        run: |
+          uv run --locked python -m assistant.traces --workspace-id "$WORKSPACE_ID" \
+            --app "$CONTAINER_APP" --hours 24 --max-rows 100 --out reports/traces.json
+
+      - name: Gate (profile production_traces)
+        run: |
+          set -o pipefail
+          uv run --locked python -m assistant.gate reports/traces.json eval/thresholds.yaml \
+            --profile production_traces | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: traces
+          path: reports/traces.json
+          retention-days: 7
+          if-no-files-found: warn

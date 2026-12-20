@@ -1,0 +1,42 @@
+id: llmops-scaleup
+discipline: llmops
+tier: scaleup
+pipeline: llmops-scaleup
+title:
+  en: Staging and production for a RAG assistant on Azure, keyless, as code
+  fr: Préproduction et production d'un assistant RAG sur Azure, sans clé, en code
+summary:
+  en: "The Terraform behind the LLMOps Scale-up pipeline: two identical environments from one module, each with AI Search, pinned models under an explicit content filter, and API Management as the only, metered door to them. An administrator's bootstrap binds every identity to one GitHub environment and writes those environments, their reviewers and variables as code."
+  fr: "Le Terraform derrière le pipeline LLMOps Scale-up : deux environnements identiques issus d'un module, chacun avec AI Search, des modèles figés sous un filtre de contenu explicite, et API Management comme seule porte, mesurée, vers eux. Un bootstrap appliqué par un administrateur lie chaque identité à un seul environnement GitHub et écrit ces environnements, leurs approbateurs et leurs variables en code."
+why:
+  en: "With two environments, the risk is a pipeline identity that can deploy production, or loosen its own gate. Here who can deploy is code no pipeline can change."
+  fr: "Avec deux environnements, le risque est une identité de pipeline capable de déployer la production, ou d'assouplir sa propre barrière. Ici, qui peut déployer est du code qu'aucun pipeline ne peut modifier."
+tool: terraform
+clouds: [azure]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+roots:
+  - infra/bootstrap
+  - infra/environments/staging
+  - infra/environments/production
+stack: [Terraform 1.17, azurerm provider 5.16, azuread provider 3.10, azapi provider 2.14, github provider 6.13, Azure AI Search, Azure API Management, Microsoft Foundry, Azure Container Apps, Azure Container Registry, Entra ID, Azure Storage state, TFLint, Trivy]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - environment-bound-trust
+  - split-identities
+  - isolated-environments
+  - bounded-iam-admin
+  - keyless-services
+  - llm-gateway
+  - pinned-model
+  - content-filter
+  - entra-endpoint
+  - cost-ceiling
+  - github-settings-as-code
+  - static-checks
+  - unit-tests
+  - plan-on-pr
+  - reviewed-plan
