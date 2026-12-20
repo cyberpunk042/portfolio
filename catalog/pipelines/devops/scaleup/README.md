@@ -46,7 +46,7 @@ What changes from [Startup](../startup/README.md):
 | Pull request (PR) | A proposed change to `main`, reviewed and checked before it is merged. |
 | CI (continuous integration) | Checking every change automatically as soon as it is proposed. Here, the workflow `ci.yml`. |
 | Reusable workflow | A workflow that other workflows call, like a function. `ci.yml` is called by pull requests and by `release.yml`; `_deploy.yml` is called once per environment, so both environments deploy the same way. |
-| Matrix | One job run several times with different values, here the unit tests on Node.js 22 and 24. |
+| Matrix | One job run several times with different values, here the unit tests on Node.js 24 and 26. |
 | Service container | A throw-away container that GitHub starts next to a job. Here, the PostgreSQL database the integration tests use. |
 | GitHub environment | A named target (`staging`, `production`) with its own settings: required reviewers, allowed branches, and the variables a deployment there uses. |
 | Staging | A copy of production where a release runs first, so problems show up before customers see them. |
@@ -111,7 +111,7 @@ flowchart LR
 | Job | What | Why it exists at this tier |
 |---|---|---|
 | `static` | `npm run lint`, `npm run typecheck` | Once only: neither depends on the Node version. |
-| `test` (matrix) | `npm test` on Node 22 and 24, `fail-fast: false` | Several services on different Node majors; an upgrade is tested before it is needed. |
+| `test` (matrix) | `npm test` on Node 24 and 26, `fail-fast: false` | Several services on different Node majors; an upgrade is tested before it is needed. |
 | `integration` | PostgreSQL 18.7 **service container**, `db:migrate`, `test:integration` | Migrations and SQL are tested against the real engine. The password is a throw-away value for a container that exists only for this job. |
 | `manifests` | `helm lint --strict` + `helm template \| kubeconform -strict` per environment | Catches unknown fields, wrong types and bad templates for **each** values file. |
 | `ci-ok` | Aggregates all four with `if: always()` | Branch protection requires one stable name; adding a job later never means editing rulesets. |

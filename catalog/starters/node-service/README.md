@@ -13,6 +13,6 @@ The DevOps pipelines build and deploy **your** application. If you do not have o
 
 The service listens on `$PORT` (default 8080). `GET /healthz` returns 200 without signing in, which is what the pipelines' smoke tests call; `GET /` returns a greeting; anything else is 404. It needs no database to run: the database scripts exist so that Scale-up's migration and integration-test steps have something real to check.
 
-**Requirements:** Node.js 26 (`.nvmrc`). TypeScript runs directly in Node for the tests and the migration script (type stripping), and is compiled for the image.
+**Requirements:** Node.js 26 (`.nvmrc`, and the images); 24 is supported too. TypeScript runs directly in Node for the tests and the migration script (type stripping), and is compiled for the image.
 
 **Tested** in this repository's CI on every change: every script above, the migration against Postgres 18, and the image built with [DevOps · Startup's `Dockerfile`](../../pipelines/devops/startup/Dockerfile).

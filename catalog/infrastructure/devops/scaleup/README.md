@@ -297,7 +297,7 @@ The values committed in this example are not yours. Each one ends with an `# EXA
 
 | File | Values | Where to find yours |
 |---|---|---|
-| `envs/staging/platform/main.tf`, `envs/production/platform/main.tf` | `app_url` | Your application's address in that environment. It becomes the environment variable `APP_URL`, which the pipeline's post-deploy smoke test calls |
+| `envs/staging/platform/main.tf`, `envs/production/platform/main.tf` | `app_url` | Your application's address in that environment. It becomes the environment variable `APP_URL`: the link GitHub shows on each deployment to that environment. The smoke test runs inside the cluster (`helm test`) and does not call it |
 
 
 ### 6.1 Bootstrap (an administrator, once)
