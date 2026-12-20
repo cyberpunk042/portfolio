@@ -13,7 +13,7 @@ import MarkdownIt from "markdown-it";
 import { BASE_PATH } from "../../site.config";
 import { IDENTITY } from "../content/identity";
 import { LOCALES, type Locale } from "../content/types";
-import { infrastructurePath, pipelinePath } from "../routes.manifest";
+import { infrastructurePath, pipelinePath, tutorialPath } from "../routes.manifest";
 import { fileAnchor, groupAnchor, groupFiles } from "./files";
 import { highlight } from "./highlight.server";
 import { exampleFileOf, sameExample, targetFragment } from "./links";
@@ -36,6 +36,12 @@ export interface ReadmeContext {
   root: string;
   /** Files the page shows in its Files section, in display order. */
   files: readonly string[];
+  /**
+   * Which document of the example is rendered: the README, shown on the
+   * example's page, or the stack's TUTORIAL.md, shown on its own page
+   * (`tutorialPath`). Decides where a link to the example's own files goes.
+   */
+  document: "README.md" | "TUTORIAL.md";
 }
 
 /**
@@ -50,9 +56,14 @@ function slugify(text: string): string {
     .replace(/ /g, "-");
 }
 
-/** Context of a catalogue README in this repository and on this site. */
-export function readmeContext(dir: string, files: readonly { path: string }[]): ReadmeContext {
+/** Context of a catalogue README (or tutorial) in this repository and on this site. */
+export function readmeContext(
+  dir: string,
+  files: readonly { path: string }[],
+  document: ReadmeContext["document"] = "README.md",
+): ReadmeContext {
   return {
+    document,
     dir,
     blobRoot: `${IDENTITY.repo}/blob/main`,
     base: BASE_PATH.replace(/\/$/, ""),
@@ -67,39 +78,48 @@ export function readmeContext(dir: string, files: readonly { path: string }[]): 
  * on a link to a file that does not exist, which GitHub would show as a 404.
  */
 function resolveRelative(href: string, ctx: ReadmeContext, locale: Locale): string {
+  const source = `${ctx.dir}/${ctx.document}`;
   const hashAt = href.indexOf("#");
   const target = hashAt === -1 ? href : href.slice(0, hashAt);
   const fragment = hashAt === -1 ? "" : href.slice(hashAt);
   const repoPath = path.posix.normalize(path.posix.join(ctx.dir, decodeURI(target)));
-  if (repoPath.startsWith("../")) throw new Error(`catalog: ${ctx.dir}/README.md links outside the repository: ${href}`);
+  if (repoPath.startsWith("../")) throw new Error(`catalog: ${source} links outside the repository: ${href}`);
   if (!existsSync(path.join(ctx.root, repoPath))) {
-    throw new Error(`catalog: ${ctx.dir}/README.md links to a missing file: ${href}`);
+    throw new Error(`catalog: ${source} links to a missing file: ${href}`);
   }
   const github = `${ctx.blobRoot}/${encodeURI(repoPath)}${fragment}`;
   const file = exampleFileOf(repoPath);
   if (!file) return github;
   const isDir = statSync(path.join(ctx.root, repoPath)).isDirectory();
-
-  if (sameExample(file, ctx.dir)) {
-    if (file.file === "README.md") return fragment || "#readme";
-    if (isDir) {
-      // A top-level folder has its own heading in the Files section; a deeper
-      // one starts at its first file there.
-      if (!file.file.includes("/") && ctx.files.some((f) => f.startsWith(`${file.file}/`))) return `#${groupAnchor(file.file)}`;
-      const first = ctx.files.find((f) => f.startsWith(`${file.file}/`));
-      return first ? `#${fileAnchor(first)}` : github;
-    }
-    return ctx.files.includes(file.file) ? `#${fileAnchor(file.file)}` : github; // e.g. catalog.yaml, not shown
-  }
-  if (isDir) {
-    throw new Error(`catalog: ${ctx.dir}/README.md links to a folder of another example; link its README or a file: ${href}`);
-  }
-  const anchor = targetFragment(file, fragment);
-  const page =
+  const examplePage =
     file.collection === "pipelines"
       ? pipelinePath(locale, file.discipline, file.tier)
       : infrastructurePath(locale, file.discipline, file.tier);
-  return `${ctx.base}${page}${anchor}`;
+
+  // A stack's tutorial has its own page, in either direction.
+  if (file.file === "TUTORIAL.md" && file.collection === "infrastructure") {
+    if (sameExample(file, ctx.dir) && ctx.document === "TUTORIAL.md") return fragment || "#tutorial";
+    return `${ctx.base}${tutorialPath(locale, file.discipline, file.tier)}${fragment}`;
+  }
+
+  if (sameExample(file, ctx.dir)) {
+    // On the example's page an anchor is enough; the tutorial's page is
+    // another page, so its links to the example's README and files carry it.
+    const page = ctx.document === "README.md" ? "" : `${ctx.base}${examplePage}`;
+    if (file.file === "README.md") return page ? `${page}${fragment}` : fragment || "#readme";
+    if (isDir) {
+      // A top-level folder has its own heading in the Files section; a deeper
+      // one starts at its first file there.
+      if (!file.file.includes("/") && ctx.files.some((f) => f.startsWith(`${file.file}/`))) return `${page}#${groupAnchor(file.file)}`;
+      const first = ctx.files.find((f) => f.startsWith(`${file.file}/`));
+      return first ? `${page}#${fileAnchor(first)}` : github;
+    }
+    return ctx.files.includes(file.file) ? `${page}#${fileAnchor(file.file)}` : github; // e.g. catalog.yaml, not shown
+  }
+  if (isDir) {
+    throw new Error(`catalog: ${source} links to a folder of another example; link its README or a file: ${href}`);
+  }
+  return `${ctx.base}${examplePage}${targetFragment(file, fragment)}`;
 }
 
 /**

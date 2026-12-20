@@ -57,6 +57,20 @@ updates:
     commit-message:
       prefix: "catalog(deps)"
 
+  # The DevOps tutorials' starter service (catalog/starters/node-service).
+  - package-ecosystem: npm
+    directory: /catalog/starters/node-service
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      catalog-starter:
+        patterns: ["*"]
+    commit-message:
+      prefix: "catalog(deps)"
+
   - package-ecosystem: docker
     directories:
       - "/catalog/pipelines/devops/startup"

@@ -53,6 +53,7 @@
 | Accept a risk or dismiss a false alarm | §8 |
 | Update a scanner or an action | §9 |
 | Set it up and roll it out | §10, then §11 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/devsecops/enterprise/TUTORIAL.md) |
 | Know what was tested, and what was not | §12 |
 
 ### Words used on this page

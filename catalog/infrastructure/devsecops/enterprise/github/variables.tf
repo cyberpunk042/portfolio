@@ -26,10 +26,21 @@ variable "excluded_repositories" {
 variable "allowed_action_patterns" {
   description = "Actions from outside GitHub (actions/*, github/*) that workflows may use, as owner/repo@* patterns. Everything else is refused, and every action must be pinned to a full commit SHA."
   type        = list(string)
+  # Every outside action the DevSecOps · Enterprise pipeline and this stack's
+  # workflow use (a test in the portfolio keeps this list complete), plus
+  # setup-trivy, which trivy-action calls itself.
   default = [
+    "anchore/sbom-action@*",
+    "anchore/scan-action@*",
+    "aquasecurity/setup-trivy@*",
     "aquasecurity/trivy-action@*",
     "aws-actions/configure-aws-credentials@*",
+    "docker/build-push-action@*",
+    "docker/login-action@*",
+    "docker/metadata-action@*",
+    "docker/setup-buildx-action@*",
     "hashicorp/setup-terraform@*",
+    "sigstore/cosign-installer@*",
     "terraform-linters/setup-tflint@*",
   ]
 

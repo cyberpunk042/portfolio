@@ -66,6 +66,7 @@ It grows out of [DevSecOps · Scale-up](../scaleup/README.md): what that stack d
 | Know what it protects against, and what risks remain | §4 |
 | Lay out your repository | §5 |
 | Set it up, step by step | §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change it, upgrade it, recover it | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |
@@ -329,13 +330,20 @@ The RCP's statements and service list follow AWS's own [data perimeter policy ex
 
 | Resource | Setting |
 |---|---|
-| `github_actions_organization_permissions` | Actions in every repository, but only GitHub's own and `allowed_action_patterns` (Trivy, AWS credentials, Terraform, TFLint by default). **Every action pinned to a full commit SHA** (`sha_pinning_required`). "Verified creator" is not treated as an allow list |
+| `github_actions_organization_permissions` | Actions in every repository, but only GitHub's own and `allowed_action_patterns`: by default, the outside actions the DevSecOps · Enterprise pipeline and this stack's workflow use (Anchore, Docker, Sigstore, Trivy, AWS credentials, Terraform, TFLint). **Every action pinned to a full commit SHA** (`sha_pinning_required`). "Verified creator" is not treated as an allow list |
 | `github_actions_organization_workflow_permissions` | `GITHUB_TOKEN` **read-only** by default; workflows can never approve a pull request |
 | `github_organization_ruleset.security_baseline` | Every repository's default branch (minus `excluded_repositories`), **no bypass actors**: no deletion, no force push, a pull request with one approval from someone who did not push last; **the central security workflow required** (`required_workflow`), run from `main` of its repository whatever the repository's own workflows do; **CodeQL results required**, high alerts and errors blocking |
 
 This is Scale-up's per-repository `security` ruleset, made organisation-wide. Teams keep their own rulesets on top: GitHub enforces the union.
 
 It is the last step of the pipeline's rollout, "Centralise": its reusable workflows move to a central repository, and an organisation-level required-workflow ruleset enforces them ([DevSecOps · Enterprise pipeline](../../../pipelines/devsecops/enterprise/README.md)).
+
+Two GitHub rules shape the central workflow (GitHub Docs, "Troubleshooting rules"):
+
+- **No CodeQL inside it.** A workflow required by a ruleset cannot use `github/codeql-action/init` or `analyze`, even through a reusable workflow it calls; only `upload-sarif` is allowed. CodeQL therefore runs in each repository, through the organisation's code security configuration (default setup) or the pipeline's own `devsecops.yml`. The `required_code_scanning` rule above, not the workflow, is what blocks a merge on its results.
+- **Creation is not blocked.** A required workflow has no pull request to run on when a repository or a branch is created, so GitHub would refuse the creation. `do_not_enforce_on_create` allows it; merges still need the workflow.
+
+The central repository's `.github/workflows/security.yml` is yours to write from the pipeline's stages, without CodeQL. This catalogue does not ship it. Until it exists, do not apply this root: the ruleset would require a workflow that cannot run, and every merge would wait.
 
 ## 4. Security model
 

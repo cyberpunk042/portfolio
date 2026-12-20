@@ -286,6 +286,26 @@ export async function stackView(discipline: Discipline, tier: Tier, locale: Loca
   };
 }
 
+/** A stack's tutorial page: the stack, the pipeline it pairs with, the steps. */
+export async function tutorialView(discipline: Discipline, tier: Tier, locale: Locale) {
+  const infra = await getInfrastructure();
+  const s = requireStack(infra.stacks[discipline]?.[tier], `${discipline}/${tier}`);
+  const d = requireStack(infra.disciplines[discipline], discipline);
+  const tiers = await tiersView(locale);
+  const [pipelineDiscipline, pipelineTier] = s.meta.pipeline.split("-") as [Discipline, Tier];
+  const pipeline = requirePipeline(await getCatalog(), pipelineDiscipline, pipelineTier);
+  return {
+    discipline: { id: discipline, title: pick(d.title, locale) },
+    /** Every stack has a tutorial: the switcher moves between tutorials. */
+    switcher: await infraSwitcher(locale),
+    tier: tiers.find((t) => t.id === tier) as TierView,
+    stack: { title: pick(s.meta.title, locale) },
+    pipeline: { discipline: pipelineDiscipline, tier: pipelineTier, title: pick(pipeline.meta.title, locale) },
+    tutorial: { html: s.tutorial.html[locale], headings: s.tutorial.headings },
+    sourceUrl: `${s.sourceUrl.replace("/tree/", "/blob/")}/TUTORIAL.md`,
+  };
+}
+
 /** Disciplines with published stacks, for the home page. */
 export async function infraHomeView(locale: Locale) {
   const catalog = await getCatalog();

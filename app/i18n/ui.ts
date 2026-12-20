@@ -176,6 +176,16 @@ export interface UiStrings {
     toPipelines: string;
     /** Link from a pipeline page to its stack. */
     deploysTo: string;
+    /** A stack's TUTORIAL.md, on its own page (routes/tutorial.tsx). */
+    tutorial: {
+      title: string;
+      /** Link from the stack's and the pipeline's pages. */
+      link: string;
+      lead: string;
+      steps: string;
+      /** Empty in English: the tutorial is written in English. */
+      languageNote: string;
+    };
     /** Home page section. */
     homeIntro: string;
     open: string;
@@ -390,6 +400,13 @@ export const UI: Record<Locale, UiStrings> = {
       clouds: "Providers",
       pipeline: "Pipeline",
       deploysTo: "The infrastructure it deploys to",
+      tutorial: {
+        title: "Tutorial",
+        link: "Tutorial: set it up step by step",
+        lead: "How to run this infrastructure and its pipeline in your own accounts, in order: the tools, every value and secret with the command that gives it, the first apply, the first release, what to do when a step fails, and how to remove it all.",
+        steps: "Steps",
+        languageNote: "",
+      },
       toInfrastructure: "The infrastructure these pipelines deploy to",
       toPipelines: "The pipelines that deploy to these stacks",
       homeIntro:
@@ -605,6 +622,14 @@ export const UI: Record<Locale, UiStrings> = {
       clouds: "Fournisseurs",
       pipeline: "Pipeline",
       deploysTo: "L'infrastructure sur laquelle il déploie",
+      tutorial: {
+        title: "Tutoriel",
+        link: "Tutoriel : la mise en place pas à pas",
+        lead: "Comment faire tourner cette infrastructure et son pipeline dans vos propres comptes, dans l'ordre : les outils, chaque valeur et chaque secret avec la commande qui le fournit, le premier apply, la première mise en production, que faire quand une étape échoue, et comment tout supprimer.",
+        steps: "Étapes",
+        languageNote:
+          "Le tutoriel ci-dessous est rédigé en anglais, comme le code qu'il accompagne.",
+      },
       toInfrastructure: "L'infrastructure sur laquelle déploient ces pipelines",
       toPipelines: "Les pipelines qui déploient sur ces piles",
       homeIntro:

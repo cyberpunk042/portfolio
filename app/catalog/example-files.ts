@@ -27,8 +27,11 @@ const execFileAsync = promisify(execFile);
 
 export type Collection = "pipelines" | "infrastructure";
 
-/** Files of an example the site does not list: they are the page itself. */
-const METADATA_FILES = new Set(["catalog.yaml", "README.md"]);
+/**
+ * Files of an example the site does not list: they are the page itself, or,
+ * for TUTORIAL.md, the stack's tutorial page.
+ */
+const METADATA_FILES = new Set(["catalog.yaml", "README.md", "TUTORIAL.md"]);
 
 /** Directory of one example, relative to the repository root. */
 export function exampleDir(

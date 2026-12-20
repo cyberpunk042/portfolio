@@ -68,7 +68,13 @@ resource "github_organization_ruleset" "security_baseline" {
 
     # The organisation's security workflow runs on every pull request, from
     # the central repository, whatever the repository's own workflows do.
+    # Creating a repository or a branch has no pull request for it to run on;
+    # without do_not_enforce_on_create, GitHub refuses the creation itself
+    # (GitHub Docs, "Troubleshooting rules", Blocking repository creation).
+    # Merges into the default branch still need the workflow to pass.
     required_workflows {
+      do_not_enforce_on_create = true
+
       required_workflow {
         repository_id = var.required_workflow.repository_id
         path          = var.required_workflow.path

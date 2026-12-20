@@ -36,6 +36,7 @@ The model itself also changes: providers ship new versions, and a new version is
 | Know what a run costs and what bounds it | §3.9 |
 | Know what protects it | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/llmops/enterprise/TUTORIAL.md) |
 | Upgrade a model, review a proposal, react to a red-team failure, roll back | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

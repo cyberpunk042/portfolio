@@ -35,6 +35,7 @@ One workflow, [`.github/workflows/security.yml`](./.github/workflows/security.ym
 | Understand what each scanner does and what makes it fail | §3 |
 | Know how the pipeline itself is protected | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/devsecops/startup/TUTORIAL.md) |
 | Handle a finding, a false alarm or an accepted risk | §7 |
 | Know why free tools were chosen over GitHub's paid ones | §8 |
 | Know what was tested, and what was not | §10 |

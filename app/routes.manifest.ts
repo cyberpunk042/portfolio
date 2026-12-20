@@ -83,6 +83,19 @@ export function infrastructurePath(
   return `${localePrefix(locale)}/infrastructure/${discipline}${tier ? `/${tier}` : ""}`;
 }
 
+/**
+ * A stack's tutorial: "/infrastructure/devops/startup/tutorial". One per
+ * published stack (TUTORIAL.md beside its README; tests/tutorials.test.ts),
+ * covering the stack and the pipeline it is paired with.
+ */
+export function tutorialPath(
+  locale: Locale,
+  discipline: string,
+  tier: string,
+): string {
+  return `${infrastructurePath(locale, discipline, tier)}/tutorial`;
+}
+
 /** Locale encoded in an app-relative pathname (basename already stripped). */
 export function localeFromPathname(pathname: string): Locale {
   const first = pathname.split("/").filter(Boolean)[0];
@@ -119,6 +132,9 @@ export const prerenderPaths: string[] = LOCALES.flatMap((locale) => [
   // Only published stacks: an unpublished one has no page, not an empty page.
   ...INFRA_DISCIPLINES.flatMap((d) => [
     infrastructurePath(locale, d),
-    ...INFRA_STACKS[d].map((t) => infrastructurePath(locale, d, t)),
+    ...INFRA_STACKS[d].flatMap((t) => [
+      infrastructurePath(locale, d, t),
+      tutorialPath(locale, d, t),
+    ]),
   ]),
 ]);

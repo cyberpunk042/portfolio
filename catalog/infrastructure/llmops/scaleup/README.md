@@ -54,6 +54,7 @@ Here both environments come from one module, and each GitHub environment unlocks
 | Understand the gateway, the models, the content filter and the app | §3.5–3.8 |
 | Know which identity can do what, and from where | §4 |
 | Set it up | §5, then §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change a model, a limit, a reviewer; add a client | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |
@@ -260,7 +261,7 @@ Each GitHub environment unlocks exactly one identity, because each identity's on
 | Repository variables `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_LOCATION`, `AZURE_NAME`, `AZURE_UNIQUE_SUFFIX`, `TF_STATE_STORAGE`, `API_CLIENT_ID_STAGING`, `API_CLIENT_ID_PRODUCTION` | Written by the bootstrap; read by [`_root.yml`](./.github/workflows/_root.yml) as `ARM_*` and `TF_VAR_*` |
 | Repository variables `ACR_LOGIN_SERVER`, `CHAT_DEPLOYMENT`, `EMBEDDING_DEPLOYMENT`, `JUDGE_DEPLOYMENT`, `JUDGE_IS_REASONING_MODEL` | Written by the bootstrap; read by the pipeline |
 | `AZURE_CLIENT_ID` in each of the 7 GitHub environments | Written by the bootstrap: the one identity that environment unlocks. Every job reads the same name and gets its environment's identity |
-| Environment variables `RESOURCE_GROUP`, `CONTAINER_APP_NAME`, `GATEWAY_URL`, `SEARCH_ENDPOINT`, `AZURE_AI_PROJECT_ENDPOINT`, `API_SCOPE`, `RUNTIME_CLIENT_ID`, `TRACE_SAMPLE_RATE`, `LOG_ANALYTICS_WORKSPACE_NAME` | Written by the bootstrap into `evaluation` and `staging` (staging's values) and into `evaluation-production` and `production` (production's) |
+| Environment variables `RESOURCE_GROUP`, `CONTAINER_APP_NAME`, `GATEWAY_URL`, `SEARCH_ENDPOINT`, `AZURE_AI_PROJECT_ENDPOINT`, `API_SCOPE`, `RUNTIME_CLIENT_ID`, `TRACE_SAMPLE_RATE`, `LOG_ANALYTICS_WORKSPACE_NAME` | Written by the bootstrap into `infra-staging`, `evaluation` and `staging` (staging's values) and into `infra-production`, `evaluation-production` and `production` (production's) |
 | GitHub environment names | Fixed: they are part of the trusted subjects. Renaming one means changing `github.tf` and re-applying the bootstrap |
 | Check names in the ruleset | `required_checks` in the bootstrap: the job names `Lint & tests`, `Index (build and retrieval gate)`, `Evaluation gate` and `terraform-ok`. Rename a job, rename it there |
 | Sizes, limits and contacts | Each environment's `main.tf`, reviewed like code; the contacts are example values (§6, "Values to replace") |

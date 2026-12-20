@@ -59,6 +59,7 @@ The Google Cloud, GitHub and Kubernetes side of the [MLOps — Enterprise pipeli
 | Know what it protects against, and what risks remain | §4 |
 | Lay out your repository | §5 |
 | Set it up, step by step | §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change it, upgrade it, recover it | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |
@@ -419,7 +420,7 @@ Then delete the downloaded `.pem` files. The key reaches the cluster within the 
 
 - **The pipeline's writer App.** Create an App with Contents **read and write** on the GitOps repository only.
   - Put its client ID in [`ml/github/terraform.tfvars`](./ml/github/terraform.tfvars); it becomes the ML repository's `GITOPS_APP_CLIENT_ID`.
-  - Add its private key as the ML repository's secret `GITOPS_APP_PRIVATE_KEY`, by hand. Terraform never sees it.
+  - Add its private key as the secret `GITOPS_APP_PRIVATE_KEY` on the ML repository's `staging` and `production` environments, by hand: the only jobs that commit to the GitOps repository run there. Terraform never sees it.
 - **Argo CD's reader.** Create an App with Contents **read** on the GitOps repository. Create its repository credential in the `argocd` namespace (the `argocd_namespace` output), through the DNS endpoint ([Argo CD: declarative setup](https://github.com/argoproj/argo-cd/blob/v3.6.6/docs/operator-manual/declarative-setup.md)):
 
   ```bash
@@ -450,10 +451,14 @@ They are not Terraform here: the platform team reviews and upgrades them in the 
 
 ### 6.6 First apply, in order
 
+The in-cluster roots (`training/runners`, `serving/platform`) read their cluster even to plan. Before the cluster exists, a pull request that touches one of them fails its plan, and `terraform-ok` with it. So each cluster is applied first, and the in-cluster root's App IDs follow in a pull request:
+
 1. `bootstrap` (§6.1).
-2. `training/cluster` and `training/runners`: merge any change to `main`, or run `terraform.yml` manually. Add the training key (§6.3).
-3. `production.yml` with roots `ml-and-serving`, which applies `ml/platform`, `ml/github`, `serving/cluster` and `serving/platform` in that order. Add the serving key (§6.3), the GitOps secrets (§6.4) and the add-ons (§6.5).
-4. In the ML repository, run the pipeline's first data import ([pipeline §6](../../../pipelines/mlops/enterprise/README.md#6-one-time-setup)).
+2. Run `terraform.yml` manually on `main`: it applies `training/cluster`. `training/runners` stops at **No example values left**, as intended.
+3. A pull request with `training/runners/terraform.tfvars` (§6.3). On merge, `training/runners` is applied. Add the training key (§6.3).
+4. A pull request with `ml/github/terraform.tfvars` (§6.4), then `production.yml` with roots `ml-and-serving`: it applies `ml/platform`, `ml/github` and `serving/cluster`, and `serving/platform` stops at **No example values left**.
+5. A pull request with `serving/platform/terraform.tfvars` (§6.3), then `production.yml` with roots `serving`. Add the serving key (§6.3), the GitOps secrets (§6.4) and the add-ons (§6.5).
+6. In the ML repository, run the pipeline's first data import ([pipeline §6](../../../pipelines/mlops/enterprise/README.md#6-one-time-setup)).
 
 ---
 
