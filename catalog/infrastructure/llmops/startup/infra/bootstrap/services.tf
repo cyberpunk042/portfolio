@@ -7,7 +7,7 @@ locals {
     "Microsoft.CognitiveServices",   # Foundry resource, project, deployments
     "Microsoft.Consumption",         # budget
     "Microsoft.ContainerRegistry",   # registry
-    "Microsoft.Insights",            # diagnostic settings (the app's logs)
+    "Microsoft.Insights",            # diagnostic settings (the app's logs, the state's access logs)
     "Microsoft.ManagedIdentity",     # user-assigned identities
     "Microsoft.OperationalInsights", # Log Analytics
     "Microsoft.Storage",             # Terraform state

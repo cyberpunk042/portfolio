@@ -140,6 +140,7 @@ flowchart TB
 - **Durability.** Versioning keeps every previous state; deleted blobs and containers can be recovered for 30 days.
 - **Redundancy and encryption.** GZRS replication and infrastructure (double) encryption.
 - **Protection from deletion.** A `CanNotDelete` lock, plus `prevent_destroy` on the account and the container.
+- **Access logs** ([`audit.tf`](./infra/bootstrap/audit.tf)). Every read, write and delete on the state's blobs is logged: who, which operation, which blob, when, with what result. The logs go through an Azure Monitor diagnostic setting into the `StorageBlobLogs` table of a workspace of their own, `log-<name>-tfstate`, in the state group, kept 90 days by default (`state_log_retention_days`). The workspace accepts Entra ID only and has its own `CanNotDelete` lock. `tf-apply` can read these logs (it has Reader on the state group) but can neither change the setting nor delete them.
 
 **Two resource groups.** `rg-<name>-tfstate` holds the state and the CI identities; only administrators change it. `rg-<name>` holds the application, and is all that `tf-apply` can write to. So the identity that applies changes can neither delete its own state nor edit its own trust.
 
@@ -252,10 +253,9 @@ This one resource uses azapi, because azurerm 5.16 has no resource for `authConf
 **Residual risks, stated:**
 - **Foundry User includes `listKeys`.** The evaluation identity needs this role for the safety evaluators, and the role includes permission to list the resource's keys. Keys are off, so they open nothing. A test fails if `local_auth_enabled` is ever set back to true.
 - **Public network endpoints.** The Foundry resource, the registry, the state account and the app are reachable from the internet. Every one of them requires an Entra ID token. GitHub-hosted runners have no fixed addresses, so firewall rules would not help at this tier. Private endpoints and private runners are the Enterprise tier.
-- **State reads are not logged.** The classic Storage Analytics logs need shared keys, which are off. Writes are traceable through blob versions.
 - **The first revision is the placeholder image** until the pipeline's first release (§3.2).
 
-Accepted Trivy findings are inline next to the resource, with these reasons: `AZU-0012` (network rules), `AZU-0057` (classic logging) and `AZU-0060` (customer-managed keys).
+Accepted Trivy findings are inline next to the resource, with these reasons: `AZU-0012` (network rules), `AZU-0057` (classic logging: the state's access is logged through Azure Monitor instead, §3.1) and `AZU-0060` (customer-managed keys).
 
 ---
 
@@ -388,10 +388,10 @@ Require review and the `Format, validate, test, lint, scan` and `Plan` checks.
 
 **Validated:**
 - `terraform fmt` and `terraform validate` pass on both roots against azurerm 5.16.0, azuread 3.10.0 and azapi 2.14.0, including the azapi body against its embedded schema. A misspelled property was tried and rejected.
-- `terraform test` with mock providers: **9 bootstrap tests** and **8 application tests**. They cover:
+- `terraform test` with mock providers: **11 bootstrap tests** and **8 application tests**. They cover:
   - exact subjects in both formats, no wildcard, and no write identity usable from a pull request;
   - every role GUID in both clauses of the condition, and that Owner cannot be made grantable;
-  - the state account's settings;
+  - the state account's settings, and that its reads, writes and deletes are logged to a locked workspace in the state group;
   - the API's app role requirement and token version;
   - keys off, `NoAutoUpgrade`, the separate judge, and the authentication settings;
   - that the roles are exactly the grantable ones;
@@ -413,6 +413,7 @@ Require review and the `Format, validate, test, lint, scan` and `Plan` checks.
 |---|---|
 | [`.github/workflows/terraform.yml`](./.github/workflows/terraform.yml) | Check, plan on pull requests, apply from `main` |
 | [`infra/bootstrap/state.tf`](./infra/bootstrap/state.tf) | State group, account and container (imported), application group, delete lock |
+| [`infra/bootstrap/audit.tf`](./infra/bootstrap/audit.tf) | The state's access logs: workspace, diagnostic setting, delete lock |
 | [`infra/bootstrap/main.tf`](./infra/bootstrap/main.tf) | The four CI identities and their federated credentials |
 | [`infra/bootstrap/iam.tf`](./infra/bootstrap/iam.tf) | CI roles, with the role-assignment condition |
 | [`infra/bootstrap/api.tf`](./infra/bootstrap/api.tf) | The API's Entra ID application, app role and assignment |

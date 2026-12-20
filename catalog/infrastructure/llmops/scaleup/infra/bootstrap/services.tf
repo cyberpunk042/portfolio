@@ -8,7 +8,7 @@ locals {
     "Microsoft.CognitiveServices",   # Foundry resource, project, deployments, content filters
     "Microsoft.Consumption",         # budgets
     "Microsoft.ContainerRegistry",   # registry
-    "Microsoft.Insights",            # Application Insights (the gateway's token metrics)
+    "Microsoft.Insights",            # Application Insights, diagnostic settings (the state's access logs)
     "Microsoft.ManagedIdentity",     # user-assigned identities
     "Microsoft.OperationalInsights", # Log Analytics
     "Microsoft.Search",              # Azure AI Search

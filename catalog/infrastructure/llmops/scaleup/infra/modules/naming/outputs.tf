@@ -3,6 +3,11 @@ output "state_resource_group" {
   value       = "rg-${var.name}-tfstate"
 }
 
+output "state_workspace" {
+  description = "Log Analytics workspace that holds the Terraform state's access logs (bootstrap)."
+  value       = "log-${var.name}-tfstate"
+}
+
 output "shared_resource_group" {
   description = "Resource group of what both environments share: the identities and the registry."
   value       = "rg-${var.name}-shared"

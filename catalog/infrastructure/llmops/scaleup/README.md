@@ -151,6 +151,7 @@ flowchart TB
 | File | Creates | Why here |
 |---|---|---|
 | [`state.tf`](./infra/bootstrap/state.tf) | The state account (adopted with `import`), containers `tfstate` (bootstrap), `tfstate-staging`, `tfstate-production`, a delete lock | One container per root lets one role per container keep staging's identity out of production's state |
+| [`audit.tf`](./infra/bootstrap/audit.tf) | The state's access logs: every read, write and delete on its blobs, through an Azure Monitor diagnostic setting, into the `StorageBlobLogs` table of workspace `log-<name>-tfstate` (90 days by default, `state_log_retention_days`); Entra ID only; a delete lock | In the state group, where only administrators write: the identities that read and write the state can read these logs (tf-plan has Reader there) but cannot change or delete them |
 | [`main.tf`](./infra/bootstrap/main.tf) | Resource groups; the 9 identities; one federated credential per pipeline identity | Identities live in `shared`, where the apply identities have only Reader, so none can change its own trust |
 | [`iam.tf`](./infra/bootstrap/iam.tf) | Group- and state-level roles (§4) | The apply identities cannot grant these |
 | [`registry.tf`](./infra/bootstrap/registry.tf) | ACR Basic, admin user and anonymous pull off; AcrPush for deploy-staging, AcrPull for each runtime identity | Built once in staging, pulled by digest in both |
@@ -410,7 +411,7 @@ Replace each value with your own and delete its `# EXAMPLE` comment. The sizes i
 
 **Accepted findings and limitations:**
 - Public network access on Foundry, Search, the gateway, the app and the state account, each protected by Entra ID. GitHub-hosted runners have no fixed addresses; private networking is the Enterprise tier.
-- The state account's reads are not logged at this tier (a Trivy finding on storage logging, accepted inline with the reason). Writes are traceable through blob versions.
+- Trivy's storage logging finding (`AZU-0057`) is accepted inline: it only recognises the classic Storage Analytics settings, while the state's reads, writes and deletes are logged through Azure Monitor (`audit.tf`).
 - The CI identity can call the model deployments directly (§8).
 - An administrator of the repository and the subscription can change the bootstrap. This tier makes the change visible and reviewable; it does not make it impossible.
 
