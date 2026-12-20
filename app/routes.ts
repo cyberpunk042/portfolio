@@ -34,6 +34,9 @@ function localeRoutes(locale: Locale) {
     route("infrastructure/:discipline/:tier", "routes/stack.tsx", {
       id: id("stack"),
     }),
+    route("infrastructure/:discipline/:tier/tutorial", "routes/tutorial.tsx", {
+      id: id("tutorial"),
+    }),
     route("projects", "routes/projects.tsx", { id: id("projects") }),
     route("projects/:slug", "routes/project.tsx", { id: id("project") }),
     route("experience", "routes/experience.tsx", { id: id("experience") }),

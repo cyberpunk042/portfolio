@@ -81,19 +81,26 @@ export function ReadmeSection({
   ui,
   locale,
   html,
+  id = "readme",
+  title = ui.readme,
+  languageNote = ui.readmeLanguageNote,
 }: {
   ui: CatalogUi;
   locale: string;
   html: string;
+  /** Another rendered document (a stack's tutorial): its own id and title. */
+  id?: string;
+  title?: string;
+  languageNote?: string;
 }) {
   const body = useRef<HTMLDivElement>(null);
   useRouterLinks(body);
   return (
-    <section id="readme" className="section" aria-labelledby="readme-title">
-      <h2 id="readme-title">{ui.readme}</h2>
-      {ui.readmeLanguageNote ? (
+    <section id={id} className="section" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      {languageNote ? (
         <p className="callout callout--info" lang={locale}>
-          {ui.readmeLanguageNote}
+          {languageNote}
         </p>
       ) : null}
       {/* Produced at build time from the repository README by

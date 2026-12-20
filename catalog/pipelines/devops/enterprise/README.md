@@ -51,6 +51,7 @@ What changes from [Scale-up](../scaleup/README.md):
 | Understand each workflow step by step | §3 (3.1 to 3.6) |
 | Know what protects it | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/devops/enterprise/TUTORIAL.md) |
 | Run it day to day, including emergencies | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

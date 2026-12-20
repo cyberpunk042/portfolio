@@ -49,6 +49,7 @@ Written as code, every one of these settings is reviewed, tested and recreated i
 | Understand each resource and its settings | §3 |
 | Know what protects it, and what is accepted | §4 |
 | Set it up | §5, then §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change a model, add a client, roll back | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

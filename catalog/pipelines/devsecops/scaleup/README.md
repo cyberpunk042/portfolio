@@ -44,6 +44,7 @@ What changes from [Startup](../startup/README.md):
 | Understand each scan and what makes it fail | §3 |
 | Know how the pipeline itself is protected | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/devsecops/scaleup/TUTORIAL.md) |
 | Handle findings and false alarms | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

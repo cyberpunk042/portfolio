@@ -69,6 +69,7 @@ This tier keeps everything from [Scale-up](../scaleup/README.md): DVC, champion/
 | Understand drift and automatic retraining | §3.8 |
 | Know what protects it | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/mlops/enterprise/TUTORIAL.md) |
 | Run it day to day, including rollbacks | §7 |
 | Know what was tested, and what was not | §10 |
 

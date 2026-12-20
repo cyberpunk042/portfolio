@@ -137,6 +137,8 @@ function fixtureRepo(): string {
     "catalog/pipelines/devops/startup/.github/workflows/ci.yml",
     "catalog/pipelines/devops/scaleup/README.md",
     "catalog/infrastructure/mlops/enterprise/bootstrap/main.tf",
+    "catalog/infrastructure/mlops/enterprise/README.md",
+    "catalog/infrastructure/mlops/enterprise/TUTORIAL.md",
     "docs/catalog/iac-design.md",
   ]) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
@@ -150,6 +152,7 @@ const CONTEXT = {
   blobRoot: "https://github.com/o/r/blob/main",
   base: "/portfolio",
   files: [".github/workflows/ci.yml"],
+  document: "README.md" as const,
 };
 
 describe("README rendering", () => {
@@ -202,6 +205,42 @@ describe("README rendering", () => {
     expect(html.en).toContain('href="https://example.com" rel="noreferrer"');
   });
 
+  it("sends tutorial links to the tutorial page, and a tutorial's links to its stack's page", async () => {
+    // A README linking to a stack's tutorial.
+    const fromReadme = await renderReadme(
+      "[tutorial](../../../infrastructure/mlops/enterprise/TUTORIAL.md#4-sign-in)",
+      { ...CONTEXT, root: fixtureRepo() },
+    );
+    expect(fromReadme.html.en).toContain(
+      'href="/portfolio/infrastructure/mlops/enterprise/tutorial#4-sign-in"',
+    );
+    expect(fromReadme.html.fr).toContain(
+      'href="/portfolio/fr/infrastructure/mlops/enterprise/tutorial#4-sign-in"',
+    );
+    // The tutorial itself: its stack's README and files are on another page.
+    const { html } = await renderReadme(
+      [
+        "[readme](./README.md#6-one-time-setup)",
+        "[file](./bootstrap/main.tf)",
+        "[self](./TUTORIAL.md#appendix)",
+      ].join("\n\n"),
+      {
+        ...CONTEXT,
+        dir: "catalog/infrastructure/mlops/enterprise",
+        files: ["bootstrap/main.tf"],
+        document: "TUTORIAL.md",
+        root: fixtureRepo(),
+      },
+    );
+    expect(html.en).toContain(
+      'href="/portfolio/infrastructure/mlops/enterprise#6-one-time-setup"',
+    );
+    expect(html.en).toContain(
+      'href="/portfolio/infrastructure/mlops/enterprise#file-bootstrap-main-tf"',
+    );
+    expect(html.en).toContain('href="#appendix"');
+  });
+
   it("fails the build on a link to a file that does not exist", async () => {
     await expect(
       renderReadme("[gone](./missing.tf)", {
@@ -226,8 +265,10 @@ describe("README links across the catalogue (UX-15)", () => {
         readme: { html: Record<Locale, string> };
         files: { path: string }[];
       },
+      // The page's own section ids, besides the document's headings.
+      sections = ["readme", "files"],
     ) => {
-      const ids = new Set(["readme", "files"]);
+      const ids = new Set(sections);
       for (const m of example.readme.html.en.matchAll(/ id="([^"]+)"/g))
         ids.add(m[1] ?? "");
       for (const f of example.files) {
@@ -243,7 +284,14 @@ describe("README links across the catalogue (UX-15)", () => {
     for (const d of INFRA_DISCIPLINES)
       for (const t of INFRA_STACKS[d]) {
         const stack = infra.stacks[d]?.[t];
-        if (stack) add(`/infrastructure/${d}/${t}`, stack);
+        if (!stack) continue;
+        add(`/infrastructure/${d}/${t}`, stack);
+        // The tutorial's page: its own headings, no Files section.
+        add(
+          `/infrastructure/${d}/${t}/tutorial`,
+          { readme: stack.tutorial, files: [] },
+          ["overview", "tutorial"],
+        );
       }
 
     let internal = 0;
@@ -253,8 +301,13 @@ describe("README links across the catalogue (UX-15)", () => {
         const prefix = locale === "en" ? "/portfolio" : `/portfolio/${locale}`;
         for (const m of html[locale].matchAll(/<a href="([^"]+)"/g)) {
           const href = m[1] ?? "";
-          // Only files the site does not show (catalog.yaml) may stay on GitHub.
-          if (/\/blob\/main\/catalog\/(?!.*\/catalog\.yaml(#|$))/.test(href))
+          // Only files the site does not show (an example's catalog.yaml, the
+          // starters under catalog/starters/) may stay on GitHub.
+          if (
+            /\/blob\/main\/catalog\/(pipelines|infrastructure)\/(?!.*\/catalog\.yaml(#|$))/.test(
+              href,
+            )
+          )
             broken.push(
               `${page}: GitHub link to a file the site shows ${href}`,
             );

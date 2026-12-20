@@ -51,6 +51,8 @@ export interface RootInventory {
 export interface Stack {
   meta: StackFile;
   readme: RenderedReadme;
+  /** TUTORIAL.md: setting up this stack and its pipeline, step by step. */
+  tutorial: RenderedReadme;
   graphs: WorkflowGraph[];
   files: CatalogFile[];
   inventory: RootInventory[];
@@ -152,6 +154,10 @@ async function loadStack(discipline: DisciplineFile, tier: Tier): Promise<Stack>
   return {
     meta,
     readme: await renderReadme(await readFile(path.join(dir, "README.md"), "utf8"), readmeContext(repoPath, files)),
+    tutorial: await renderReadme(
+      await readFile(path.join(dir, "TUTORIAL.md"), "utf8"),
+      readmeContext(repoPath, files, "TUTORIAL.md"),
+    ),
     graphs,
     files,
     inventory,

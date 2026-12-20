@@ -66,6 +66,7 @@ It grows out of [DevSecOps · Scale-up](../scaleup/README.md): what that stack d
 | Know what it protects against, and what risks remain | §4 |
 | Lay out your repository | §5 |
 | Set it up, step by step | §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change it, upgrade it, recover it | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

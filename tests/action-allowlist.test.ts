@@ -16,17 +16,24 @@ const PIPELINE = path.join(CATALOG, "pipelines/devsecops/enterprise");
 
 function defaultPatterns(): string[] {
   const tf = readFileSync(path.join(STACK, "github/variables.tf"), "utf8");
-  const block = /variable "allowed_action_patterns" \{[\s\S]*?default = \[([\s\S]*?)\]/.exec(tf);
+  const block =
+    /variable "allowed_action_patterns" \{[\s\S]*?default = \[([\s\S]*?)\]/.exec(
+      tf,
+    );
   if (!block) throw new Error("allowed_action_patterns default not found");
-  return [...block[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+  return [...(block[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
 }
 
 function actionsUsed(dir: string): string[] {
   const wf = path.join(dir, ".github/workflows");
   return readdirSync(wf)
     .filter((f) => /\.ya?ml$/.test(f))
-    .flatMap((f) => [...readFileSync(path.join(wf, f), "utf8").matchAll(/uses:\s*([\w.-]+\/[\w./-]+)@/g)])
-    .map((m) => m[1]!)
+    .flatMap((f) => [
+      ...readFileSync(path.join(wf, f), "utf8").matchAll(
+        /uses:\s*([\w.-]+\/[\w./-]+)@/g,
+      ),
+    ])
+    .map((m) => m[1] ?? "")
     .filter((a) => !a.startsWith("./"));
 }
 
@@ -34,8 +41,10 @@ function actionsUsed(dir: string): string[] {
 function allowed(action: string, patterns: readonly string[]): boolean {
   if (/^(actions|github)\//.test(action)) return true; // GitHub's own: allowed by the policy itself
   return patterns.some((p) => {
-    const target = p.split("@")[0]!;
-    const re = new RegExp(`^${target.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
+    const target = p.split("@")[0] ?? p;
+    const re = new RegExp(
+      `^${target.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`,
+    );
     return re.test(action);
   });
 }
@@ -44,12 +53,16 @@ describe("DevSecOps · Enterprise action allow-list", () => {
   const patterns = defaultPatterns();
 
   it("admits every outside action the pipeline and the stack use", () => {
-    const used = [...new Set([...actionsUsed(PIPELINE), ...actionsUsed(STACK)])].sort();
+    const used = [
+      ...new Set([...actionsUsed(PIPELINE), ...actionsUsed(STACK)]),
+    ].sort();
     expect(used.length).toBeGreaterThan(5);
     expect(used.filter((a) => !allowed(a, patterns))).toEqual([]);
   });
 
   it("lists only exact owner/repo patterns, no owner-wide wildcard", () => {
-    expect(patterns.filter((p) => !/^[\w.-]+\/[\w.-]+@\*$/.test(p))).toEqual([]);
+    expect(patterns.filter((p) => !/^[\w.-]+\/[\w.-]+@\*$/.test(p))).toEqual(
+      [],
+    );
   });
 });

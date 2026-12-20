@@ -35,6 +35,7 @@ What changes from [Startup](../startup/README.md):
 | Understand each job and why it is there | §3 |
 | Know what protects it | §4 |
 | Set it up | §5, then §6 |
+| Set it up with its infrastructure, in order, with every value and the command that gives it | [The tutorial](../../../infrastructure/devops/scaleup/TUTORIAL.md) |
 | Run it day to day | §7 |
 | Know why it is built this way and not another | §8 |
 | Know what was tested, and what was not | §10 |

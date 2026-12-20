@@ -68,6 +68,7 @@ Here the network is applied by an administrator and the environments can only at
 | Understand the gateway, the models and the app | §3.7–3.8 |
 | Know which identity can do what, and what Azure refuses | §4 |
 | Set it up | §5, then §6 |
+| Set it up in your accounts, in order, with every value and the command that gives it | [The tutorial](./TUTORIAL.md) |
 | Change a model, a limit, a reviewer; add a client | §7 |
 | Know why it is built this way, and where it departs from the design | §8 |
 | Know what was tested, and what was not | §10 |

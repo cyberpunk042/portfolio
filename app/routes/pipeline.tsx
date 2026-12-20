@@ -15,7 +15,12 @@ import { pageContext } from "../content/index.server";
 import { UI } from "../i18n/ui";
 import { pageMeta } from "../lib/seo";
 import { breadcrumbTrail } from "../lib/breadcrumbs";
-import { infrastructurePath, pagePath, pipelinePath } from "../routes.manifest";
+import {
+  infrastructurePath,
+  pagePath,
+  pipelinePath,
+  tutorialPath,
+} from "../routes.manifest";
 import highlightStyles from "@wooorm/starry-night/style/both?url";
 import type { Route } from "./+types/pipeline";
 
@@ -136,6 +141,16 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
                   {tier.label} — {tier.summary}
                 </dd>
               </div>
+              {hasInfrastructure ? (
+                <div>
+                  <dt>{UI[locale].infra.tutorial.title}</dt>
+                  <dd>
+                    <Link to={tutorialPath(locale, discipline.id, tier.id)}>
+                      {UI[locale].infra.tutorial.link} →
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>{UI[locale].projects.status}</dt>
                 <dd>{ui.status[status]}</dd>
