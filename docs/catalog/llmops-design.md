@@ -5,7 +5,7 @@
 | **Scope**      | A fourth discipline, LLMOps: three GitHub Actions pipelines and three Terraform stacks on Azure (Startup, Scale-up, Enterprise), and their pages on the site            |
 | **Builds on**  | The pipeline catalogue ([`catalog/pipelines/`](../../catalog/pipelines)), the IaC design ([`iac-design.md`](iac-design.md)) and the MLOps examples it extends            |
 | **Date**       | 2026-12-19                                                                                                                                                               |
-| **Status**     | Proposed. Nothing in this document is implemented yet; each tier ships in its own pull request once this design is accepted                                             |
+| **Status**     | Implemented: each tier shipped in its own pull request. Where the code differs from this design, §8.2–8.4 record it                                                     |
 
 ## 1. Goal
 
@@ -253,6 +253,24 @@ Same purpose as §8.2.
 | Container Apps logs to Log Analytics through the `log-analytics` destination | `logs_destination = "azure-monitor"` and a diagnostic setting into the resource-specific tables | Microsoft's migration guide: the `log-analytics` destination writes with the workspace's shared key through the HTTP Data Collector API, whose support ended on 14 September 2026, and the workspaces here have local authentication off. The Startup stack now does the same |
 | Terraform owns the container app | The release script owns each revision's image and settings after the first apply (`ignore_changes`); Terraform owns the rest | A release is a revision: image, index and settings must move and roll back together |
 | One state container (as at Startup) | One container per root: `tfstate`, `tfstate-staging`, `tfstate-production` | One role per container keeps staging's apply identity out of production's state |
+
+### 8.4 Enterprise: where the implementation differs from this design
+
+Same purpose as §8.2.
+
+| Design | Implemented | Why |
+|---|---|---|
+| `llm-content-safety` in API Management (§3.2, §4) | Two `send-request` calls from the gateway policy to Content Safety, signed in with `authentication-managed-identity`: Prompt Shields on the question (user prompt) and the retrieved sources (a document), the four harm categories on the whole message. Fails closed (503) if Content Safety does not answer | `llm-content-safety` reaches Content Safety through an API Management backend whose credentials must be a managed identity. Neither azurerm 5.16 nor any API Management schema in azapi 2.14 can set one on a backend, and keys are off. `send-request` is GA and makes the same two calls. The cost: the policy finds the question and the sources by the prompt's markers, which the pipeline's tests pin |
+| Key Vault with public network access disabled and a private endpoint (§3.2) | No Key Vault | Nothing in the stack is a secret: every identity is managed, every service keyless, the gateway needs no subscription key. A vault with nothing in it is one more resource to secure |
+| Azure Policy: deny public network access, require private endpoints (§3.2) | Built-in definitions with the Deny effect: AI Services and Search public access, AI Services and Search keys, Container Apps outside a network (each environment's subscription); registries with public access (shared subscription) | The built-ins refuse the public setting itself, which leaves a private endpoint as the only way in. Conftest checks the rest on every plan |
+| Every data plane private | All but the logs and the state. Log Analytics and Application Insights ingest on their public endpoints (Entra ID only). The state account is public with Entra ID only, shared keys and SAS off, every access logged | Private ingestion needs an Azure Monitor Private Link Scope, whose DNS zones are global to every network that uses them: it belongs to a hub network this stack does not own. Terraform talks only to Azure Resource Manager and the state, so its jobs run on standard runners, from which the state must stay reachable |
+| The gateway private from creation | Its public endpoint is on for a new environment's first apply and turned off by the second | Azure refuses to create an API Management Standard v2 instance with public network access disabled; it accepts the change once the private endpoint exists. Conftest warns while it is on |
+| A subnet for GitHub-hosted runners (§3.2, §6.7) | The subnet, its security group, a NAT gateway with a static address and the `GitHub.Network/networkSettings` resource in Terraform. The GitHub network configuration and the runner groups are created by an organisation owner | The GitHub provider 6.13 has no resource for a hosted network configuration, and its runner group resource cannot attach one |
+| Subscriptions per environment, **ticketed production** (§4) | Three subscriptions (shared, staging, production). Production is gated by two GitHub environments with reviewers, `model-risk` and `production`, neither bypassable by an administrator. No ticket check | A ticket check needs a change system to ask. GitHub's custom deployment protection rules are where it goes; both READMEs say so |
+| Budgets per subscription (§4) | A budget alert on each environment's resource group, the gateway's monthly token limits per caller, and a hard token budget per pipeline run | The environment group holds every usage-priced resource. The network group (NAT gateway, its address, DNS zones, the registry's endpoint) costs a fixed amount and has no alert |
+| Evaluation dataset of several hundred rows (§4) | 153 rows, as at Scale-up, plus a frozen holdout of 60 rows owned by model risk; the closed loop proposes more from production | Every row is checked by hand against nine documents; more rows from the same documents would add cost, not coverage. The holdout is what the larger set was meant to protect |
+| The README shows how to run `RedTeam` as a report beside the gate (§6.5), and how to add the semantic cache safely (§6.6) | Neither is shown | Both would document a path the example neither runs nor tests. §6.5 and §6.6 give the reasons; the pipeline README explains why PyRIT is used directly |
+| Content safety in the gateway in front of the model's own filters (§3.1) | As designed; the harm check reads the whole message, not only the question | A test showed that faking the question marker could move text out of a question-only harm check. Reading the whole message closes that gap |
 
 ## Sources
 

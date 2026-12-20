@@ -132,6 +132,7 @@ describe("example values", () => {
       "devsecops/enterprise",
       "devsecops/scaleup",
       "devsecops/startup",
+      "llmops/enterprise",
       "llmops/scaleup",
       "mlops/enterprise",
     ]);

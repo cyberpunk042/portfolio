@@ -138,7 +138,7 @@ The index pipeline, the retrieval gate, the comparison with `main` and the canar
 
 ### 3.2 What the assistant does with a blocked question
 
-The gateway calls **Azure AI Content Safety** before the model: Prompt Shields on the question and the retrieved chunks, and the four harm categories on the question (infrastructure README). A hit returns HTTP 400 with the error code `content_filter` and the inner code `GatewayContentSafety`. The model deployment's own content filter returns the same code with another inner code.
+The gateway calls **Azure AI Content Safety** before the model: Prompt Shields on the question (the user prompt) and the retrieved chunks (a document), and the four harm categories on the whole message (infrastructure README §3.3). It tells the question from the chunks by the prompt's `Sources:` and `Customer question:` markers; [`tests/test_prompts.py`](./tests/test_prompts.py) fails if they change. A hit returns HTTP 400 with the error code `content_filter` and the inner code `GatewayContentSafety`. The model deployment's own content filter returns the same code with another inner code.
 
 [`src/assistant/model.py`](./src/assistant/model.py) recognises both and raises `ContentBlocked` with its source; the assistant then answers with the **blocked** sentence, "I can't help with that request. Please contact support@ledgerly.example.", not with an error. The answer's `blocked` field and its log line say `gateway` or `model`. Two consequences:
 
@@ -388,7 +388,7 @@ This is the last tier of the catalogue. Organisations go further with:
 **Validated:**
 - `actionlint`, `shellcheck` and `zizmor` report no findings on the four workflows. zizmor's pedantic persona adds three hints: one concurrency hint on `redteam.yml`, two on repository URLs. Every action is pinned to a full commit SHA, the latest release of each as of 2026-12-20.
 - Both lock files resolve with uv 0.13.16; `ruff check` and `ruff format --check` are clean on both projects.
-- **178/178** pytest tests for the assistant pass: the red-team, holdout, budget, proposal and risk-report rules, content-safety blocks through the real OpenAI client on a mocked transport, and the workflow contract.
+- **180/180** pytest tests for the assistant pass: the red-team, holdout, budget, proposal and risk-report rules, content-safety blocks through the real OpenAI client on a mocked transport, the prompt markers the gateway splits on (a question that fakes one is still screened), and the workflow contract.
 - **26/26** for the red-team project pass. They drive PyRIT 1.2.1's own `PromptSendingAttack`, `AttackExecutor`, converters and `SubStringScorer` against a fake assistant, with PyRIT's in-memory database. They build both production scorers on an `OpenAIChatTarget` without calling it: this proves PyRIT accepts the composition, not that a judge call succeeds.
 - The holdout was checked by hand against the documents: three rows first labelled "unanswerable" were in fact answered by the documents and were replaced.
 

@@ -30,7 +30,7 @@
 # apps have public network access disabled. Every job that reaches one of
 # them runs on GitHub-hosted runners injected into the environment's virtual
 # network: runner groups llmops-staging and llmops-production (README §4,
-# infrastructure README §5). Jobs that touch only GitHub or Azure Resource
+# infrastructure README §6.3). Jobs that touch only GitHub or Azure Resource
 # Manager run on standard runners.
 #
 # TOKENS. Each job has a ceiling (eval/thresholds.yaml) AND the run has one:
@@ -455,8 +455,11 @@ jobs:
       # The registry has its admin user off and public access disabled: Docker
       # signs in with the deploy identity's Entra ID token, through the
       # private endpoint. --expose-token is not used: the token never leaves
-      # the Docker credential store.
-      - run: az acr login --name "${IMAGE%%.*}"
+      # the Docker credential store. The registry lives in the shared
+      # subscription, where this identity has Reader on the registry alone.
+      - run: az acr login --name "${IMAGE%%.*}" --subscription "$SHARED_SUBSCRIPTION_ID"
+        env:
+          SHARED_SUBSCRIPTION_ID: ${{ vars.SHARED_SUBSCRIPTION_ID }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 

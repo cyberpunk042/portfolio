@@ -1,0 +1,51 @@
+id: llmops-enterprise
+discipline: llmops
+tier: enterprise
+pipeline: llmops-enterprise
+title:
+  en: A private RAG assistant on Azure, a subscription per environment, as code
+  fr: Un assistant RAG privé sur Azure, un abonnement par environnement, en code
+summary:
+  en: "The Terraform behind the LLMOps Enterprise pipeline: three subscriptions, a private network per environment that only administrators change, and no public data plane, enforced by Azure Policy. The gateway screens every message with Content Safety before any model reads it. CI runs on GitHub-hosted runners inside the network, and Conftest checks every plan."
+  fr: "Le Terraform derrière le pipeline LLMOps Enterprise : trois abonnements, un réseau privé par environnement que seuls les administrateurs modifient, et aucun plan de données public, ce qu'impose Azure Policy. La passerelle filtre chaque message avec Content Safety avant qu'un modèle le lise. La CI s'exécute sur des exécuteurs hébergés par GitHub dans le réseau, et Conftest vérifie chaque plan."
+why:
+  en: "When security policy forbids public endpoints, the network must be a boundary the environment's own pipeline cannot open, and Azure itself must refuse a public service."
+  fr: "Quand la politique de sécurité interdit les points d'accès publics, le réseau doit être une frontière que le pipeline de l'environnement ne peut pas ouvrir, et Azure lui-même doit refuser un service public."
+tool: terraform
+clouds: [azure]
+status: statically-validated
+entrypoints:
+  - .github/workflows/terraform.yml
+roots:
+  - infra/bootstrap
+  - infra/environments/staging
+  - infra/environments/production
+stack: [Terraform 1.17, azurerm provider 5.16, azuread provider 3.10, azapi provider 2.14, github provider 6.13, Azure Private Link, Azure Policy, Azure NAT Gateway, GitHub-hosted runners with Azure private networking, Azure AI Content Safety, Azure AI Search, Azure API Management, Microsoft Foundry, Azure Container Apps, Azure Container Registry, Entra ID, Azure Storage state, Conftest 0.71, TFLint, Trivy]
+controls:
+  - remote-state
+  - keyless-ci
+  - immutable-trust
+  - environment-bound-trust
+  - split-identities
+  - subscription-per-environment
+  - isolated-environments
+  - bounded-iam-admin
+  - network-boundary
+  - private-data-plane
+  - guardrail-policies
+  - private-runners
+  - keyless-services
+  - llm-gateway
+  - gateway-content-safety
+  - pinned-model
+  - content-filter
+  - entra-endpoint
+  - cost-ceiling
+  - github-settings-as-code
+  - model-risk-gate
+  - code-owner-review
+  - static-checks
+  - policy-as-code
+  - unit-tests
+  - plan-on-pr
+  - reviewed-plan

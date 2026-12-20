@@ -26,7 +26,7 @@ export const PIPELINES: Readonly<Record<Discipline, readonly [Tier, ...Tier[]]>>
   devops: ["startup", "scaleup", "enterprise"],
   devsecops: ["startup", "scaleup", "enterprise"],
   mlops: ["startup", "scaleup", "enterprise"],
-  llmops: ["startup", "scaleup"],
+  llmops: ["startup", "scaleup", "enterprise"],
 };
 
 export function hasPipeline(discipline: Discipline, tier: Tier): boolean {
@@ -43,7 +43,7 @@ export const INFRA_STACKS: Readonly<Record<Discipline, readonly Tier[]>> = {
   devops: ["startup", "scaleup", "enterprise"],
   devsecops: ["startup", "scaleup", "enterprise"],
   mlops: ["startup", "scaleup", "enterprise"],
-  llmops: ["startup", "scaleup"],
+  llmops: ["startup", "scaleup", "enterprise"],
 };
 
 /** Disciplines with at least one published stack, in catalogue order. */

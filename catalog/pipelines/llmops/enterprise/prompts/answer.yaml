@@ -13,6 +13,10 @@
 # Placeholders: {{sources}} (the retrieved chunks, numbered [1], [2], ...)
 # and {{question}}, replaced literally (no format string: documents and
 # questions may contain braces).
+#
+# The gateway's Content Safety step finds the sources and the question by
+# the "Sources:" and "Customer question:" blocks below (infrastructure
+# README §3.3); tests/test_prompts.py fails if they change without it.
 id: answer
 version: 1
 max_completion_tokens: 1200

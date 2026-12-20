@@ -23,3 +23,12 @@ controls:
   - { id: content-filter, label: { en: "Explicit content filter on the assistant's model", fr: "Filtre de contenu explicite sur le modèle de l'assistant" } }
   - { id: github-settings-as-code, label: { en: "GitHub environments, reviewers and ruleset as code", fr: "Environnements, approbateurs et règles GitHub en code" } }
   - { id: reviewed-plan, label: { en: "The approved plan is exactly what is applied", fr: "Le plan approuvé est exactement celui appliqué" } }
+  - { id: subscription-per-environment, label: { en: "A subscription per environment, plus a shared one", fr: "Un abonnement par environnement, plus un abonnement partagé" } }
+  - { id: network-boundary, label: { en: "Network applied by administrators; environments may only attach to it", fr: "Réseau appliqué par les administrateurs ; les environnements peuvent seulement s'y rattacher" } }
+  - { id: private-data-plane, label: { en: "No public data plane: private endpoints and private DNS", fr: "Aucun plan de données public : points de terminaison et DNS privés" } }
+  - { id: guardrail-policies, label: { en: "Azure Policy refuses public or keyed services", fr: "Azure Policy refuse les services publics ou à clé" } }
+  - { id: private-runners, label: { en: "GitHub-hosted runners inside the network, one fixed outbound address", fr: "Exécuteurs hébergés par GitHub dans le réseau, une adresse sortante fixe" } }
+  - { id: gateway-content-safety, label: { en: "Content Safety at the gateway, before any model reads the message", fr: "Content Safety à la passerelle, avant qu'un modèle lise le message" } }
+  - { id: model-risk-gate, label: { en: "Model-risk approval as a GitHub environment no administrator can bypass", fr: "Approbation du risque des modèles comme environnement GitHub qu'aucun administrateur ne peut contourner" } }
+  - { id: code-owner-review, label: { en: "Code-owner review required on main", fr: "Relecture par un propriétaire du code exigée sur main" } }
+  - { id: policy-as-code, label: { en: "Policy as code on the plan", fr: "Politiques en code sur le plan" } }

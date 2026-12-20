@@ -167,6 +167,8 @@ jobs:
 
   # The LLMOps examples' unit tests: no model, no Azure, no tokens. The
   # evaluation gate itself runs in the example's own workflow, not here.
+  # enterprise/redteam is the red team's own uv project (PyRIT), tested
+  # against a fake assistant.
   catalog-llm:
     name: Catalogue LLM tests (${{ matrix.tier }})
     runs-on: ubuntu-24.04
@@ -176,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [startup, scaleup]
+        tier: [startup, scaleup, enterprise, enterprise/redteam]
     defaults:
       run:
         working-directory: catalog/pipelines/llmops/${{ matrix.tier }}

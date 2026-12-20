@@ -117,7 +117,7 @@ def test_the_holdout_never_runs_on_a_pull_request(cicd):
 def test_only_the_dataset_and_the_holdout_are_ever_evaluated():
     for path in WORKFLOWS.glob("*.yml"):
         for dataset in re.findall(r"--dataset\s+(\S+)", path.read_text(encoding="utf-8")):
-            dataset = dataset.strip("\"")
+            dataset = dataset.strip('"')
             assert dataset.endswith(("eval/dataset.jsonl", "eval/holdout.jsonl")), (path, dataset)
 
 

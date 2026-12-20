@@ -1,0 +1,36 @@
+# Applied by an administrator (README §6.2). Identifiers, not secrets.
+subscription_ids = {
+  shared     = "00000000-0000-0000-0000-000000000001"
+  staging    = "00000000-0000-0000-0000-000000000002"
+  production = "00000000-0000-0000-0000-000000000003"
+}
+tenant_id             = "00000000-0000-0000-0000-000000000000"
+location              = "swedencentral"
+state_storage_account = "acmeassistanttfstate"
+unique_suffix         = "k3x9"
+
+github_repository = {
+  owner    = "acme"
+  name     = "assistant"
+  owner_id = 1111 # gh api repos/acme/assistant --jq .owner.id
+  id       = 2222 # gh api repos/acme/assistant --jq .id
+}
+
+# "legacy" if this repository's OIDC tokens still carry repo:OWNER/REPO:...
+oidc_subject_format = "immutable"
+
+# The organisation's databaseId, for GitHub's network settings (README §6.3):
+#   gh api graphql -f query='{ organization(login: "acme") { databaseId } }'
+github_business_id = "123456"
+
+# Who approves production applies and releases (numeric IDs).
+production_reviewers = {
+  users = []
+  teams = [4444] # gh api orgs/acme/teams/release-managers --jq .id
+}
+
+# Who approves the model-risk environment: a different group.
+model_risk_reviewers = {
+  users = []
+  teams = [5555] # gh api orgs/acme/teams/model-risk --jq .id
+}

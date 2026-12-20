@@ -1,0 +1,168 @@
+# Terraform for the assistant's two environments (infra/environments/*):
+# Foundry, Content Safety, AI Search, API Management, Container Apps, their
+# private endpoints, logs, roles, budget.
+#
+#   check          every PR and push   fmt, validate, tests, TFLint, Trivy,
+#                                      the plan policy's own tests; no cloud
+#                                      credentials
+#   plan-*         pull requests       both roots planned read-only, in
+#                                      parallel; plans in the job summaries
+#                                      each plan checked by Conftest
+#                                      (policy/) before it can be applied
+#   staging → production               push to main: each root planned, then
+#                                      that saved plan applied behind its
+#                                      infra-<env> environment; production
+#                                      waits for a reviewer, who reads the
+#                                      plan first
+#   terraform-ok   pull requests       the required check (bootstrap ruleset)
+#
+# infra/bootstrap is checked and tested here but applied by an administrator
+# (README §6.2): the apply identities must not be able to change themselves,
+# their GitHub environments, their reviewers, or the networks.
+#
+# No path filter: terraform-ok is a required check, and a required check
+# that never runs blocks every pull request.
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # First bring-up, and re-applying after an approval timed out.
+  workflow_dispatch:
+
+permissions: {}
+
+# Pull requests: newest push wins. main: runs queue, never cancelled, so
+# applies happen in merge order.
+concurrency:
+  group: terraform-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.77.0"
+  CONFTEST_VERSION: "0.71.1"
+  CONFTEST_SHA256: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  check:
+    name: Format, validate, test, lint, scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra
+
+      # Every root (it has a lock file) and every module with tests; no
+      # backend, no credentials: the tests run against mock providers.
+      - name: terraform validate and test
+        run: |
+          mapfile -t dirs < <(
+            {
+              find infra -name .terraform.lock.hcl -not -path '*/.terraform/*' -printf '%h\n'
+              find infra -path '*/tests/*.tftest.hcl' -not -path '*/.terraform/*' -printf '%h\n' | xargs -r -n1 dirname
+            } | sort -u
+          )
+          for dir in "${dirs[@]}"; do
+            echo "::group::${dir}"
+            lock=()
+            [[ -f "$dir/.terraform.lock.hcl" ]] && lock=(-lockfile=readonly)
+            terraform -chdir="$dir" init -backend=false "${lock[@]}"
+            terraform -chdir="$dir" validate
+            terraform -chdir="$dir" test
+            echo "::endgroup::"
+          done
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: TFLint
+        working-directory: infra
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for downloading the ruleset
+        run: |
+          tflint --init
+          tflint --recursive --config "$PWD/.tflint.hcl" --format compact
+
+      # Accepted findings are inline #trivy:ignore comments with their
+      # reason, next to the resource they concern.
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: infra
+          format: table
+          exit-code: "1"
+
+      # The policy every plan is checked against has tests of its own.
+      - name: Conftest policy tests
+        run: |
+          curl -fsSLo conftest.tar.gz "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz"
+          echo "${CONFTEST_SHA256}  conftest.tar.gz" | sha256sum -c -
+          tar -xzf conftest.tar.gz conftest
+          ./conftest fmt --check policy
+          ./conftest verify --no-color --policy policy
+
+  plan:
+    name: Plan ${{ matrix.env }}
+    if: github.event_name == 'pull_request'
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, production]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with:
+      env: ${{ matrix.env }}
+
+  terraform-ok:
+    name: terraform-ok
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [check, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: All checks and plans succeeded
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq -e 'all(. == "success")' <<< "$RESULTS"
+
+  # main: staging first; production only after staging applied, and after
+  # its reviewers approved.
+  staging:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with: { env: staging, apply: true }
+
+  production:
+    needs: staging
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_root.yml
+    with: { env: production, apply: true }
