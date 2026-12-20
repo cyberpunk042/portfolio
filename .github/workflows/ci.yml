@@ -176,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [startup]
+        tier: [startup, scaleup]
     defaults:
       run:
         working-directory: catalog/pipelines/llmops/${{ matrix.tier }}

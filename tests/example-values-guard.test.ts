@@ -26,6 +26,7 @@ const ORG = "@ORG/";
 const CREDENTIAL_ACTIONS = [
   "aws-actions/configure-aws-credentials",
   "google-github-actions/auth",
+  "azure/login",
 ];
 
 interface Step {
@@ -83,17 +84,26 @@ function markedLines(example: string): Marked[] {
 }
 
 /** The steps of every job named `apply` in the example's workflows. */
-function applyJobs(example: string): { workflow: string; steps: Step[] }[] {
+function applyJobs(
+  example: string,
+): { workflow: string; steps: Step[]; keylessAzure: boolean }[] {
   const dir = path.join(INFRA, example, ".github/workflows");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".yml"))
     .flatMap((name) => {
       const doc = parse(readFileSync(path.join(dir, name), "utf8")) as {
-        jobs?: Record<string, { steps?: Step[] }>;
+        env?: Record<string, string>;
+        jobs?: Record<string, { env?: Record<string, string>; steps?: Step[] }>;
       };
       const apply = doc.jobs?.apply;
-      return apply?.steps ? [{ workflow: name, steps: apply.steps }] : [];
+      // With ARM_USE_OIDC, Terraform's Azure providers and backend request
+      // the OIDC token themselves: there is no sign-in action to look for.
+      const keylessAzure =
+        String({ ...doc.env, ...apply?.env }.ARM_USE_OIDC) === "true";
+      return apply?.steps
+        ? [{ workflow: name, steps: apply.steps, keylessAzure }]
+        : [];
     });
 }
 
@@ -122,6 +132,7 @@ describe("example values", () => {
       "devsecops/enterprise",
       "devsecops/scaleup",
       "devsecops/startup",
+      "llmops/scaleup",
       "mlops/enterprise",
     ]);
   });
@@ -139,11 +150,22 @@ describe("example values", () => {
     it("is refused by every apply job before any credential and before the apply", () => {
       const jobs = applyJobs(example);
       expect(jobs.length).toBeGreaterThan(0);
-      for (const { workflow, steps } of jobs) {
+      for (const { workflow, steps, keylessAzure } of jobs) {
         const guard = steps.findIndex((step) => step.name === GUARD);
-        const credential = steps.findIndex((step) =>
-          CREDENTIAL_ACTIONS.some((action) => step.uses?.startsWith(action)),
+        // The first step that can hold a credential: a sign-in action or,
+        // for keyless Azure, the first Terraform command that talks to Azure
+        // (init, which reads the remote state).
+        const credential = steps.findIndex(
+          (step) =>
+            CREDENTIAL_ACTIONS.some((action) =>
+              step.uses?.startsWith(action),
+            ) ||
+            (keylessAzure && /\bterraform\b.*\binit\b/.test(step.run ?? "")),
         );
+        expect(
+          credential,
+          `${workflow}: credential step`,
+        ).toBeGreaterThanOrEqual(0);
         const apply = steps.findIndex((step) =>
           /terraform apply/.test(step.run ?? ""),
         );

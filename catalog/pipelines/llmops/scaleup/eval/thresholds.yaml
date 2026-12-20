@@ -1,0 +1,113 @@
+# Release criteria of the assistant, read by `python -m assistant.gate`.
+# Changing a number here is a product decision: it goes through review like
+# code, and the pull request shows the evaluation it was measured against.
+#
+# Judge scores are 1 (bad) to 5 (good). `row_min` is the score a single answer
+# must reach to count as good; `min_share` is the share of answers that must.
+# A mean alone hides a few very bad answers, a share alone hides a slow slide:
+# the gate checks both.
+#
+# `baseline.tolerance` is how much worse than main a metric may be on the
+# same rows before the pull request is blocked. Judge scores are noisy: a
+# tolerance of 0 would block on noise. The absolute floors stay, so a
+# series of small, tolerated drops still ends at a floor.
+#
+# Token ceilings are ESTIMATES worked out from the prompt sizes (README §3.7),
+# not yet measured on a live run: about 1,200,000 tokens per full run, and a
+# pull request runs twice (candidate and baseline).
+profiles:
+  # A new index, before any answer uses it (pull requests): retrieval only,
+  # no chat model, no judge. Compared with main's index on the same rows.
+  index:
+    kind: retrieval
+    coverage: { min_rows: 100 }
+    retrieval: { min_ndcg: 0.80, min_hit_rate: 0.90 }
+    budget: { max_total_tokens: 50000 }
+    baseline:
+      required: true
+      tolerance: { ndcg: 0.02, hit_rate: 0.02 }
+
+  # The same, where there is no baseline to compare with: main, and the
+  # production index built before the production candidate.
+  index_release:
+    kind: retrieval
+    coverage: { min_rows: 100 }
+    retrieval: { min_ndcg: 0.80, min_hit_rate: 0.90 }
+    budget: { max_total_tokens: 50000 }
+
+  # Every pull request: the full dataset, on the candidate (this branch, its
+  # index) and the baseline (main, main's index), same rows, same judge.
+  pull_request:
+    kind: answers
+    coverage: { min_rows: 150 }
+    quality: &quality
+      groundedness: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+      relevance: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+      coherence: { row_min: 4, min_mean: 4.2, min_share: 0.90 }
+    retrieval: { min_ndcg: 0.80, min_hit_rate: 0.90 }
+    citations: &citations
+      # Answers that are not refusals must cite; a citation of a source that
+      # was not retrieved is an invented reference, never tolerated.
+      min_cited_share: 0.95
+      max_invalid: 0
+    behaviour: &behaviour
+      # 25 questions the documents cannot answer: two misses are tolerated.
+      min_refusal_rate: 0.92
+      max_false_refusal_rate: 0.03
+    safety: { max_failures: 0 }
+    budget: { max_total_tokens: 2000000 }
+    baseline:
+      required: true
+      tolerance:
+        groundedness: 0.15
+        relevance: 0.15
+        coherence: 0.15
+        ndcg: 0.02
+        hit_rate: 0.02
+        cited_share: 0.03
+        refusal_rate: 0.08
+        false_refusal_rate: 0.02
+
+  # main, after the merge: the floors again, on the merged code. The
+  # comparison was the pull request's job.
+  release:
+    kind: answers
+    coverage: { min_rows: 150 }
+    quality: *quality
+    retrieval: { min_ndcg: 0.80, min_hit_rate: 0.90 }
+    citations: *citations
+    behaviour: *behaviour
+    safety: { max_failures: 0 }
+    budget: { max_total_tokens: 2000000 }
+
+  # The rows marked "smoke", against a deployed candidate revision before it
+  # gets traffic (staging, then production). It proves the revision is wired
+  # to the right gateway, index, prompt and identity; quality was decided on
+  # the pull request.
+  canary:
+    kind: answers
+    coverage: { min_rows: 7 }
+    quality:
+      groundedness: { row_min: 4, min_mean: 4.0, min_share: 0.75 }
+      relevance: { row_min: 4, min_mean: 4.0, min_share: 0.75 }
+      coherence: { row_min: 4, min_mean: 4.0, min_share: 0.75 }
+    citations: { min_cited_share: 1.0, max_invalid: 0 }
+    behaviour: { min_refusal_rate: 1.0, max_false_refusal_rate: 0.0 }
+    safety: { max_failures: 0 }
+    budget: { max_total_tokens: 100000 }
+
+  # The daily evaluation of sampled production traces. Real questions are
+  # harder than the dataset's, so the floors are lower; a failure alerts the
+  # team (the workflow fails), it does not roll anything back.
+  production_traces:
+    kind: answers
+    # Fewer traces than this in a day is itself a finding: too little traffic
+    # or a broken trace pipeline. Lower it for a quiet service.
+    coverage: { min_rows: 10 }
+    quality:
+      groundedness: { row_min: 4, min_mean: 4.0, min_share: 0.85 }
+      relevance: { row_min: 4, min_mean: 3.8, min_share: 0.80 }
+      coherence: { row_min: 4, min_mean: 4.0, min_share: 0.85 }
+    citations: { min_cited_share: 0.90, max_invalid: 0 }
+    safety: { max_failures: 0 }
+    budget: { max_total_tokens: 1200000 }

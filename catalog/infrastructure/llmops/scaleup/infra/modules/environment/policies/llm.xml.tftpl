@@ -1,0 +1,64 @@
+<!--
+  The gateway policy of the "llm" API: every model call of the environment
+  passes here. Rendered by gateway.tf; attributes holding a policy
+  expression are single-quoted so the C# strings inside need no escaping.
+-->
+<policies>
+  <inbound>
+    <base />
+    <!-- 1. Who is calling: an Entra ID access token for Cognitive Services,
+         obtained by one of the allowed client applications. Anything else
+         gets 401 before a token is counted or a model is called. -->
+    <validate-azure-ad-token tenant-id="${tenant_id}" output-token-variable-name="jwt">
+      <client-application-ids>
+%{ for id in client_ids ~}
+        <application-id>${id}</application-id>
+%{ endfor ~}
+      </client-application-ids>
+      <audiences>
+        <audience>https://cognitiveservices.azure.com</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="caller" value='@{
+      var jwt = (Jwt)context.Variables["jwt"];
+      return jwt.Claims.GetValueOrDefault("azp", jwt.Claims.GetValueOrDefault("appid", ""));
+    }' />
+    <!-- 2. How much: one token counter per client application, a rate per
+         minute and a quota per month. Prompt tokens are estimated before the
+         call, so a request that would exceed the limit is refused (429,
+         Retry-After) without reaching the model. -->
+    <choose>
+      <when condition='@((string)context.Variables["caller"] == "${app_client_id}")'>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.app.per_minute}" token-quota="${limits.app.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </when>
+      <when condition='@((string)context.Variables["caller"] == "${ci_client_id}")'>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.ci.per_minute}" token-quota="${limits.ci.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </when>
+      <otherwise>
+        <llm-token-limit counter-key='@((string)context.Variables["caller"])' tokens-per-minute="${limits.other.per_minute}" token-quota="${limits.other.per_month}" token-quota-period="Monthly" estimate-prompt-tokens="true" remaining-tokens-header-name="x-ratelimit-remaining-tokens" />
+      </otherwise>
+    </choose>
+    <!-- 3. What it cost: prompt, completion and total tokens, per caller and
+         operation, as Application Insights metrics. -->
+    <llm-emit-token-metric namespace="llm-gateway">
+      <dimension name="API ID" />
+      <dimension name="Operation ID" />
+      <dimension name="Caller" value='@((string)context.Variables["caller"])' />
+    </llm-emit-token-metric>
+    <!-- 4. On to Foundry with the gateway's own identity. The caller's token
+         is replaced, and an api-key header, if any, is dropped: Foundry has
+         keys switched off, and none must leave this gateway. -->
+    <set-header name="api-key" exists-action="delete" />
+    <set-backend-service backend-id="${backend_id}" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
