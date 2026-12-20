@@ -69,6 +69,12 @@ override_resource {
   values = { id = "/subscriptions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/resourceGroups/rg-assistant-tfstate/providers/Microsoft.Storage/storageAccounts/acmetfstate" }
 }
 
+# The diagnostic setting checks that the workspace ID is well-formed.
+override_resource {
+  target = azurerm_log_analytics_workspace.state_audit
+  values = { id = "/subscriptions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/resourceGroups/rg-assistant-tfstate/providers/Microsoft.OperationalInsights/workspaces/log-assistant-tfstate" }
+}
+
 override_resource {
   target = azurerm_storage_container.bootstrap
   values = { id = "/subscriptions/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/resourceGroups/rg-assistant-tfstate/providers/Microsoft.Storage/storageAccounts/acmetfstate/blobServices/default/containers/tfstate" }
@@ -315,4 +321,40 @@ run "apis_are_separate_per_environment" {
     ])
     error_message = "Each environment's CI identity is the client of its API."
   }
+}
+
+run "state_access_is_logged_out_of_reach" {
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.state_blobs.target_resource_id == "${azurerm_storage_account.state.id}/blobServices/default" &&
+      azurerm_monitor_diagnostic_setting.state_blobs.log_analytics_workspace_id == azurerm_log_analytics_workspace.state_audit.id &&
+      toset([for l in azurerm_monitor_diagnostic_setting.state_blobs.enabled_log : l.category]) == toset(["StorageRead", "StorageWrite", "StorageDelete"])
+    )
+    error_message = "Every read, write and delete on the state's blobs goes to the audit workspace."
+  }
+
+  assert {
+    condition     = azurerm_log_analytics_workspace.state_audit.resource_group_name == azurerm_resource_group.state.name
+    error_message = "The access logs live in the state resource group, where only administrators can write."
+  }
+
+  assert {
+    condition     = azurerm_log_analytics_workspace.state_audit.local_authentication_enabled == false
+    error_message = "The audit workspace accepts Entra ID only."
+  }
+
+  assert {
+    condition     = azurerm_management_lock.state_audit.lock_level == "CanNotDelete" && azurerm_management_lock.state_audit.scope == azurerm_log_analytics_workspace.state_audit.id
+    error_message = "The audit workspace cannot be deleted while its lock exists."
+  }
+}
+
+run "state_log_retention_is_bounded" {
+  command = plan
+
+  variables {
+    state_log_retention_days = 7
+  }
+
+  expect_failures = [var.state_log_retention_days]
 }

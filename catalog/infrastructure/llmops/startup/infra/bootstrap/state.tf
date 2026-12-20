@@ -44,10 +44,11 @@ resource "azurerm_resource_group" "app" {
 #   managed keys (AES-256), twice (infrastructure encryption below). A
 #   customer-managed key adds a Key Vault to run, and a deleted or disabled
 #   key makes the state unreadable. The Enterprise tier uses one.
-# - AZU-0057, Storage Analytics logging: the classic logs this rule checks
-#   need the shared keys that are switched off here. Writes are traceable
-#   through blob versions; reads of the state are not logged at this tier.
-#   The Enterprise tier sends the account's diagnostic logs to Log Analytics.
+# - AZU-0057, Storage Analytics logging: every read, write and delete on
+#   the state's blobs is logged, through an Azure Monitor diagnostic setting
+#   (audit.tf). The rule only recognises the classic Storage Analytics
+#   settings, which azurerm offers for queues and tables only, two services
+#   this account does not use. Microsoft recommends the Azure Monitor logs.
 #trivy:ignore:AZU-0012
 #trivy:ignore:AZU-0060
 #trivy:ignore:AZU-0057

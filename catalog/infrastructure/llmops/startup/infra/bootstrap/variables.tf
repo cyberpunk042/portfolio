@@ -122,3 +122,14 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "state_log_retention_days" {
+  description = "How long the Terraform state's access logs are kept, in days."
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.state_log_retention_days >= 30 && var.state_log_retention_days <= 730
+    error_message = "Between 30 and 730 days."
+  }
+}
