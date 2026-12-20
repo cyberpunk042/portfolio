@@ -29,6 +29,7 @@ export const ACCEPTED_ACRONYMS = new Set([
   "YAML",
   "JSON",
   "README",
+  "TUTORIAL", // TUTORIAL.md, a file name like README.md
   "SHA",
   "API",
   "APIs",

@@ -63,6 +63,10 @@ run "every_default_branch_has_the_floor" {
     error_message = "The central security workflow runs on every pull request, from main of its repository."
   }
   assert {
+    condition     = github_organization_ruleset.security_baseline.rules[0].required_workflows[0].do_not_enforce_on_create
+    error_message = "Creating a repository or a branch must not be blocked by a workflow that has no pull request to run on."
+  }
+  assert {
     condition = [
       for t in github_organization_ruleset.security_baseline.rules[0].required_code_scanning[0].required_code_scanning_tool : [t.tool, t.security_alerts_threshold, t.alerts_threshold]
     ] == [["CodeQL", "high_or_higher", "errors"]]
