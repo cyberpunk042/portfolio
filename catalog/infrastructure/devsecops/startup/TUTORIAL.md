@@ -104,6 +104,22 @@ If your repository already has a `.github/dependabot.yml`, merge the pipeline's 
 cp "$P/pipelines/devsecops/startup/.github/dependabot.yml" .github/
 ```
 
+Then edit it, in two ways:
+
+- **The `npm` entry is a placeholder.** Replace `npm` with the ecosystems your repository uses (`pip`, `gomod`, `maven`…), one entry each. With none, delete the entry: Dependabot fails it every week with `dependency_file_not_found` otherwise.
+- **Add the Terraform providers of `infra/`**, so their upgrades arrive as pull requests, each with its plan:
+
+  ```yaml
+    - package-ecosystem: terraform
+      directories: ["/infra", "/infra/bootstrap"]
+      schedule: { interval: weekly, day: monday }
+      cooldown: { default-days: 7 }
+      groups:
+        providers: { patterns: ["*"] }
+  ```
+
+**Check:** *Insights → Dependency graph → Dependabot* lists one job per entry after the push in §6.2, and none of them failed.
+
 ---
 
 ## 3. Collect your values
