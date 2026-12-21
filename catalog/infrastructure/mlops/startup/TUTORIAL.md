@@ -38,7 +38,7 @@ Every prediction the model makes is kept for 90 days in BigQuery, so you can ask
 | CLI (command-line interface) | A program you run in a terminal: `gcloud`, `gh`, `terraform`, `uv`. |
 | CI (continuous integration) | Checking every change automatically: here, GitHub Actions workflows. |
 | ML (machine learning), MLOps (machine-learning operations), churn | ML: software that learns a rule from examples. MLOps: training, checking, shipping and watching models as reliably as ordinary code. Churn is a customer cancelling; the model estimates how likely that is. |
-| API (application programming interface) | The model's web interface: `POST /predict`, `GET /healthz`. |
+| API (application programming interface) | The model's web interface: `POST /predict`, `GET /health`. |
 | IAM (identity and access management) | Google Cloud's permissions. |
 | Service account | A Google Cloud identity for a program rather than a person. |
 | ADC (Application Default Credentials) | Where Google's libraries, Terraform included, find your sign-in on your machine. |
@@ -53,6 +53,8 @@ Every prediction the model makes is kept for 90 days in BigQuery, so you can ask
 ## 1. Before you start
 
 **Accounts.** A GitHub account; a Google Cloud account with a billing account.
+
+**GitHub plan.** §2 creates a **private** repository. In a private repository, the environments and their `main`-only rule (§7.2), and the ruleset that protects `main` (§9), need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to Google Cloud through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 **Tools**, on your machine. Run each line's check:
 
@@ -225,7 +227,7 @@ for env in infrastructure production; do
 done
 ```
 
-**Check:** `gh variable list --repo "$REPO"` lists `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `TF_APPLY_SA`, `TF_PLAN_SA` and `TF_STATE_BUCKET`. To have someone approve each model release, add **Required reviewers** to `production`.
+**Check:** `gh variable list --repo "$REPO"` lists `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `TF_APPLY_SA`, `TF_PLAN_SA` and `TF_STATE_BUCKET`. To have someone approve each model release, add **Required reviewers** to `production` (they need a public repository, or GitHub Enterprise Cloud: see §1).
 
 ---
 
@@ -276,13 +278,13 @@ git push origin main
 1. `Lint & tests`;
 2. `Data contract`;
 3. `Train, evaluate, gate`. The job summary holds the scores and the model card. Before the first release, there is no `metrics/baseline.json`, so only the floors apply.
-4. `Deploy model service`: the image holds that exact model. It is deployed with no traffic, the smoke test checks `/healthz`, one prediction and the refusal of invalid input, and then the revision gets 100 % of the traffic.
+4. `Deploy model service`: the image holds that exact model. It is deployed with no traffic, the smoke test checks `/health`, one prediction and the refusal of invalid input, and then the revision gets 100 % of the traffic.
 
 **Check:**
 
 ```bash
 URL=$(gcloud run services describe churn --region="$REGION" --format='value(status.url)')
-curl -s "$URL/healthz"; echo
+curl -s "$URL/health"; echo
 curl -s -H 'content-type: application/json' "$URL/predict" \
   -d '[{"tenure_months":3,"monthly_charges":95,"support_tickets":5,"contract":"monthly","region":"eu"}]'; echo
 ```
@@ -304,7 +306,7 @@ The sink creates the table on its first entry, so the table does not exist befor
 
 **Protect `main`.** *Settings → Rules → Rulesets → New branch ruleset*, on the default branch:
 
-- **Require a pull request before merging**, with 1 approval;
+- **Require a pull request before merging**, with 1 approval (0 if you work alone, because GitHub does not let a pull request's author approve it);
 - **Require status checks to pass**, with `Lint & tests`, `Data contract`, `Train, evaluate, gate` and `Format, validate, test, lint, scan`;
 - **Block force pushes**.
 

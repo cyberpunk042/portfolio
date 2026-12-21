@@ -77,6 +77,8 @@ Estimate your region in the [AWS Pricing Calculator](https://calculator.aws/) be
 - A GitHub **organisation**, with three teams: `platform-team`, `security-team` and `change-approvers`.
 - An AWS **organisation**, with IAM Identity Center enabled in your region.
 
+**GitHub plan: GitHub Enterprise Cloud.** The repositories are **private** (§2) and use required reviewers on `production`, code owners, rulesets and a merge queue. In a private repository, required reviewers and the merge queue are offered only by GitHub Enterprise Cloud. A GitHub Free or Team organisation can follow this tutorial only with public repositories. Public repositories show the code to anyone. The GitHub App keys stay encrypted environment secrets: GitHub passes no secret to a workflow started from a fork, and these environments accept `main` only. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans), [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [merge queues](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue).
+
 **Tools**, on your machine. Run each line's check:
 
 | Tool | Version | Install | Check |

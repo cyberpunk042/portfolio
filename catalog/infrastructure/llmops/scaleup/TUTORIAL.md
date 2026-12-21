@@ -60,6 +60,8 @@ Each of the seven GitHub environments unlocks exactly one Azure identity. No key
 
 ## 1. Before you start
 
+**GitHub plan.** §2 creates a **private** repository, and the bootstrap gives the production environments **required reviewers**. In a private repository, required reviewers are offered only by GitHub Enterprise Cloud; on GitHub Free, Pro and Team they work in public repositories only. The other settings the bootstrap writes (environments with their branch rules, the `main` ruleset) need GitHub Team or Enterprise Cloud in a private repository. So run it either with GitHub Enterprise Cloud and a private repository, or on any organisation plan, GitHub Free included, with a public repository (`--public` instead of `--private`). A public repository shows the code to anyone; nothing secret is stored in it, because every workflow signs in through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 | Tool | Version | Install | Check |
 |---|---|---|---|
 | Git | any recent | [git-scm.com](https://git-scm.com/downloads) | `git --version` |

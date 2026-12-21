@@ -151,7 +151,7 @@ Inside `_deploy.yml`:
 validate inputs (digest format, values file exists)
 helm upgrade --install --rollback-on-failure --wait=watcher --cleanup-on-fail --timeout 10m
    └─ pods not Ready in time → Helm restores the previous release itself
-helm test --logs                (curl pod → Service → /healthz from inside the cluster)
+helm test --logs                (curl pod → Service → /health from inside the cluster)
    └─ failure → helm rollback --wait=watcher, job fails
 diagnostics on failure          (pods, recent events)
 summary                         (image@digest, cluster, namespace, release)
@@ -164,7 +164,7 @@ Helm 4 notes: `--atomic` from Helm 3 is now `--rollback-on-failure`, and `--wait
 [`deploy/helm/app`](./deploy/helm/app) is small on purpose:
 
 - **Digest-only images.** `_helpers.tpl` refuses to render without `image.digest`, or with one that doesn't start with `sha256:`.
-- **Zero-downtime rollout.** `maxUnavailable: 0`, readiness probe on `/healthz`, PodDisruptionBudget when there is more than one replica.
+- **Zero-downtime rollout.** `maxUnavailable: 0`, readiness probe on `/health`, PodDisruptionBudget when there is more than one replica.
 - **Hardened pods.** Non-root, `RuntimeDefault` seccomp, read-only root filesystem, all capabilities dropped, no service-account token mounted.
 - **`helm test` hook.** A digest-pinned `curl` pod checks the Service from inside the cluster.
 
@@ -205,7 +205,7 @@ Example trust policy for the production deploy role:
 |---|---|
 | `.nvmrc`, `package-lock.json` | As in Startup |
 | `package.json` scripts | `lint`, `typecheck`, `test`, `build`, `db:migrate`, `test:integration` (reads `DATABASE_URL`) |
-| HTTP service | Listens on `$PORT`, `GET /healthz` returns 200 when ready |
+| HTTP service | Listens on `$PORT`, `GET /health` returns 200 when ready |
 | `deploy/helm/app` | This chart (or yours, if it accepts `image.repository` and `image.digest`) |
 | `deploy/helm/values-<environment>.yaml` | One per GitHub environment name |
 
@@ -237,7 +237,7 @@ Example trust policy for the production deploy role:
 | Situation | What happens / what to do |
 |---|---|
 | Pods never become Ready | Helm rolls back automatically (`--rollback-on-failure`); job fails with pod and event diagnostics. |
-| Pods Ready but `/healthz` fails from inside the cluster | `helm test` fails → explicit `helm rollback`; job fails. |
+| Pods Ready but `/health` fails from inside the cluster | `helm test` fails → explicit `helm rollback`; job fails. |
 | Staging is fine, production approval pending | Production job waits (up to 30 days). A newer release run waits in the `release-main` group; GitHub keeps only the *newest* pending run, so intermediate releases are superseded, not deployed. Reject the old approval to let the newest proceed. |
 | Roll back production manually | `helm rollback app -n app` (previous revision) or re-run an older successful `release` run's *production* job, which redeploys that run's digest. |
 | First install fails | `--rollback-on-failure` uninstalls the failed first release; the `helm rollback` step has nothing to roll back to and reports that. |

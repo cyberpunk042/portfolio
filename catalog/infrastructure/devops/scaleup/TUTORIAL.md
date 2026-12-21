@@ -66,8 +66,10 @@ Expect a few hundred dollars a month while it runs. Check your region in the [AW
 
 **Accounts.**
 
-- A GitHub **organisation**. A personal account works for everything except team reviewers; with one, list your reviewers as users.
+- A GitHub **organisation**. A personal account also works, with public repositories (see **GitHub plan** below); it has no teams, so list your reviewers as users.
 - An AWS account where you can sign in as an administrator, ideally through IAM Identity Center.
+
+**GitHub plan.** §2 creates **private** repositories, and the bootstrap gives the `production` environments **required reviewers**. In a private repository, required reviewers are offered only by GitHub Enterprise Cloud; on GitHub Free, Pro and Team they work in public repositories only. The other settings the bootstrap writes (environments with their branch rules, the `main` ruleset) need GitHub Team or Enterprise Cloud in a private repository. So run it either with GitHub Enterprise Cloud and private repositories, or on any organisation plan, GitHub Free included, with public repositories (`--public` instead of `--private`). Public repositories show the code to anyone. The GitHub App keys stay encrypted environment secrets: GitHub passes no secret to a workflow started from a fork, and these environments accept `main` only. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 **Tools**, on your machine. Run each line's check:
 
@@ -358,7 +360,7 @@ git checkout README.md   # keep your repository's README, not the starter's
 The starter service meets the pipeline's [repository contract](../../../pipelines/devops/scaleup/README.md#5-repository-contract):
 
 - `db:migrate` and `test:integration`, which `ci.yml` runs against a temporary PostgreSQL;
-- a `/healthz` endpoint, which the chart's readiness probe and `helm test` call;
+- a `/health` endpoint, which the chart's readiness probe and `helm test` call;
 - port 8080, the chart's `containerPort`.
 
 This stack creates no database. The service runs without one, and PostgreSQL appears only in CI. Read the [starter's README](../../../starters/node-service/README.md) before replacing it with your own service.
@@ -386,7 +388,7 @@ On the pull request, `ci.yml` runs and reports `ci-ok`, the one check the rulese
 2. `Staging` runs `helm upgrade` in the `app` namespace, then `helm test`.
 3. `Production` waits for the reviewer, then deploys the **same digest**. If `helm test` fails, the release is rolled back.
 
-**Check.** Each deploy job ends with `helm test` passing: a pod inside the cluster requested `/healthz` and got 200. The repository's *Deployments* page shows both environments, each linked to its `APP_URL`.
+**Check.** Each deploy job ends with `helm test` passing: a pod inside the cluster requested `/health` and got 200. The repository's *Deployments* page shows both environments, each linked to its `APP_URL`.
 
 People have no access inside the clusters by default. Only each environment's Terraform apply role administers its cluster, which is the point of this tier. To give someone access to read inside a cluster, add their role to `admin_principal_arns` or to `viewer_principal_arns` in [`modules/environment/main.tf`](./modules/environment/main.tf), through a reviewed pull request.
 
@@ -424,7 +426,7 @@ Terraform never writes a secret, so nothing secret ends up in its state.
 | The App token step fails | The secret is not the whole `.pem` file, the client ID belongs to the other App, or the App is not installed on the application repository | §7.2–§7.4. The step's log names which of the three |
 | `plan (staging/cluster)` fails on a pull request before the first apply | The cluster root needs its cluster to exist | Run §8.2 first, as the README says |
 | `production` waits indefinitely | No one other than the person who started the run has approved | A reviewer approves it under *Actions → the run → Review deployments* |
-| Deploy: `helm test` fails, then a rollback | The new pods never answer `/healthz` | Read the deploy job's **Diagnostics** step (pod list and events). The previous release keeps serving |
+| Deploy: `helm test` fails, then a rollback | The new pods never answer `/health` | Read the deploy job's **Diagnostics** step (pod list and events). The previous release keeps serving |
 | `ci-ok` fails at `Integration tests` | `db:migrate` or `test:integration` is missing, or does not read `DATABASE_URL` | The repository contract, §8.3 |
 
 ---

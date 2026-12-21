@@ -43,8 +43,8 @@ def model():
     return load(os.environ.get("MODEL_PATH", "artifacts/model.skops"))
 
 
-@app.get("/healthz")
-def healthz() -> dict[str, str]:
+@app.get("/health")
+def health() -> dict[str, str]:
     model()
     return {"status": "ok", "model_version": MODEL_VERSION}
 

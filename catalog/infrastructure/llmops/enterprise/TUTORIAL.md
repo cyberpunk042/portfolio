@@ -62,6 +62,8 @@ No key, password, client secret or GitHub App key exists anywhere.
 
 ## 1. Before you start
 
+**GitHub plan: GitHub Enterprise Cloud.** The repository is **private** (§2) and uses required reviewers on the production and model-risk environments, code owners and rulesets. In a private repository, required reviewers are offered only by GitHub Enterprise Cloud. A GitHub Free or Team organisation can follow this tutorial only with a public repository. A public repository shows the code to anyone; nothing secret is stored in it, because every workflow signs in through OIDC. The organisation's plan must also offer Azure private networking for GitHub-hosted runners (§7). See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 | Tool | Version | Install | Check |
 |---|---|---|---|
 | Git | any recent | [git-scm.com](https://git-scm.com/downloads) | `git --version` |

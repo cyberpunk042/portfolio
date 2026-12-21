@@ -31,7 +31,9 @@
 
 ## 1. Before you start
 
-**Accounts.** A GitHub account (any plan) and a Google Cloud account with a billing account.
+**Accounts.** A GitHub account (its plan decides whether the repository can be private: see **GitHub plan** below) and a Google Cloud account with a billing account.
+
+**GitHub plan.** §2 creates a **private** repository. In a private repository, the environments and their `main`-only rule (§7.2), and the ruleset that protects `main` (§9), need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to Google Cloud through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 **Tools**, on your machine. Each line's last column checks it:
 
@@ -216,7 +218,7 @@ for env in infrastructure production; do
 done
 ```
 
-**Check:** *Settings → Environments* shows both, each with "Deployment branches: `main`". To have someone approve each production deployment, add **Required reviewers** there; no workflow change is needed.
+**Check:** *Settings → Environments* shows both, each with "Deployment branches: `main`". To have someone approve each production deployment, add **Required reviewers** there (they need a public repository, or GitHub Enterprise Cloud: see §1); no workflow change is needed.
 
 ---
 
@@ -273,13 +275,13 @@ In *Actions → ci-cd*: `verify` (lint, types, tests), then `Build & push image`
 
 ```bash
 URL=$(gcloud run services describe web --region="$REGION" --format='value(status.url)')
-curl -s "$URL/healthz"; echo
+curl -s "$URL/health"; echo
 curl -s "$URL/"; echo
 ```
 
 You should read `{"status":"ok"}` and the starter's greeting. The run's summary shows the image digest that was deployed.
 
-**Protect `main`.** *Settings → Rules → Rulesets → New branch ruleset*, target the default branch, and enable: **Require a pull request before merging** (1 approval), **Require status checks to pass** with `verify` and `Format, validate, test, lint, scan`, and **Block force pushes**. From now on, every change goes through a pull request: its run shows the Terraform plan in the job summary, and the merge deploys.
+**Protect `main`.** *Settings → Rules → Rulesets → New branch ruleset*, target the default branch, and enable: **Require a pull request before merging** (1 approval; 0 if you work alone, because GitHub does not let a pull request's author approve it), **Require status checks to pass** with `verify` and `Format, validate, test, lint, scan`, and **Block force pushes**. From now on, every change goes through a pull request: its run shows the Terraform plan in the job summary, and the merge deploys.
 
 ---
 
@@ -291,7 +293,7 @@ You should read `{"status":"ok"}` and the starter's greeting. The run's summary 
 | A workflow's Google sign-in step: `Permission 'iam.serviceAccounts.getAccessToken' denied` | The run is not from this repository's `main`, or the variables point to another project | Applies and deployments run from `main` only, by design. Compare `GCP_WIF_PROVIDER` with the bootstrap's output |
 | `terraform` run: `Error 403 … storage.objects.list` on init | `TF_STATE_BUCKET` is wrong, or the bootstrap was not applied | `gh variable list`; re-run §6 |
 | `ci-cd` build: `denied: Permission "artifactregistry.repositories.uploadArtifacts"` | Pipeline variables not set yet | The second half of §8 |
-| `ci-cd` deploy: the smoke test fails | The new revision does not answer `/healthz` with 200 | Traffic stays on the previous revision. Read the revision's logs: `gcloud run services logs read web --region="$REGION"` |
+| `ci-cd` deploy: the smoke test fails | The new revision does not answer `/health` with 200 | Traffic stays on the previous revision. Read the revision's logs: `gcloud run services logs read web --region="$REGION"` |
 | `npm ci` fails in `verify` | `package-lock.json` missing or out of date | Run `npm install` locally and commit the lock file |
 
 ---

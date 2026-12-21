@@ -56,6 +56,8 @@ The assistant's address refuses any caller without an Entra ID token issued for 
 
 **Accounts.** A GitHub account; an Azure subscription in an Entra ID tenant.
 
+**GitHub plan.** §2 creates a **private** repository. In a private repository, the environments and their `main`-only rule (§7.2), and the ruleset that protects `main` (§9), need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to Azure through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 | Tool | Version | Install | Check |
 |---|---|---|---|
 | Git | any recent | [git-scm.com](https://git-scm.com/downloads) | `git --version` |
@@ -221,7 +223,7 @@ for env in infrastructure production; do
 done
 ```
 
-To have someone approve each apply or each release, add **Required reviewers** to that environment.
+To have someone approve each apply or each release, add **Required reviewers** to that environment (they need a public repository, or GitHub Enterprise Cloud: see §1).
 
 **Check:** `gh variable list --repo "$REPO"` lists fourteen variables: the twelve of the bootstrap, `AZURE_UNIQUE_SUFFIX` and `TF_BUDGET`.
 
@@ -293,7 +295,7 @@ The first answers; the second prints `401`. Only the `eval` identity, and any ap
 
 **Protect `main`.** *Settings → Rules → Rulesets → New branch ruleset*, on the default branch:
 
-- **Require a pull request before merging**, with 1 approval;
+- **Require a pull request before merging**, with 1 approval (0 if you work alone, because GitHub does not let a pull request's author approve it);
 - **Require status checks to pass**, with `Lint & tests`, `Evaluation gate`, `Format, validate, test, lint, scan` and `Plan`;
 - **Block force pushes**.
 

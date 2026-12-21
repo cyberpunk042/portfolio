@@ -129,14 +129,14 @@ deploy-cloudrun (no_traffic: true, tag: candidate)
         │   new revision exists, 0 % traffic,
         │   reachable at https://candidate---<service>-<hash>.run.app
         ▼
-scripts/smoke-test.sh <candidate URL>      GET /healthz → 200, GET / → 2xx/3xx (with retries)
+scripts/smoke-test.sh <candidate URL>      GET /health → 200, GET / → 2xx/3xx (with retries)
         │ pass                    │ fail
         ▼                         ▼
 update-traffic REVISION=100       job fails, production untouched
 ```
 
 1. The new revision is created with **no traffic**. The `candidate` tag gives it its own address, separate from the one users visit.
-2. The smoke test calls that address: the health page `/healthz` must answer 200, and the home page must answer normally. It retries for a while, because a new revision can take a few seconds to start.
+2. The smoke test calls that address: the health page `/health` must answer 200, and the home page must answer normally. It retries for a while, because a new revision can take a few seconds to start.
 3. If the test passes, 100 % of traffic moves to **that exact revision**, by name. If the test fails, the job stops and users never see the new version.
 
 Why it is built this way:
@@ -173,7 +173,7 @@ The workflow expects your repository to provide:
 | `.nvmrc` | The Node.js major version: `26`, the version of both images in the `Dockerfile` |
 | `package.json` scripts | `lint`, `typecheck`, `test` and `build` (`build` writes `dist/server.js`) |
 | `package-lock.json` | Committed. `npm ci` refuses to run without it |
-| An HTTP service | Listens on the port given in `$PORT`. `GET /healthz` returns 200 without signing in |
+| An HTTP service | Listens on the port given in `$PORT`. `GET /health` returns 200 without signing in. Not `/healthz`: Cloud Run reserves some paths that end in `z`, and its front end answers 404 to them before your container sees the request ([Cloud Run known issues](https://cloud.google.com/run/docs/known-issues#ah)) |
 | `Dockerfile` | The one in this folder works as is with the layout above |
 
 ---

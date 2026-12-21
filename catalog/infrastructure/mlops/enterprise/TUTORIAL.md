@@ -64,6 +64,8 @@ How changes are controlled:
 
 ## 1. Before you start
 
+**GitHub plan: GitHub Enterprise Cloud.** The repositories are **private** (§2) and use required reviewers on the production environments, code owners, rulesets and a merge queue. In a private repository, required reviewers and the merge queue are offered only by GitHub Enterprise Cloud. A GitHub Free or Team organisation can follow this tutorial only with public repositories. Public repositories show the code to anyone. The GitHub App keys stay encrypted environment secrets: GitHub passes no secret to a workflow started from a fork, and these environments accept `main` only. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans), [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [merge queues](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue).
+
 | Tool | Version | Install | Check |
 |---|---|---|---|
 | Git | any recent | [git-scm.com](https://git-scm.com/downloads) | `git --version` |

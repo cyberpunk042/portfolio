@@ -114,6 +114,20 @@ describe("tutorials", () => {
       expect(positions).toEqual([...positions].sort((a, b) => a - b));
     });
 
+    // Every tutorial creates private repositories and relies on settings
+    // GitHub gates by plan (environments, required reviewers, rulesets, code
+    // owners, merge queues). A real run on GitHub Free stopped there, so §1
+    // must say which plan is needed, before §2 creates the repository.
+    it("states the GitHub plan it needs, in §1, before any repository is created", () => {
+      const plan = source.indexOf("**GitHub plan");
+      const section1 = source.indexOf("## 1. Before you start");
+      const section2 = source.indexOf("## 2.");
+      expect(source).toContain("--private");
+      expect(plan, "no **GitHub plan** paragraph").toBeGreaterThan(section1);
+      expect(section1).toBeGreaterThan(-1);
+      expect(plan).toBeLessThan(section2);
+    });
+
     it("names every variable and secret its workflows read", () => {
       const { vars, secrets } = namesRead(workflows);
       const missing = [...vars, ...secrets].filter(
