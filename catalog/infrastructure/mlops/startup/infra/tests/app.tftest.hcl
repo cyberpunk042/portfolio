@@ -149,7 +149,7 @@ run "prediction_log_reaches_only_its_dataset" {
 
   assert {
     condition     = google_logging_project_sink.predictions.unique_writer_identity
-    error_message = "The sink must write with an identity of its own."
+    error_message = "The sink must write as the project's Logging service agent, which bigquery_options requires."
   }
 
   assert {

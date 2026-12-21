@@ -145,7 +145,7 @@ flowchart LR
 
 | Root | Applied by | Creates |
 |---|---|---|
-| [`bootstrap`](./bootstrap) | An administrator, by hand | APIs, the state bucket's settings, the Workload Identity pool and provider, **every** service account and trust, every project-level grant, the Cloud Run service agents, this repository's environments, variables and ruleset |
+| [`bootstrap`](./bootstrap) | An administrator, by hand | APIs, the state bucket's settings, the Workload Identity pool and provider, **every** service account and trust, every project-level grant, the Cloud Run and Cloud Logging service agents, this repository's environments, variables and ruleset |
 | [`global`](./global) | `tf-apply-global`, environment `infra-global` | Registry and its GHCR cache, DVC bucket, MLflow (Cloud Run, Cloud SQL, its secret and artifacts bucket), the ML repository's variables and ruleset |
 | [`envs/staging`](./envs/staging) | `tf-apply-staging`, environment `infra-staging` | The staging service, its prediction log, the ML repository's `staging` environment |
 | [`envs/production`](./envs/production) | `tf-apply-production`, environment `infra-production` (reviewers) | The same for production, with reviewers on the ML repository's `production` environment |
@@ -174,6 +174,7 @@ The rule of this root: **anything that decides who can do what at project level 
 | `actAs` | [`identities.tf`](./bootstrap/identities.tf) | `serviceAccountUser` on exactly one account each: `tf-apply-global` → `mlflow-server`; `tf-apply-<env>` and `deploy-<env>` → that environment's runtime |
 | Storage access records | [`audit.tf`](./bootstrap/audit.tf) | Cloud Audit Logs, Data Access (`ADMIN_READ`, `DATA_READ`, `DATA_WRITE`) for Cloud Storage in the shared project: every read and write of the state, the DVC remote and MLflow's artifacts is recorded, by identity. Google [recommends](https://cloud.google.com/storage/docs/access-logs) these over per-bucket usage logs. The resource is authoritative for Cloud Storage's audit configuration in that project: an existing one set by hand is replaced |
 | Cloud Run service agents | [`agents.tf`](./bootstrap/agents.tf) | `google_project_service_identity` (google-beta). The staging and production agents must pull images from the shared registry, and Google creates an agent only on a project's first deployment. Creating them here lets `global` grant them access before any service exists |
+| Cloud Logging service agents | [`agents.tf`](./bootstrap/agents.tf) | `google_workload_identity_service_agent`, one per serving project, with `roles/logging.serviceAgent`. Each prediction log sink writes as its project's Logging agent, and `serving` grants that agent access to the dataset. Google creates it lazily too, so in a new project the grant fails with "does not exist": the [MLOps · Startup real run](https://github.com/cyberpunk042/mlops-startup-demo) hit exactly that |
 | GitHub | [`github.tf`](./bootstrap/github.tf) | This repository's `infra-global`, `infra-staging`, `infra-production` environments, each limited to `main`. Production has reviewers and *prevent self-review*, with no admin bypass. It also sets the variables every root reads and a ruleset requiring `terraform-ok` |
 
 **Subjects.** GitHub's immutable format is `repo:OWNER@OWNER_ID/REPO@REPO_ID:<context>`, the default for repositories created from 2026-07-15. The legacy `repo:OWNER/REPO:<context>` is `subject_format = "legacy"`. The [`subjects`](./bootstrap/outputs.tf) output lists every one, and the tests check both formats.
@@ -286,7 +287,7 @@ terraform init -backend-config="bucket=${BUCKET}"
 terraform apply -var="state_bucket=${BUCKET}" -var="region=${REGION}"
 ```
 
-The first apply adopts the bucket and enables the APIs. It then creates the pool, every identity and grant, and the Cloud Run service agents of staging and production, followed by this repository's environments, variables and ruleset. Repository and team IDs come from `gh api` (the commands are in [`terraform.tfvars.example`](./bootstrap/terraform.tfvars.example)). For a repository that has not opted in to immutable subjects, add `subject_format = "legacy"`.
+The first apply adopts the bucket and enables the APIs. It then creates the pool, every identity and grant, and the Cloud Run and Cloud Logging service agents of staging and production, followed by this repository's environments, variables and ruleset. Repository and team IDs come from `gh api` (the commands are in [`terraform.tfvars.example`](./bootstrap/terraform.tfvars.example)). For a repository that has not opted in to immutable subjects, add `subject_format = "legacy"`.
 
 ### 6.2 Two GitHub Apps
 
@@ -408,7 +409,7 @@ The scanners also changed the design. The database now requires client certifica
 | [`.github/workflows/_root.yml`](./.github/workflows/_root.yml) | Plan one root; apply the saved plan behind `infra-<scope>` |
 | [`bootstrap/main.tf`](./bootstrap/main.tf) | Workload Identity pool and provider |
 | [`bootstrap/identities.tf`](./bootstrap/identities.tf) | Every service account, trust and project-level grant |
-| [`bootstrap/state.tf`](./bootstrap/state.tf), [`services.tf`](./bootstrap/services.tf), [`agents.tf`](./bootstrap/agents.tf), [`audit.tf`](./bootstrap/audit.tf) | State bucket (adopted), APIs, Cloud Run service agents, storage audit logs |
+| [`bootstrap/state.tf`](./bootstrap/state.tf), [`services.tf`](./bootstrap/services.tf), [`agents.tf`](./bootstrap/agents.tf), [`audit.tf`](./bootstrap/audit.tf) | State bucket (adopted), APIs, Cloud Run and Cloud Logging service agents, storage audit logs |
 | [`bootstrap/github.tf`](./bootstrap/github.tf) | This repository's environments, variables and ruleset |
 | [`global/main.tf`](./global/main.tf) | MLflow: Cloud SQL, password, secret, artifacts bucket, Cloud Run, invokers |
 | [`global/registry.tf`](./global/registry.tf), [`global/data.tf`](./global/data.tf) | Serving-image registry and GHCR cache; DVC remote |
