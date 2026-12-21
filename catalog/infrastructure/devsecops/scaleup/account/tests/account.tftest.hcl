@@ -269,6 +269,10 @@ run "runtime_monitoring_manages_its_agents" {
     condition     = alltrue([for name, f in aws_guardduty_detector_feature.this : length(f.additional_configuration) == 0 if name != "RUNTIME_MONITORING"])
     error_message = "Agent settings belong to Runtime Monitoring only."
   }
+  assert {
+    condition     = length(aws_guardduty_detector_feature.this) == 8 && aws_guardduty_detector_feature.this["AI_PROTECTION"].status == "ENABLED" && aws_guardduty_detector_feature.this["AI_ANALYST"].status == "DISABLED"
+    error_message = "All eight plans are managed: AI Protection on, AI Analyst (preview) off."
+  }
 }
 
 run "findings_reach_people" {

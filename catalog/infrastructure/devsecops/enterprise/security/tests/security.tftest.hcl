@@ -77,6 +77,10 @@ run "guardduty_covers_every_account" {
     error_message = "Every protection plan applies to every account by default."
   }
   assert {
+    condition     = contains(keys(aws_guardduty_organization_configuration_feature.this), "AI_PROTECTION") && length(aws_guardduty_organization_configuration_feature.this) == 7
+    error_message = "All seven organisation-wide plans are named, AI Protection included."
+  }
+  assert {
     condition = toset([
       for c in aws_guardduty_organization_configuration_feature.this["RUNTIME_MONITORING"].additional_configuration : c.name
     ]) == toset(["EKS_ADDON_MANAGEMENT", "ECS_FARGATE_AGENT_MANAGEMENT", "EC2_AGENT_MANAGEMENT"])

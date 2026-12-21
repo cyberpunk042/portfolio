@@ -75,6 +75,7 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 | Security Hub CSPM (cloud security posture management) | AWS's service that scores the account against standards and gathers the findings of the other services. |
 | FSBP (AWS Foundational Security Best Practices), CIS (Center for Internet Security) benchmark | The two standards Security Hub checks the account against here: AWS's own, and CIS AWS Foundations v3.0.0. |
 | GuardDuty, Runtime Monitoring | AWS's threat detection; Runtime Monitoring adds an agent that watches inside running containers and machines. |
+| AI (artificial intelligence) Protection, AI Analyst | Two GuardDuty plans: one watches calls to Amazon Bedrock and SageMaker models, the other writes investigations of findings (a preview). |
 | Amazon Inspector, CVEs (Common Vulnerabilities and Exposures) | Inspector rescans deployed images, machines and functions whenever a new vulnerability (CVE) is published. |
 | IAM Access Analyzer | Reports resources shared outside the account and, as a paid option, permissions unused for 90 days. |
 | EventBridge, SNS (Simple Notification Service) | EventBridge routes findings by rules; SNS emails them. |
@@ -243,7 +244,7 @@ Its controls are evaluated on Config's records. GuardDuty, Inspector and Access 
 
 | Service | Setting |
 |---|---|
-| GuardDuty | As in Startup, plus **Runtime Monitoring**, with GuardDuty managing its own agents on EKS (add-on), ECS Fargate and EC2. DevOps · Scale-up runs EKS |
+| GuardDuty | As in Startup (AI Protection on, AI Analyst off), plus **Runtime Monitoring**, with GuardDuty managing its own agents on EKS (add-on), ECS Fargate and EC2. DevOps · Scale-up runs EKS |
 | Inspector | Continuous scanning of **ECR images**, **EC2 instances** and **Lambda** functions. The pipeline scans an image when it is built; Inspector rescans it while it runs, as new CVEs are published |
 | Access Analyzer, external | Free: anything shared outside the account |
 | Access Analyzer, unused access | Roles, users, keys and permissions unused for 90 days; paid per role and user, `unused_access_days = null` turns it off |

@@ -69,6 +69,7 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 | SCP (service control policy; plural SCPs) | An organisation-wide limit on what accounts may do. Not used here (one account); it arrives at a later tier. |
 | CloudTrail | AWS's audit trail: a record of every API call, kept in a bucket with tamper detection. |
 | GuardDuty, finding | AWS's threat detection service; a finding is one suspicious event, scored by severity (7 and above is High). |
+| AI (artificial intelligence) Protection, AI Analyst | Two GuardDuty plans: one watches calls to Amazon Bedrock and SageMaker models, the other writes investigations of findings (a preview). |
 | IAM Access Analyzer | A free service that lists every resource shared with someone outside the account. |
 | EventBridge, SNS (Simple Notification Service) | EventBridge routes events by rules; SNS sends them on, here by email. |
 | KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys; SSE-KMS encrypts stored data with one of them, SSE-S3 with a key S3 manages. |
@@ -227,8 +228,11 @@ The trail bucket has:
 **Detection** (`detection.tf`):
 
 - **GuardDuty**, with findings published every 15 minutes. Every protection plan is explicit through `guardduty_features`, so none is on or off by accident:
-  - on: S3 data events, EKS audit logs, EBS malware protection, RDS login events, Lambda network logs;
-  - off: Runtime Monitoring, which needs an agent; turn it on when you run EKS, ECS or EC2 workloads.
+  - on: S3 data events, EKS audit logs, EBS malware protection, RDS login events, Lambda network logs, AI Protection (Bedrock and SageMaker model invocations);
+  - off: Runtime Monitoring, which needs an agent; turn it on when you run EKS, ECS or EC2 workloads;
+  - off: AI Analyst, AI-written investigations of findings, a preview when this was written.
+
+  AWS adds plans over time; a new one stays at its default until it is named here. The real run found two this way.
 - **IAM Access Analyzer** of type `ACCOUNT`. It is free, and lists every resource shared outside the account: buckets, keys, roles, queues and so on.
 - **Alerting.** An EventBridge rule sends a GuardDuty finding to the `security-alerts` topic (SNS, encrypted with the baseline key) when either:
   - its severity is at least `alert_severity`, which defaults to 7 (High);

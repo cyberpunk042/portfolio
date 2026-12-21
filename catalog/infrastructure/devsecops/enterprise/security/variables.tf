@@ -72,6 +72,11 @@ variable "guardduty_features" {
     LAMBDA_NETWORK_LOGS    = "ALL"
     EKS_AUDIT_LOGS         = "ALL"
     RUNTIME_MONITORING     = "ALL"
+    # Bedrock and SageMaker model invocations, read from the trail; billed
+    # by usage like the plans above. AI_ANALYST (AI-written investigations,
+    # a preview) cannot be set organisation-wide: it stays at its default,
+    # off, in every account.
+    AI_PROTECTION = "ALL"
   }
 
   validation {
