@@ -14,7 +14,7 @@
 
 The infrastructure behind the [DevOps · Startup pipeline](../../../pipelines/devops/startup/README.md): everything its "One-time setup" section asked you to create by hand with `gcloud`, written as Terraform. The same repository holds the application, its delivery pipeline and this code.
 
-> **Status: statically validated.** Formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)). It has not been applied to a real project from this repository.
+> **Status: executed.** Applied to a new Google Cloud project on 2026-12-21 by following the [tutorial](./TUTORIAL.md): the bootstrap by hand, this root by its workflow through OIDC, then a pull request planned with the read-only identity. The run, its logs and what it found are in [cyberpunk042/devops-startup-demo](https://github.com/cyberpunk042/devops-startup-demo). Every change is still formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)).
 
 
 ### How to read this page
@@ -294,8 +294,10 @@ Move to [Scale-up](../scaleup/README.md) when:
 
 The tests were also checked against a deliberate regression: binding `tf-apply` to any ref instead of `main` fails `apply_identity_is_main_only` with its message.
 
-**Not validated, and what to watch for on a first apply:**
-- IAM propagation can take a minute. If the first application apply fails on `actAs`, re-run it.
+**Run for real** (2026-12-21, [cyberpunk042/devops-startup-demo](https://github.com/cyberpunk042/devops-startup-demo)): the bootstrap applied on the first try (24 resources, the existing state bucket imported); this root applied from `main` through OIDC (10 resources); a pull request's plan ran as `tf-plan`. That plan found one real problem: every deploy set the service's `managed-by` label to `github-actions`, and Terraform set it back. The pipeline's deploy now leaves that label alone, and the next plan said `No changes`.
+
+**Not covered by that run, and what to watch for on a first apply:**
+- IAM propagation can take a minute. If the first application apply fails on `actAs`, re-run it (the real run did not need to).
 - Projects created under an organisation policy that restricts `allUsers` (`iam.allowedPolicyMemberDomains`) refuse the public invoker binding. Set `public = false`, or ask for an exception for this service.
 - Mock providers do not reproduce Google's API validation (for example, region-specific Cloud Run limits). `validate` catches schema errors, not API ones.
 

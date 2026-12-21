@@ -93,6 +93,27 @@ export const disciplineFileSchema = z
   .strict();
 
 export const STATUSES = ["statically-validated", "executed"] as const;
+export type Status = (typeof STATUSES)[number];
+
+/**
+ * Where an `executed` example shows that it ran: a public GitHub page with
+ * the real run's results and links to its workflow runs. Required with
+ * `executed` and refused otherwise, so the status never claims more than a
+ * reader can check.
+ */
+const evidence = z
+  .url({ protocol: /^https$/, hostname: /^github\.com$/ })
+  .optional();
+function evidenceMatchesStatus(meta: {
+  status: Status;
+  evidence?: string | undefined;
+}): boolean {
+  return (meta.status === "executed") === (meta.evidence !== undefined);
+}
+const EVIDENCE_RULE = {
+  error: "`evidence` is required with status `executed`, and only then",
+  path: ["evidence"],
+};
 
 /**
  * A stack chip (UX-20). In a YAML flow sequence an unquoted comma ends the
@@ -126,12 +147,14 @@ export const pipelineFileSchema = z
     why: cardWhy,
     platform: z.literal("github-actions"),
     status: z.enum(STATUSES),
+    evidence,
     /** Workflows drawn as graphs, in display order (relative paths). */
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
     stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
-  .strict();
+  .strict()
+  .refine(evidenceMatchesStatus, EVIDENCE_RULE);
 
 /** catalog/infrastructure/<discipline>/<tier>/catalog.yaml */
 export const stackFileSchema = z
@@ -147,13 +170,15 @@ export const stackFileSchema = z
     tool: z.literal("terraform"),
     clouds: z.array(z.enum(CLOUDS)).min(1),
     status: z.enum(STATUSES),
+    evidence,
     entrypoints: z.array(z.string().regex(/^\.github\/workflows\/[\w.-]+\.ya?ml$/)).min(1),
     /** Terraform root modules (directories with their own state), in apply order. */
     roots: z.array(z.string().regex(/^[a-z0-9][a-z0-9/_-]*$/)).min(1),
     stack: z.array(stackItem).min(1),
     controls: z.array(z.string()).min(1),
   })
-  .strict();
+  .strict()
+  .refine(evidenceMatchesStatus, EVIDENCE_RULE);
 
 export type TiersFile = z.infer<typeof tiersFileSchema>;
 export type StackFile = z.infer<typeof stackFileSchema>;

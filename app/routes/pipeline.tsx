@@ -81,6 +81,7 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
     title,
     summary,
     status,
+    evidence,
     stack,
     controls,
     graphs,
@@ -153,7 +154,17 @@ export default function PipelinePage({ loaderData }: Route.ComponentProps) {
               ) : null}
               <div>
                 <dt>{UI[locale].projects.status}</dt>
-                <dd>{ui.status[status]}</dd>
+                <dd>
+                  {ui.status[status]}
+                  {evidence ? (
+                    <>
+                      {" · "}
+                      <a href={evidence} rel="noreferrer">
+                        {ui.evidence} ↗
+                      </a>
+                    </>
+                  ) : null}
+                </dd>
               </div>
               <div>
                 <dt>{ui.stack}</dt>

@@ -286,7 +286,7 @@ Move to [Scale-up](../scaleup/README.md) when one of these becomes true:
 - this site's build, which checks that every action is pinned to a full commit SHA;
 - `scripts/smoke-test.sh`, run against a small local test server, for both a passing and a failing service.
 
-**Not run end to end:** that needs a real Google Cloud project. Treat this as a reviewed reference, not a tested product.
+**Run end to end** on 2026-12-21, on a new Google Cloud project, by following the [tutorial](../../../infrastructure/devops/startup/TUTORIAL.md): [cyberpunk042/devops-startup-demo](https://github.com/cyberpunk042/devops-startup-demo) holds the runs and their logs. Tests, build, push by digest, a deploy with no traffic, the smoke test on the candidate's own URL, and the traffic shift all passed. The first attempt stopped at the smoke test, because Cloud Run reserves some paths that end in z; production kept the previous revision, as designed. The health path is now `/health`, not `/healthz`.
 
 **Limitations:**
 

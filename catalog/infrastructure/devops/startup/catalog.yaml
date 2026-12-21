@@ -13,7 +13,8 @@ why:
   fr: "Rien n'est créé à la main dans le nuage, donc tout peut être reconstruit ; aucune clé de compte de service n'existe, donc aucune ne peut fuir ; et un changement d'infrastructure est relu comme un changement de code."
 tool: terraform
 clouds: [gcp]
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/devops-startup-demo
 entrypoints:
   - .github/workflows/terraform.yml
 roots:

@@ -85,6 +85,7 @@ export default function StackPage({ loaderData }: Route.ComponentProps) {
     title,
     summary,
     status,
+    evidence,
     stack,
     clouds,
     controls,
@@ -181,7 +182,17 @@ export default function StackPage({ loaderData }: Route.ComponentProps) {
               </div>
               <div>
                 <dt>{UI[locale].projects.status}</dt>
-                <dd>{infra.status[status]}</dd>
+                <dd>
+                  {infra.status[status]}
+                  {evidence ? (
+                    <>
+                      {" · "}
+                      <a href={evidence} rel="noreferrer">
+                        {infra.evidence} ↗
+                      </a>
+                    </>
+                  ) : null}
+                </dd>
               </div>
               <div>
                 <dt>{infra.clouds}</dt>
