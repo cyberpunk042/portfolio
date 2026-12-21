@@ -9,11 +9,11 @@ url="${url%/}"
 attempts="${SMOKE_ATTEMPTS:-10}"
 
 for ((i = 1; i <= attempts; i++)); do
-  if curl -fsS --max-time 10 "${url}/healthz" >/dev/null; then break; fi
-  ((i == attempts)) && { echo "::error title=smoke::/healthz never became ready"; exit 1; }
+  if curl -fsS --max-time 10 "${url}/health" >/dev/null; then break; fi
+  ((i == attempts)) && { echo "::error title=smoke::/health never became ready"; exit 1; }
   sleep "${SMOKE_DELAY_SECONDS:-6}"
 done
-echo "ok   /healthz"
+echo "ok   /health"
 
 body='[{"tenure_months":3,"monthly_charges":95,"support_tickets":5,"contract":"monthly","region":"eu"}]'
 p="$(curl -fsS --max-time 10 -H 'content-type: application/json' -d "$body" "${url}/predict" \

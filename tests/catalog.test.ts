@@ -572,3 +572,41 @@ describe("stack chips (UX-20)", () => {
     ).toBe(true);
   });
 });
+
+describe("status and evidence", () => {
+  const load = (file: string) =>
+    parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  const cases = [
+    [
+      "pipeline",
+      pipelineFileSchema,
+      "catalog/pipelines/devops/startup/catalog.yaml",
+    ],
+    [
+      "stack",
+      stackFileSchema,
+      "catalog/infrastructure/devops/startup/catalog.yaml",
+    ],
+  ] as const;
+  const RUN = "https://github.com/cyberpunk042/devops-startup-demo";
+
+  it.each(cases)(
+    "a %s marked executed links to its evidence",
+    (_, schema, file) => {
+      const { evidence: _evidence, ...base } = load(file);
+      const ok = (meta: Record<string, unknown>) =>
+        schema.safeParse(meta).success;
+      expect(ok({ ...base, status: "executed", evidence: RUN })).toBe(true);
+      expect(ok({ ...base, status: "executed" })).toBe(false);
+      expect(
+        ok({ ...base, status: "statically-validated", evidence: RUN }),
+      ).toBe(false);
+      expect(
+        ok({ ...base, status: "executed", evidence: "http://github.com/x" }),
+      ).toBe(false);
+      expect(
+        ok({ ...base, status: "executed", evidence: "https://example.com/x" }),
+      ).toBe(false);
+    },
+  );
+});

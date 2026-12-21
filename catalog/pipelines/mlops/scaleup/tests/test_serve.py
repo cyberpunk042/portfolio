@@ -27,8 +27,8 @@ def monkeypatch_module():
         yield mp
 
 
-def test_healthz(client):
-    assert client.get("/healthz").json()["status"] == "ok"
+def test_health(client):
+    assert client.get("/health").json()["status"] == "ok"
 
 
 def test_predict_returns_probability(client):

@@ -122,6 +122,8 @@ export interface UiStrings {
       newTab: string;
     };
     status: Record<"statically-validated" | "executed", string>;
+    /** Link to the public record of a real run, beside an `executed` status. */
+    evidence: string;
     stack: string;
     controls: string;
     /** Index cards: the problem an example solves, and how it works. */
@@ -168,6 +170,8 @@ export interface UiStrings {
     modules: Plural;
     filesIntro: string;
     status: Record<"statically-validated" | "executed", string>;
+    /** Link to the public record of a real run, beside an `executed` status. */
+    evidence: string;
     clouds: string;
     pipeline: string;
     /** Link from the pipelines index and discipline pages to the matching infrastructure page (UX-18). */
@@ -346,6 +350,7 @@ export const UI: Record<Locale, UiStrings> = {
           "Statically validated (actionlint, shellcheck, zizmor, pinned SHAs); not executed end to end",
         executed: "Executed end to end",
       },
+      evidence: "See the run's evidence",
       stack: "Stack",
       controls: "Controls",
       cardWhy: "Why",
@@ -397,6 +402,7 @@ export const UI: Record<Locale, UiStrings> = {
           "Statically validated (fmt, validate, terraform test with mock providers, TFLint, Trivy, Checkov); not applied to a real account",
         executed: "Applied to a real account",
       },
+      evidence: "See the run's evidence",
       clouds: "Providers",
       pipeline: "Pipeline",
       deploysTo: "The infrastructure it deploys to",
@@ -568,6 +574,7 @@ export const UI: Record<Locale, UiStrings> = {
           "Validé statiquement (actionlint, shellcheck, zizmor, SHA épinglés); non exécuté de bout en bout",
         executed: "Exécuté de bout en bout",
       },
+      evidence: "Voir les preuves de l'exécution",
       stack: "Technologies",
       controls: "Contrôles",
       cardWhy: "Pourquoi",
@@ -619,6 +626,7 @@ export const UI: Record<Locale, UiStrings> = {
           "Validée statiquement (fmt, validate, terraform test avec fournisseurs simulés, TFLint, Trivy, Checkov); non appliquée à un vrai compte",
         executed: "Appliquée à un vrai compte",
       },
+      evidence: "Voir les preuves de l'exécution",
       clouds: "Fournisseurs",
       pipeline: "Pipeline",
       deploysTo: "L'infrastructure sur laquelle il déploie",

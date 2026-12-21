@@ -67,6 +67,8 @@ It also states plainly the two pieces this catalogue does not ship: the **centra
 - A **test OU** with at least one non-production account, where the guardrails go first.
 - **GitHub Enterprise Cloud**, with GitHub Code Security and Secret Protection for private repositories, and teams `security-team`, `platform-team` and `security-reviewers`.
 
+**GitHub plan: GitHub Enterprise Cloud.** The security repository is **private** (§2), and the bootstrap gives its environments **required reviewers**, which GitHub offers in private repositories only with GitHub Enterprise Cloud; GitHub Code Security and Secret Protection are paid products for private repositories. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 **Tools.** Run each line's check:
 
 | Tool | Version | Install | Check |

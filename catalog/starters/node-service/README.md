@@ -6,12 +6,12 @@ The DevOps pipelines build and deploy **your** application. If you do not have o
 |---|---|---|
 | `npm run lint` | ESLint with typescript-eslint's strict, type-checked rules | Every tier |
 | `npm run typecheck` | `tsc --noEmit` | Every tier |
-| `npm test` | Unit tests (`node --test`): `/healthz`, `/`, and a 404 | Every tier |
+| `npm test` | Unit tests (`node --test`): `/health`, `/`, and a 404 | Every tier |
 | `npm run build` | Compiles `src/` to `dist/server.js`, which the image runs | Every tier, through the `Dockerfile` |
 | `npm run db:migrate` | Applies `migrations/*.sql` in order, once each, to `DATABASE_URL` | Scale-up |
 | `npm run test:integration` | Checks the migrated database (`DATABASE_URL`) | Scale-up |
 
-The service listens on `$PORT` (default 8080). `GET /healthz` returns 200 without signing in, which is what the pipelines' smoke tests call; `GET /` returns a greeting; anything else is 404. It needs no database to run: the database scripts exist so that Scale-up's migration and integration-test steps have something real to check.
+The service listens on `$PORT` (default 8080). `GET /health` returns 200 without signing in, which is what the pipelines' smoke tests call (not `/healthz`, a path Cloud Run reserves: see [its known issues](https://cloud.google.com/run/docs/known-issues#ah)); `GET /` returns a greeting; anything else is 404. It needs no database to run: the database scripts exist so that Scale-up's migration and integration-test steps have something real to check.
 
 **Requirements:** Node.js 26 (`.nvmrc`, and the images); 24 is supported too. TypeScript runs directly in Node for the tests and the migration script (type stripping), and is compiled for the image.
 

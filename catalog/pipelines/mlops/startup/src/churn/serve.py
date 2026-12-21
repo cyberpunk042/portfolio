@@ -43,8 +43,8 @@ def model():
     return joblib.load(os.environ.get("MODEL_PATH", "artifacts/model.joblib"))
 
 
-@app.get("/healthz")
-def healthz() -> dict[str, str]:
+@app.get("/health")
+def health() -> dict[str, str]:
     model()
     return {"status": "ok", "model_version": MODEL_VERSION}
 

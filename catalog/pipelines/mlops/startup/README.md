@@ -157,7 +157,7 @@ The floors were **not** lowered.
    - the model is copied *into* the image, so **one image digest identifies code, dependencies and model**.
 3. Deploys to Cloud Run with **no traffic** on a `candidate` tag.
 4. [`scripts/smoke_test.sh`](./scripts/smoke_test.sh) checks the candidate URL:
-   - `/healthz` returns 200;
+   - `/health` returns 200 (not `/healthz`: Cloud Run reserves some paths that end in `z`, see [its known issues](https://cloud.google.com/run/docs/known-issues#ah));
    - a real prediction is in [0, 1];
    - invalid input is rejected with 422.
 5. Moves 100 % of traffic to that revision, then prints the new `metrics/baseline.json` for the team to commit.

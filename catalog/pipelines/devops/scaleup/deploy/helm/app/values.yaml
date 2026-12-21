@@ -9,7 +9,7 @@ image:
 replicaCount: 2
 
 containerPort: 8080
-healthPath: /healthz
+healthPath: /health
 
 service:
   type: ClusterIP

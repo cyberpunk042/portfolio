@@ -11,7 +11,8 @@ why:
   en: "Ship one service several times a day with nobody watching releases: every merge goes live automatically and safely, without Kubernetes and without a cloud key to leak."
   fr: "Livrer un service plusieurs fois par jour sans que personne surveille les mises en production : chaque fusion part en ligne automatiquement et en sécurité, sans Kubernetes et sans clé infonuagique à divulguer."
 platform: github-actions
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/devops-startup-demo
 entrypoints:
   - .github/workflows/ci-cd.yml
 stack: [GitHub Actions, Node.js, Docker Buildx, Artifact Registry, Cloud Run, Workload Identity Federation, Dependabot]

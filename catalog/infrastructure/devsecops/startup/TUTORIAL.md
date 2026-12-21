@@ -55,6 +55,8 @@ For a small account, expect a few dollars to a few tens of dollars a month. Sect
 
 **Accounts.** A GitHub account; an AWS account where you can sign in as an administrator.
 
+**GitHub plan.** §2 creates a **private** repository. In a private repository, the `infrastructure` environment with its `main`-only rule and the `main` ruleset, which the bootstrap writes in §6, need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to AWS through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 **Tools**, on your machine. Run each line's check:
 
 | Tool | Version | Install | Check |
@@ -202,7 +204,7 @@ In `infra/bootstrap/terraform.tfvars`:
 - set `account_id`, `region` and `state_bucket`;
 - paste the four values the second command printed into `repository`;
 - if you work alone, uncomment `required_approvals = 0`;
-- to require named reviewers on every apply, uncomment `infrastructure_reviewers`.
+- to require named reviewers on every apply, uncomment `infrastructure_reviewers` (reviewers need a public repository, or GitHub Enterprise Cloud: see §1).
 
 This file is ignored by Git. It holds identifiers, not secrets, but sharing them is your choice.
 

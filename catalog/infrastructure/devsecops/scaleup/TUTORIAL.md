@@ -58,6 +58,8 @@ For an account with a few dozen resources, expect tens of dollars a month; it gr
 - A GitHub **organisation** with a team of security reviewers. The security ruleset uses GitHub Code Security: it is included for public repositories and is a paid product for private ones.
 - An AWS account where you can sign in as an administrator.
 
+**GitHub plan.** §2 creates **private** repositories, and the bootstrap gives both `infra-*` environments **required reviewers**. In a private repository, required reviewers are offered only by GitHub Enterprise Cloud; on GitHub Free, Pro and Team they work in public repositories only. The other settings the bootstrap writes (environments with their branch rules, the `main` ruleset, the application repository's `security` ruleset) need GitHub Team or Enterprise Cloud in a private repository. So run it either with GitHub Enterprise Cloud and private repositories, or on any organisation plan, GitHub Free included, with public repositories (`--public` instead of `--private`). Public repositories show the code to anyone. The GitHub App keys stay encrypted environment secrets: GitHub passes no secret to a workflow started from a fork, and these environments accept `main` only. GitHub Code Security, which the `security` ruleset needs, is also included for public repositories. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 **Tools**, on your machine. Run each line's check:
 
 | Tool | Version | Install | Check |
