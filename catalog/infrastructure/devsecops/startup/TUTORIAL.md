@@ -340,7 +340,10 @@ That type is high severity. GuardDuty publishes findings to EventBridge within a
    TF_VAR_account_id="$ACCOUNT_ID" TF_VAR_region="$REGION" terraform -chdir=infra destroy
    ```
 
-   The buckets `cloudtrail-<account-id>` and `s3-access-logs-<account-id>`, and the key `alias/security-baseline`, remain. Keep them for as long as your retention rules require. Then empty and delete the buckets, and schedule the key for deletion (AWS waits 30 days).
+   The plan should only destroy: `0 to add, 0 to change`. It removes the alias `alias/security-baseline`, but not the key it pointed to. So three things remain: the buckets `cloudtrail-<account-id>` and `s3-access-logs-<account-id>`, and the key whose description starts with "Security baseline". Keep them for as long as your retention rules require. Then:
+
+   - empty each bucket, every version included (versioning was on), and delete it;
+   - schedule the key for deletion. Find it with `aws kms list-keys` and `aws kms describe-key`, or in the KMS console under *Customer managed keys*. AWS waits at least 7 days, 30 by default, and you can cancel during that time.
 2. **The bootstrap.** The state bucket and its key are protected (`prevent_destroy`), and you remove them by hand:
    - empty the bucket, every version included, then delete it;
    - in IAM, delete the `terraform-plan` and `terraform-apply` roles and the GitHub OIDC provider;

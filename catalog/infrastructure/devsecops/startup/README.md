@@ -436,6 +436,7 @@ The first four are in [Scale-up](../scaleup/README.md).
   - A pull request naming the two GuardDuty plans this stack had not listed (AI Protection, AI Analyst) planned 2 to add and applied them.
   - A deliberate read of one trail file appeared in the access logs about 73 minutes later, with the reader, the key and the size.
 - **The scoped apply policy was enough**: no `AccessDenied` on any apply. The items below still apply to other accounts.
+- **Teardown**, the same day, by the tutorial's §11: the plan was destroy-only, and afterwards no stack resource remained except the two keys waiting out their deletion period. §11 used to say the key's alias remains; the destroy removes it, and §11 now says so.
 
 **Not validated, and what to watch for on a first apply:**
 
