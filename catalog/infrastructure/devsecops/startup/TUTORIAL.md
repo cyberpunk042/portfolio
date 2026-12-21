@@ -53,7 +53,7 @@ For a small account, expect a few dollars to a few tens of dollars a month. Sect
 
 ## 1. Before you start
 
-**Accounts.** A GitHub account; an AWS account where you can sign in as an administrator.
+**Accounts.** A GitHub account; an AWS account where you can sign in as an administrator, on the **paid plan**. A new account starts on the free plan, which leaves out services that could use up its credits: GuardDuty refuses every call there with `SubscriptionRequiredException`, even a read. Upgrade it in *Billing and Cost Management*; remaining credits apply to the bills. Check: `aws freetier get-account-plan-state --region us-east-1 --query accountPlanType` prints `PAID`. See [AWS account plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
 
 **GitHub plan.** §2 creates a **private** repository. In a private repository, the `infrastructure` environment with its `main`-only rule and the `main` ruleset, which the bootstrap writes in §6, need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to AWS through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
