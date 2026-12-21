@@ -153,6 +153,8 @@ source ~/devsecops-scaleup.env
 
 ## 4. Sign in to AWS and create the state bucket
 
+Sign in with IAM Identity Center when the account belongs to an organization. A standalone account cannot use Identity Center to sign in to AWS; use `aws login --profile admin` instead, as the [Startup tutorial](../startup/TUTORIAL.md#4-sign-in-to-aws) explains.
+
 ```bash
 aws configure sso --profile admin   # once
 aws sso login --profile admin
@@ -378,7 +380,7 @@ gh workflow run dast.yml --repo "$APP_REPO" -f target=https://staging.example.co
    - in the default `GOVERNANCE` mode, an account administrator can lift the retention with the `s3:BypassGovernanceRetention` permission. No Terraform role has that permission;
    - in `COMPLIANCE` mode, nobody can, not even the root user, until each file's retention ends.
 
-   That is the control, not a defect. Remove the rest of the baseline the way the [Startup tutorial](../startup/TUTORIAL.md#11-tear-it-down) describes: take the protected resources out of Terraform's state, then run `terraform destroy` as an administrator. Turning off Security Hub, Config, GuardDuty and Inspector stops their bills.
+   That is the control, not a defect. Remove the rest of the baseline the way the [Startup tutorial](../startup/TUTORIAL.md#11-tear-it-down) describes: take the protected resources out of Terraform's state (the archive, the Config history and access-log buckets, and the baseline key), then run `terraform destroy` as an administrator. Turning off Security Hub, Config, GuardDuty and Inspector stops their bills.
 3. **The bootstrap.** Delete the state bucket, the key and the roles by hand, as in the Startup tutorial.
 4. **GitHub.** Delete the two Apps, and the repositories you no longer need.
 

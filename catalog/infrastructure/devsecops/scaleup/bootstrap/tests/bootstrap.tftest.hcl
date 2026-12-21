@@ -259,6 +259,7 @@ run "account_names_contract" {
       trail           = "account-trail"
       archive_bucket  = "audit-archive-111122223333"
       config_bucket   = "config-history-111122223333"
+      access_logs     = "s3-access-logs-111122223333"
       key_alias       = "alias/security-baseline"
       alerts_topic    = "security-alerts"
       findings_rule   = "securityhub-findings"
