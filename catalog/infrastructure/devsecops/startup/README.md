@@ -23,13 +23,11 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 - Turns the pipeline's manual GitHub steps into code: Dependabot, and a ruleset that requires `security-gate`.
 - Applies its own changes keylessly: the pipeline plans on pull requests and applies on `main`.
 
-> **Status: statically validated.** Checks run:
+> **Status: executed.** Applied to a new standalone AWS account on 2026-12-21 by following the [tutorial](./TUTORIAL.md): the bootstrap by hand, this stack by its workflow through OIDC, a sample GuardDuty finding followed to the inbox, and a read of the trail found in the access logs. The run, its logs and the ten things it found are in [cyberpunk042/devsecops-startup-demo](https://github.com/cyberpunk042/devsecops-startup-demo). Every change is still checked:
 > - formatted, and validated against the real `hashicorp/aws` 6.75 and `integrations/github` 6.13 schemas;
 > - linted with TFLint;
 > - scanned with Trivy and Checkov;
 > - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against nine deliberate regressions ([§10](#10-validation-and-known-limitations)).
->
-> It has not been applied to a real account from this repository.
 
 
 ### How to read this page
@@ -426,6 +424,18 @@ The first four are in [Scale-up](../scaleup/README.md).
 7. A renamed alert topic, breaking the names contract.
 8. The access-log delivery without its `aws:SourceAccount` condition.
 9. The access-log bucket encrypted with SSE-KMS.
+
+**Run for real** (2026-12-21, [cyberpunk042/devsecops-startup-demo](https://github.com/cyberpunk042/devsecops-startup-demo)), in a new standalone account in `ca-central-1`:
+
+- **Bootstrap**, applied by hand: the state bucket imported, 25 resources created, 1 changed.
+- **First `terraform` run**: Trivy stopped it with AWS-0163, no access logging on the trail bucket. The old exception said that reads were in the trail, which was wrong: reading a log file is a data event, and the trail does not record those. The fix is the access-log bucket in [`access-logs.tf`](./infra/access-logs.tf).
+- **First apply from `main`**: it created 37 of 38 resources, then GuardDuty refused every call, because the account was on AWS's free plan. After the upgrade to the paid plan, the same job applied the last 7. §1 of the tutorial now requires the paid plan.
+- **Afterwards**:
+  - The trail was logging, and GuardDuty published every 15 minutes.
+  - A sample finding of severity 8.0 reached the inbox, through one EventBridge invocation and one SNS delivery, with no failures.
+  - A pull request naming the two GuardDuty plans this stack had not listed (AI Protection, AI Analyst) planned 2 to add and applied them.
+  - A deliberate read of one trail file appeared in the access logs about 73 minutes later, with the reader, the key and the size.
+- **The scoped apply policy was enough**: no `AccessDenied` on any apply. The items below still apply to other accounts.
 
 **Not validated, and what to watch for on a first apply:**
 

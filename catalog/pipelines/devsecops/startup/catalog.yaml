@@ -11,7 +11,8 @@ why:
   en: "Real security gates today, with no budget: leaked secrets, dangerous code and vulnerable libraries are stopped in new changes, without blocking the team on problems that were already there."
   fr: "De vraies barrières de sécurité dès aujourd'hui, sans budget : les secrets divulgués, le code dangereux et les bibliothèques vulnérables sont arrêtés dans les nouveaux changements, sans bloquer l'équipe sur les problèmes déjà présents."
 platform: github-actions
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/devsecops-startup-demo
 entrypoints:
   - .github/workflows/security.yml
 stack: [Gitleaks, Semgrep CE, OSV-Scanner, Trivy, Dependabot]
