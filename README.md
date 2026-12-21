@@ -115,6 +115,7 @@ catalog/
     <tier>/                   # catalog.yaml, README.md, .github/workflows/terraform.yml, infra/ (Terraform roots + modules)
 scripts/lint-catalog.sh       # actionlint · ShellCheck · zizmor per example, in an isolated git repo
 scripts/lint-iac.sh           # terraform fmt · validate · test · TFLint · Trivy · Checkov · conftest per example
+scripts/lint-iac-vars/        # per example: the TF_VAR_* its workflow sets, with representative values, for Trivy
 scripts/install-lint-tools.sh # pinned, checksum-verified linters for CI
 scripts/install-iac-tools.sh  # pinned, checksum-verified Terraform/TFLint/Trivy/conftest for CI
 .github/

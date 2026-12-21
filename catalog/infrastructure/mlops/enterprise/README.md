@@ -516,7 +516,7 @@ The in-cluster roots (`training/runners`, `serving/platform`) read their cluster
 | `terraform fmt -check -recursive` | Clean |
 | `terraform validate` (7 roots, 3 modules; google and google-beta 8.12.0, github 6.13.0, helm 3.3.0, kubernetes 3.6.0; Terraform 1.17.3) | Valid |
 | TFLint 0.66 (preset `all`, Google ruleset 0.41.0) | No issues |
-| Trivy 0.77 `config` | No findings. Accepted inline with reasons: GCP-0061 (authorized networks; IP endpoints disabled) and GCP-0074 (Trivy reads the deny-all rule as an open allow) |
+| Trivy 0.77 `config`, with the workflow's `TF_VAR_*` (`scripts/lint-iac-vars/`) | No findings. Accepted inline with reasons: GCP-0061 (authorized networks; IP endpoints disabled), GCP-0074 (Trivy reads the deny-all rule as an open allow), and GCP-0077 on the `ml` buckets (Data Access audit logs in place of usage logs, as Google recommends) |
 | Checkov 3.4.15 | 162 passed, 0 failed, 14 skipped (eight checks, counted per resource), each inline with its reason: CKV_GCP_12, 20, 65, 66 and 69 on the cluster (Dataplane V2 network policy, authorized networks with no IP endpoint, no Google Groups RBAC, Binary Authorization in §9, metadata server set per pool); CKV_GCP_62 on the four buckets (Cloud Audit Logs, `bootstrap/audit.tf`); CKV_GCP_79 (PostgreSQL 17 on purpose); CKV_GCP_125 (exact subjects per identity instead of one in the pool condition) |
 | `terraform test` | 51 passed: bootstrap 17, `network` 4, `gke` 6, `arc` 6, `ml/platform` 5, `ml/github` 4, `training/cluster` 2, `training/runners` 2, `serving/cluster` 1, `serving/platform` 4 |
 | Conftest | `fmt` clean, 24 policy tests passed |

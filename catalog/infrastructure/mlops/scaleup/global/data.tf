@@ -5,7 +5,11 @@
 # -----------------------------------------------------------------------------
 
 # Google-managed encryption; the Enterprise tier uses CMEK.
+# No usage-log bucket (GCP-0077): Cloud Audit Logs record every read and
+# write here (bootstrap/audit.tf), which Google recommends "in most cases"
+# over usage logs (cloud.google.com/storage/docs/access-logs).
 #trivy:ignore:GCP-0066
+#trivy:ignore:GCP-0077
 resource "google_storage_bucket" "dvc" {
   #checkov:skip=CKV_GCP_62:Access to this bucket is recorded by Cloud Audit Logs (Data Access for Cloud Storage), which bootstrap/audit.tf enables for the shared project; Google recommends them over usage-log buckets.
   name     = local.dvc_bucket

@@ -155,7 +155,7 @@ Sources: Google Cloud documentation, November–December 2026: GKE *Network isol
 | `terraform fmt -check -recursive`       | Formatting drift                                                        |
 | `terraform init -backend=false` + `validate` | Wrong arguments and types, against the real provider schemas      |
 | TFLint with the AWS and Google rulesets | Invalid instance types and regions, deprecated syntax, unused declarations, naming |
-| Trivy `config`                          | Misconfigurations (public buckets, unencrypted storage, open ingress…); every accepted finding is an inline, justified exception |
+| Trivy `config`                          | Misconfigurations (public buckets, unencrypted storage, open ingress…); every accepted finding is an inline, justified exception. Scanned with the same `TF_VAR_*` as the example's own workflow, from `scripts/lint-iac-vars/<discipline>/<tier>.env`: some checks only fire once a variable resolves a name. The script fails if a file and its workflow name different variables |
 | `terraform test`                        | Behaviour: names, IAM scoping, trust conditions, protection flags, outputs, against mock providers |
 | `conftest verify`                       | The Enterprise policies themselves                                     |
 
