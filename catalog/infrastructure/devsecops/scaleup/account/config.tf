@@ -51,11 +51,9 @@ resource "aws_config_configuration_recorder_status" "this" {
   depends_on = [aws_config_delivery_channel.this]
 }
 
-# Accepted: no access logs for the history bucket, for the same reason as the
-# archive (trail.tf).
-#trivy:ignore:AWS-0089
+# Reads of the history are data events the trail does not keep: S3 server
+# access logs (access-logs.tf) record them, as for the archive (trail.tf).
 resource "aws_s3_bucket" "config" {
-  #checkov:skip=CKV_AWS_18:No access logs for the Config history: changes to the bucket are management events in the trail.
   #checkov:skip=CKV_AWS_144:No cross-region copy in one account. DevSecOps · Enterprise centralises logs in a separate log-archive account.
   #checkov:skip=CKV2_AWS_62:No consumer for object events: Config delivers on its own schedule.
   bucket = local.names.config_bucket
@@ -63,6 +61,20 @@ resource "aws_s3_bucket" "config" {
   lifecycle {
     prevent_destroy = true
   }
+}
+
+resource "aws_s3_bucket_logging" "config" {
+  bucket        = aws_s3_bucket.config.id
+  target_bucket = aws_s3_bucket.access_logs.id
+  target_prefix = "${local.names.config_bucket}/"
+
+  target_object_key_format {
+    partitioned_prefix {
+      partition_date_source = "EventTime"
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.access_logs]
 }
 
 resource "aws_s3_bucket_public_access_block" "config" {

@@ -56,7 +56,7 @@ For an account with a few dozen resources, expect tens of dollars a month; it gr
 **Accounts.**
 
 - A GitHub **organisation** with a team of security reviewers. The security ruleset uses GitHub Code Security: it is included for public repositories and is a paid product for private ones.
-- An AWS account where you can sign in as an administrator.
+- An AWS account where you can sign in as an administrator, on the **paid plan**. A new account starts on the free plan, which leaves out services that could use up its credits: GuardDuty refuses every call there with `SubscriptionRequiredException`, even a read. Upgrade it in *Billing and Cost Management*; remaining credits apply to the bills. Check: `aws freetier get-account-plan-state --region us-east-1 --query accountPlanType` prints `PAID`. See [AWS account plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
 
 **GitHub plan.** §2 creates **private** repositories, and the bootstrap gives both `infra-*` environments **required reviewers**. In a private repository, required reviewers are offered only by GitHub Enterprise Cloud; on GitHub Free, Pro and Team they work in public repositories only. The other settings the bootstrap writes (environments with their branch rules, the `main` ruleset, the application repository's `security` ruleset) need GitHub Team or Enterprise Cloud in a private repository. So run it either with GitHub Enterprise Cloud and private repositories, or on any organisation plan, GitHub Free included, with public repositories (`--public` instead of `--private`). Public repositories show the code to anyone. The GitHub App keys stay encrypted environment secrets: GitHub passes no secret to a workflow started from a fork, and these environments accept `main` only. GitHub Code Security, which the `security` ruleset needs, is also included for public repositories. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
@@ -152,6 +152,8 @@ source ~/devsecops-scaleup.env
 ---
 
 ## 4. Sign in to AWS and create the state bucket
+
+Sign in with IAM Identity Center when the account belongs to an organization. A standalone account cannot use Identity Center to sign in to AWS; use `aws login --profile admin` instead, as the [Startup tutorial](../startup/TUTORIAL.md#4-sign-in-to-aws) explains.
 
 ```bash
 aws configure sso --profile admin   # once
@@ -378,7 +380,7 @@ gh workflow run dast.yml --repo "$APP_REPO" -f target=https://staging.example.co
    - in the default `GOVERNANCE` mode, an account administrator can lift the retention with the `s3:BypassGovernanceRetention` permission. No Terraform role has that permission;
    - in `COMPLIANCE` mode, nobody can, not even the root user, until each file's retention ends.
 
-   That is the control, not a defect. Remove the rest of the baseline the way the [Startup tutorial](../startup/TUTORIAL.md#11-tear-it-down) describes: take the protected resources out of Terraform's state, then run `terraform destroy` as an administrator. Turning off Security Hub, Config, GuardDuty and Inspector stops their bills.
+   That is the control, not a defect. Remove the rest of the baseline the way the [Startup tutorial](../startup/TUTORIAL.md#11-tear-it-down) describes: take the protected resources out of Terraform's state (the archive, the Config history and access-log buckets, and the baseline key), then run `terraform destroy` as an administrator. Turning off Security Hub, Config, GuardDuty and Inspector stops their bills.
 3. **The bootstrap.** Delete the state bucket, the key and the roles by hand, as in the Startup tutorial.
 4. **GitHub.** Delete the two Apps, and the repositories you no longer need.
 

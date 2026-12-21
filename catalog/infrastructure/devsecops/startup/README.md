@@ -23,13 +23,11 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 - Turns the pipeline's manual GitHub steps into code: Dependabot, and a ruleset that requires `security-gate`.
 - Applies its own changes keylessly: the pipeline plans on pull requests and applies on `main`.
 
-> **Status: statically validated.** Checks run:
+> **Status: executed.** Applied to a new standalone AWS account on 2026-12-21 by following the [tutorial](./TUTORIAL.md): the bootstrap by hand, this stack by its workflow through OIDC, a sample GuardDuty finding followed to the inbox, and a read of the trail found in the access logs. The run, its logs and the ten things it found are in [cyberpunk042/devsecops-startup-demo](https://github.com/cyberpunk042/devsecops-startup-demo). Every change is still checked:
 > - formatted, and validated against the real `hashicorp/aws` 6.75 and `integrations/github` 6.13 schemas;
 > - linted with TFLint;
 > - scanned with Trivy and Checkov;
-> - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against seven deliberate regressions ([§10](#10-validation-and-known-limitations)).
->
-> It has not been applied to a real account from this repository.
+> - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against nine deliberate regressions ([§10](#10-validation-and-known-limitations)).
 
 
 ### How to read this page
@@ -69,9 +67,10 @@ The infrastructure behind the [DevSecOps · Startup pipeline](../../../pipelines
 | SCP (service control policy; plural SCPs) | An organisation-wide limit on what accounts may do. Not used here (one account); it arrives at a later tier. |
 | CloudTrail | AWS's audit trail: a record of every API call, kept in a bucket with tamper detection. |
 | GuardDuty, finding | AWS's threat detection service; a finding is one suspicious event, scored by severity (7 and above is High). |
+| AI (artificial intelligence) Protection, AI Analyst | Two GuardDuty plans: one watches calls to Amazon Bedrock and SageMaker models, the other writes investigations of findings (a preview). |
 | IAM Access Analyzer | A free service that lists every resource shared with someone outside the account. |
 | EventBridge, SNS (Simple Notification Service) | EventBridge routes events by rules; SNS sends them on, here by email. |
-| KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys; SSE-KMS encrypts stored data with one of them. |
+| KMS (Key Management Service), SSE (server-side encryption) | KMS holds encryption keys; SSE-KMS encrypts stored data with one of them, SSE-S3 with a key S3 manages. |
 | S3 (Simple Storage Service), EBS (Elastic Block Store) | S3 stores files (buckets); EBS provides the disks of virtual machines. |
 | EC2 (Elastic Compute Cloud), AMIs (Amazon Machine Images), ECS (Elastic Container Service), EKS (Elastic Kubernetes Service), RDS (Relational Database Service) | AWS's virtual machines and their images, its two container services, and its managed databases. GuardDuty protections for them are listed in §3.2. |
 | IMDSv2 (Instance Metadata Service version 2), SSRF (server-side request forgery) | IMDSv2 protects the credentials a virtual machine can read about itself; it closes the SSRF attack, where a web application is tricked into fetching them for an attacker. |
@@ -108,6 +107,7 @@ flowchart LR
     state["State bucket<br/>KMS, versioned"]
     trail["CloudTrail<br/>all regions"]
     logs["Trail bucket<br/>KMS, retained"]
+    reads["Access-log bucket<br/>SSE-S3, retained"]
     gd["GuardDuty"]
     aa["Access Analyzer"]
     eb["EventBridge rule"]
@@ -123,6 +123,7 @@ flowchart LR
   apply -- "read / write" --> state
   apply --> trail & gd & aa & sns & acct
   trail --> logs
+  logs -- "who read or wrote" --> reads
   gd -- "finding ≥ 7 or root use" --> eb --> sns --> people
 ```
 
@@ -161,7 +162,7 @@ The apply policy (`local.baseline_statements`) gives:
 | Grant | Scope |
 |---|---|
 | `cloudtrail:*` | The trail's ARN |
-| `s3:*` | The trail bucket only |
+| `s3:*` | The trail bucket and the access-log bucket only |
 | S3 account public access block, EBS encryption by default, instance metadata defaults, snapshot and image public-access blocks | The account settings themselves |
 | `kms:CreateKey`, `kms:TagResource` | `*`, because creating a key has no resource to scope to |
 | `kms:*` | Keys (by ARN; see the state-key deny below) |
@@ -211,13 +212,25 @@ The trail bucket has:
 - SSE-KMS with a Bucket Key, which cuts KMS requests and cost;
 - a lifecycle that expires logs after `log_retention_days`. That defaults to 365 and validation refuses less;
 - a policy that refuses non-TLS access and lets CloudTrail write only under `AWSLogs/<account>/`, only for this trail, only with `bucket-owner-full-control`;
+- S3 server access logging, into the access-log bucket;
 - `prevent_destroy`.
+
+**Who read the audit log** (`access-logs.tf`). A change to the trail bucket is a management event, so the trail records it. Reading a log file is a data event, which this trail does not record (see §8). S3 server access logs fill that gap: every request to the trail bucket, reads included, with the identity that made it, lands in `s3-access-logs-<account>` under the prefix `cloudtrail-<account>/`, grouped by day. That bucket follows [AWS's rules for a destination](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html):
+
+- same account and region as the trail bucket;
+- SSE-S3, because S3 cannot deliver logs into a bucket encrypted with SSE-KMS;
+- no access logging of its own, or its logs would need another bucket;
+- delivery granted by its bucket policy to `logging.s3.amazonaws.com`, only for the trail bucket (`aws:SourceArn`), only from this account (`aws:SourceAccount`), only under its prefix;
+- ACLs disabled, public access blocked, versioning, a policy that refuses non-TLS access, logs kept for `log_retention_days`, and `prevent_destroy`.
 
 **Detection** (`detection.tf`):
 
 - **GuardDuty**, with findings published every 15 minutes. Every protection plan is explicit through `guardduty_features`, so none is on or off by accident:
-  - on: S3 data events, EKS audit logs, EBS malware protection, RDS login events, Lambda network logs;
-  - off: Runtime Monitoring, which needs an agent; turn it on when you run EKS, ECS or EC2 workloads.
+  - on: S3 data events, EKS audit logs, EBS malware protection, RDS login events, Lambda network logs, AI Protection (Bedrock and SageMaker model invocations);
+  - off: Runtime Monitoring, which needs an agent; turn it on when you run EKS, ECS or EC2 workloads;
+  - off: AI Analyst, AI-written investigations of findings, a preview when this was written.
+
+  AWS adds plans over time; a new one stays at its default until it is named here. The real run found two this way.
 - **IAM Access Analyzer** of type `ACCOUNT`. It is free, and lists every resource shared outside the account: buckets, keys, roles, queues and so on.
 - **Alerting.** An EventBridge rule sends a GuardDuty finding to the `security-alerts` topic (SNS, encrypted with the baseline key) when either:
   - its severity is at least `alert_severity`, which defaults to 7 (High);
@@ -238,7 +251,7 @@ The trail bucket has:
 
 **Spend** (`budget.tf`). A monthly cost budget of `monthly_budget_usd`. It emails the alert addresses when actual spend passes 80 % or forecast spend passes 100 %. An unexpected spike is often the first sign of a stolen credential (crypto-mining).
 
-**Names contract.** The apply role's policy is written against fixed names (`account-trail`, `cloudtrail-<account>`, `alias/security-baseline`, `security-alerts`, `guardduty-findings`, `account-analyzer`, `monthly-cost`). Both roots declare the same map in `locals.tf`, and a test in each asserts it. A rename on one side alone fails the tests instead of failing the first apply with `AccessDenied`.
+**Names contract.** The apply role's policy is written against fixed names (`account-trail`, `cloudtrail-<account>`, `s3-access-logs-<account>`, `alias/security-baseline`, `security-alerts`, `guardduty-findings`, `account-analyzer`, `monthly-cost`). Both roots declare the same map in `locals.tf`, and a test in each asserts it. A rename on one side alone fails the tests instead of failing the first apply with `AccessDenied`.
 
 ## 4. Security model
 
@@ -361,7 +374,9 @@ Edit `infra/terraform.tfvars`: the `alert_emails`, the `security_contact` and `m
 | Root use alerted at any severity | Severity only | Root use is rare and always worth a look; GuardDuty rates it Low |
 | Management events only in the trail | S3 and Lambda data events | Data events are billed per event; GuardDuty's S3 protection already analyses them for threats |
 | No CloudWatch Logs copy of the trail (AWS-0162, accepted) | Stream the trail to a log group | Costs per GB ingested; GuardDuty and Access Analyzer do the detection a metric filter would |
-| No trail-bucket access logging (AWS-0089, accepted) | A second log bucket | Reads are already in the trail; a log bucket for the log bucket adds cost and recursion |
+| Reads of the audit log recorded by S3 server access logs | CloudTrail S3 data events on the trail bucket | Access logs are free apart from storage; data events are billed per event. Both record who read a log file; without either, nobody could tell |
+| No access logging of the access-log bucket itself (AWS-0089, accepted) | A third bucket | AWS says a destination bucket should not log itself; each level would need one more |
+| SSE-S3 on the access-log bucket (AWS-0132, accepted) | The baseline KMS key | S3 cannot deliver access logs into an SSE-KMS bucket |
 | No cross-region replication of logs | Replication | One account, one region of operations; the archive with Object Lock comes at the next tier |
 | One approval by default | Zero | Two people see each change; set `required_approvals = 0` for a team of one, knowingly |
 | Secret scanning not configured | GitHub secret scanning | Paid for private repositories; the pipeline's Gitleaks job covers it |
@@ -383,9 +398,9 @@ The first four are in [Scale-up](../scaleup/README.md).
 | `terraform fmt -check -recursive` | Clean |
 | `terraform validate` (both roots, aws 6.75.0, github 6.13.0, Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, AWS ruleset 0.50) | No issues |
-| Trivy 0.77 `config` | No findings. Two accepted and justified inline: AWS-0089 (trail bucket access logging) and AWS-0162 (trail to CloudWatch Logs) |
-| Checkov 3.4 | 59 passed, 0 failed, 9 skipped, each skip justified inline |
-| `terraform test` | bootstrap 12/12, baseline 9/9 |
+| Trivy 0.77 `config`, with the workflow's `TF_VAR_*` (`scripts/lint-iac-vars/`) | No findings. Three accepted and justified inline: AWS-0162 (trail to CloudWatch Logs), and on the access-log bucket AWS-0089 (its own access logging) and AWS-0132 (SSE-S3) |
+| Checkov 3.4.15 | 75 passed, 0 failed, 12 skipped, each skip justified inline |
+| `terraform test` | bootstrap 12/12, baseline 10/10 |
 | actionlint, shellcheck, zizmor | Clean |
 
 **What the tests check:**
@@ -396,7 +411,7 @@ The first four are in [Scale-up](../scaleup/README.md).
   - that the plan role writes lock files only;
   - the ruleset's checks and empty bypass list, and a team of one;
   - the environment and its reviewers, the names contract, and input validation.
-- Baseline: a multi-region, validated trail; that only this trail writes logs; key use limited to named services; that findings and root use reach the topic; that every GuardDuty plan is explicit; the account defaults; the names contract; input validation.
+- Baseline: a multi-region, validated trail; that only this trail writes logs; that reads of the trail bucket are logged, and only S3's log delivery for this account's trail bucket may write the access logs; key use limited to named services; that findings and root use reach the topic; that every GuardDuty plan is explicit; the account defaults; the names contract; input validation.
 
 **The tests were checked against regressions.** Each of these was introduced deliberately, made a test fail, then was reverted:
 
@@ -407,6 +422,21 @@ The first four are in [Scale-up](../scaleup/README.md).
 5. A single-region trail.
 6. CloudTrail allowed to write anywhere in its bucket.
 7. A renamed alert topic, breaking the names contract.
+8. The access-log delivery without its `aws:SourceAccount` condition.
+9. The access-log bucket encrypted with SSE-KMS.
+
+**Run for real** (2026-12-21, [cyberpunk042/devsecops-startup-demo](https://github.com/cyberpunk042/devsecops-startup-demo)), in a new standalone account in `ca-central-1`:
+
+- **Bootstrap**, applied by hand: the state bucket imported, 25 resources created, 1 changed.
+- **First `terraform` run**: Trivy stopped it with AWS-0163, no access logging on the trail bucket. The old exception said that reads were in the trail, which was wrong: reading a log file is a data event, and the trail does not record those. The fix is the access-log bucket in [`access-logs.tf`](./infra/access-logs.tf).
+- **First apply from `main`**: it created 37 of 38 resources, then GuardDuty refused every call, because the account was on AWS's free plan. After the upgrade to the paid plan, the same job applied the last 7. §1 of the tutorial now requires the paid plan.
+- **Afterwards**:
+  - The trail was logging, and GuardDuty published every 15 minutes.
+  - A sample finding of severity 8.0 reached the inbox, through one EventBridge invocation and one SNS delivery, with no failures.
+  - A pull request naming the two GuardDuty plans this stack had not listed (AI Protection, AI Analyst) planned 2 to add and applied them.
+  - A deliberate read of one trail file appeared in the access logs about 73 minutes later, with the reader, the key and the size.
+- **The scoped apply policy was enough**: no `AccessDenied` on any apply. The items below still apply to other accounts.
+- **Teardown**, the same day, by the tutorial's §11: the plan was destroy-only, and afterwards no stack resource remained except the two keys waiting out their deletion period. §11 used to say the key's alias remains; the destroy removes it, and §11 now says so.
 
 **Not validated, and what to watch for on a first apply:**
 
@@ -429,6 +459,7 @@ The first four are in [Scale-up](../scaleup/README.md).
 | [`infra/bootstrap/terraform.tfvars.example`](./infra/bootstrap/terraform.tfvars.example) | Bootstrap inputs |
 | [`infra/kms.tf`](./infra/kms.tf) | Baseline key and its policy |
 | [`infra/trail.tf`](./infra/trail.tf) | CloudTrail and its bucket |
+| [`infra/access-logs.tf`](./infra/access-logs.tf) | The access-log bucket, which records reads of the trail bucket |
 | [`infra/detection.tf`](./infra/detection.tf) | GuardDuty, Access Analyzer, alert routing |
 | [`infra/main.tf`](./infra/main.tf) | Account-level defaults and the security contact |
 | [`infra/budget.tf`](./infra/budget.tf) | Monthly budget |

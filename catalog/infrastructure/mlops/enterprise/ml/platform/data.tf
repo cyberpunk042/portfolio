@@ -7,6 +7,10 @@
 #   inference  one CSV of production request features per day (the KServe
 #              request logger's export), which the drift check reads.
 # -----------------------------------------------------------------------------
+# No usage-log bucket (GCP-0077): Cloud Audit Logs record every read and
+# write here (bootstrap/audit.tf), which Google recommends "in most cases"
+# over usage logs (cloud.google.com/storage/docs/access-logs).
+#trivy:ignore:GCP-0077
 resource "google_storage_bucket" "this" {
   #checkov:skip=CKV_GCP_62:Access to these buckets is recorded by Cloud Audit Logs (Data Access for Cloud Storage), which bootstrap/audit.tf enables for the ml project; Google recommends them over usage-log buckets.
   for_each = local.bucket

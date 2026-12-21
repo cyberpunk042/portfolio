@@ -222,7 +222,7 @@ Nothing mandatory. The scanners discover what is there: lockfiles of any OSV-sup
 - `osv-new-vulns.sh` tested on five scenarios (§3.3).
 - Tool versions and checksums are the ones verified for the [Enterprise](../enterprise/README.md) reference pipeline.
 
-**Not executed end to end** in GitHub Actions: Semgrep's registry rules and the OSV database need network access that this catalogue's validation environment does not have.
+**Run end to end** on 2026-12-21, in [cyberpunk042/devsecops-startup-demo](https://github.com/cyberpunk042/devsecops-startup-demo), by following the [tutorial](../../../infrastructure/devsecops/startup/TUTORIAL.md). Semgrep, Gitleaks, OSV-Scanner, Trivy and `security-gate` all passed on the first manual run and on each of the 8 runs that followed (4 pull requests, 4 pushes to `main`). The repository ruleset required `security-gate` before every merge. The demo has no application, so the scanners covered its workflows, scripts and Terraform. That run tested the wiring, not detection on vulnerable code; the local tests above cover detection. Dependabot's `npm` placeholder failed (`/package.json not found`), so the tutorial now says to replace or delete it.
 
 **Limitations:**
 

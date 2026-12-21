@@ -13,7 +13,8 @@ why:
   fr: "Savoir quand root est utilisé, quand un identifiant fuit ou quand quelque chose est partagé publiquement, sans équipe de sécurité ni SIEM, avec des réglages que personne ne peut modifier en douce dans la console."
 tool: terraform
 clouds: [aws, github]
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/devsecops-startup-demo
 entrypoints:
   - .github/workflows/terraform.yml
 roots:

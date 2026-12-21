@@ -30,7 +30,7 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 > - formatted, and validated against the real `hashicorp/aws` 6.75 and `integrations/github` 6.13 schemas;
 > - linted with TFLint;
 > - scanned with Trivy and Checkov;
-> - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against twelve deliberate regressions ([§10](#10-validation-and-known-limitations)).
+> - unit-tested with `terraform test` against mock providers, and the tests were themselves checked against fourteen deliberate regressions ([§10](#10-validation-and-known-limitations)).
 >
 > It has not been applied to a real account from this repository.
 
@@ -75,11 +75,13 @@ It grows out of [DevSecOps · Startup](../startup/README.md). Everything that st
 | Security Hub CSPM (cloud security posture management) | AWS's service that scores the account against standards and gathers the findings of the other services. |
 | FSBP (AWS Foundational Security Best Practices), CIS (Center for Internet Security) benchmark | The two standards Security Hub checks the account against here: AWS's own, and CIS AWS Foundations v3.0.0. |
 | GuardDuty, Runtime Monitoring | AWS's threat detection; Runtime Monitoring adds an agent that watches inside running containers and machines. |
+| AI (artificial intelligence) Protection, AI Analyst | Two GuardDuty plans: one watches calls to Amazon Bedrock and SageMaker models, the other writes investigations of findings (a preview). |
 | Amazon Inspector, CVEs (Common Vulnerabilities and Exposures) | Inspector rescans deployed images, machines and functions whenever a new vulnerability (CVE) is published. |
 | IAM Access Analyzer | Reports resources shared outside the account and, as a paid option, permissions unused for 90 days. |
 | EventBridge, SNS (Simple Notification Service) | EventBridge routes findings by rules; SNS emails them. |
 | Amazon ECR (Elastic Container Registry), EC2 (Elastic Compute Cloud), AMI (Amazon Machine Image), ECS (Elastic Container Service), EBS (Elastic Block Store), Lambda | AWS's image registry, virtual machines and their images, container service, disks, and functions: the things Inspector and GuardDuty watch. |
-| KMS (Key Management Service), TLS (Transport Layer Security) | KMS holds the encryption keys; TLS encrypts connections, and the buckets refuse anything without it. |
+| KMS (Key Management Service), SSE (server-side encryption), TLS (Transport Layer Security) | KMS holds the encryption keys; SSE-KMS encrypts stored data with one of them, SSE-S3 with a key S3 manages. TLS encrypts connections, and the buckets refuse anything without it. |
+| ACLs (access control lists) | An older per-object S3 permission system, disabled by bucket-owner-enforced ownership. |
 | IMDSv2 (Instance Metadata Service version 2) | The safer way for a virtual machine to read its own credentials, required by default. |
 | Ruleset, CodeQL, code scanning | A ruleset is a set of GitHub rules on a branch. CodeQL is GitHub's code scanner; code scanning results can be required to merge. |
 | GitHub environment | `infra-account` and `infra-github`: the gates an apply must pass, with a security reviewer. |
@@ -114,6 +116,7 @@ flowchart LR
     roles["terraform-plan<br/>terraform-apply-account<br/>terraform-apply-github"]
     trail["CloudTrail<br/>all regions"]
     archive["Audit archive<br/>Object Lock"]
+    reads["Access-log bucket<br/>SSE-S3"]
     cfg["AWS Config"] --> hist["Config history"]
     sh["Security Hub CSPM<br/>FSBP · CIS 3.0"]
     gd["GuardDuty<br/>+ Runtime Monitoring"]
@@ -127,6 +130,7 @@ flowchart LR
   roles -. "App token" .-> rs
   rs -. requires .-> gate
   trail --> archive
+  archive & hist -- "who read or wrote" --> reads
   cfg --> sh
   gd & insp & aa --> sh
   sh -- "HIGH · CRITICAL" --> eb
@@ -172,7 +176,7 @@ flowchart LR
 
 Three denials:
 
-- **`ProtectAuditLogs`**: no `s3:BypassGovernanceRetention`, `DeleteObject`, `DeleteObjectVersion` or `DeleteBucket` on either log bucket. An explicit deny also beats anything a bucket policy could grant, so a merged change cannot rewrite the policy to give itself the bypass.
+- **`ProtectAuditLogs`**: no `s3:BypassGovernanceRetention`, `DeleteObject`, `DeleteObjectVersion` or `DeleteBucket` on the three log buckets (archive, Config history, access logs). An explicit deny also beats anything a bucket policy could grant, so a merged change cannot rewrite the policy to give itself the bypass.
 - **`NotTheStateKey`**: everything but use of the state key.
 - **The state bucket policy**: other scopes' prefixes.
 
@@ -208,6 +212,7 @@ Carried over from Startup unchanged:
   [§8](#8-design-decisions-and-trade-offs) explains why the default is the weaker mode.
 - Expiry after `log_retention_days` (400 by default). Validation refuses a lock longer than the retention.
 - KMS with a Bucket Key; a policy that lets only this trail write, only under this account's prefix.
+- S3 server access logging, into the access-log bucket (below).
 
 **Configuration history** (`config.tf`). One AWS Config recorder:
 
@@ -215,7 +220,17 @@ Carried over from Startup unchanged:
 - continuous recording;
 - a daily snapshot, delivered to `config-history-<account>`, encrypted with the baseline key.
 
-That bucket is separate because **AWS Config cannot deliver to a bucket whose Object Lock has a default retention**. It is versioned, and protected from Terraform deletes by `ProtectAuditLogs` instead. Config's service-linked role is a Terraform resource: Config does not create it when called through the API.
+That bucket is separate because **AWS Config cannot deliver to a bucket whose Object Lock has a default retention**. It is versioned, logs its requests to the access-log bucket, and is protected from Terraform deletes by `ProtectAuditLogs` instead. Config's service-linked role is a Terraform resource: Config does not create it when called through the API.
+
+**Who read the audit logs** (`access-logs.tf`). A change to the archive or the Config history is a management event, so the trail records it. Reading a file is a data event, which this trail does not record, and both buckets use a Bucket Key, so a read does not even leave a `kms:Decrypt` per object. S3 server access logs fill that gap: every request to either bucket, reads included, with the identity that made it, lands in `s3-access-logs-<account>`, under `audit-archive-<account>/` and `config-history-<account>/`, grouped by day. A third bucket, because AWS says a log destination "must not have a default retention period" for Object Lock. It follows [AWS's rules for a destination](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html):
+
+- same account and region as the buckets it logs;
+- SSE-S3, because S3 cannot deliver logs into a bucket encrypted with SSE-KMS;
+- no access logging of its own, or its logs would need another bucket;
+- delivery granted by its bucket policy to `logging.s3.amazonaws.com`, only for the two audit buckets (`aws:SourceArn`), only from this account (`aws:SourceAccount`), each under its own prefix;
+- ACLs disabled, public access blocked, versioning, a policy that refuses non-TLS access, logs kept for `log_retention_days`, `prevent_destroy`, and `ProtectAuditLogs`.
+
+The state bucket needs none of this: it has no Bucket Key on purpose, so every state read is its own `kms:Decrypt`, which the trail keeps.
 
 **Posture** (`securityhub.tf`). Security Hub CSPM:
 
@@ -229,7 +244,7 @@ Its controls are evaluated on Config's records. GuardDuty, Inspector and Access 
 
 | Service | Setting |
 |---|---|
-| GuardDuty | As in Startup, plus **Runtime Monitoring**, with GuardDuty managing its own agents on EKS (add-on), ECS Fargate and EC2. DevOps · Scale-up runs EKS |
+| GuardDuty | As in Startup (AI Protection on, AI Analyst off), plus **Runtime Monitoring**, with GuardDuty managing its own agents on EKS (add-on), ECS Fargate and EC2. DevOps · Scale-up runs EKS |
 | Inspector | Continuous scanning of **ECR images**, **EC2 instances** and **Lambda** functions. The pipeline scans an image when it is built; Inspector rescans it while it runs, as new CVEs are published |
 | Access Analyzer, external | Free: anything shared outside the account |
 | Access Analyzer, unused access | Roles, users, keys and permissions unused for 90 days; paid per role and user, `unused_access_days = null` turns it off |
@@ -243,7 +258,7 @@ Its controls are evaluated on Config's records. GuardDuty, Inspector and Access 
 
 The topic policy lets only those two rules publish.
 
-**Names contract.** `bootstrap/locals.tf` and `account/locals.tf` declare the same ten names, and a test in each asserts them.
+**Names contract.** `bootstrap/locals.tf` and `account/locals.tf` declare the same eleven names, and a test in each asserts them.
 
 ### 3.3 `github`: the application repository's gate
 
@@ -396,6 +411,7 @@ Edit `account/terraform.tfvars`: the `alert_emails`, the `security_contact` and 
 |---|---|---|
 | A dedicated security repository | `infra/` in the application repository, as in Startup | Different owners and reviewers. Security settings change only through the security team. Its history is the audit record of the controls |
 | Two separate log buckets | One Object Lock bucket for everything | AWS Config cannot deliver to a bucket whose Object Lock has a default retention |
+| Reads of the archive and the Config history recorded by S3 server access logs, in a third bucket | CloudTrail S3 data events on both buckets | Access logs are free apart from storage; data events are billed per event. A destination cannot have Object Lock retention, nor SSE-KMS (AWS-0132, accepted), nor usefully log itself (AWS-0089, accepted) |
 | `GOVERNANCE` by default | `COMPLIANCE` | A wrong `COMPLIANCE` setup cannot be undone for a year, not even by AWS support. Terraform roles are denied the bypass either way; switch once the retention is settled |
 | Security Hub's default standards off | Accept them | They include CIS v1.2.0; v3.0.0 replaces it. Two versions of one benchmark double the findings |
 | One route for findings, from Security Hub | One rule per service | Severity is normalised there; workflow status lets a triaged finding stop being re-sent |
@@ -421,9 +437,9 @@ All four are in [Enterprise](../enterprise/README.md).
 | `terraform fmt -check -recursive` | Clean |
 | `terraform validate` (3 roots; aws 6.75.0, github 6.13.0; Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, AWS ruleset 0.50) | No issues |
-| Trivy 0.77 `config` | No findings. Accepted inline with reasons: AWS-0089 ×3 (no access logs for the state, archive and Config buckets), AWS-0162 (no CloudWatch Logs copy of the trail) |
-| Checkov 3.4.15 | 78 passed, 0 failed, 12 skipped inline with reasons |
-| `terraform test` | 32 passed: bootstrap 13, account 14, github 5 |
+| Trivy 0.77 `config`, with the workflow's `TF_VAR_*` (`scripts/lint-iac-vars/`) | No findings. Accepted inline with reasons: AWS-0089 for the state bucket (every read is a `kms:Decrypt` in the trail) and for the access-log bucket (a destination does not log itself), AWS-0132 (the access-log bucket uses SSE-S3), AWS-0162 (no CloudWatch Logs copy of the trail) |
+| Checkov 3.4.15 | 95 passed, 0 failed, 14 skipped inline with reasons |
+| `terraform test` | 33 passed: bootstrap 13, account 15, github 5 |
 | actionlint, shellcheck, zizmor | Clean; `github-app` accepted inline on both App token steps (§8) |
 
 **The tests were checked against regressions.** Each of these was introduced deliberately, made the test written for it fail, then was reverted:
@@ -440,6 +456,8 @@ All four are in [Enterprise](../enterprise/README.md).
 10. The archive created without Object Lock.
 11. Code scanning blocking only Critical alerts.
 12. `security-gate` satisfiable by any app, not only GitHub Actions.
+13. Access-log delivery accepted from any source bucket.
+14. The access-log bucket encrypted with SSE-KMS.
 
 **Not validated, and what to watch for on a first apply:**
 
@@ -466,6 +484,7 @@ All four are in [Enterprise](../enterprise/README.md).
 | [`bootstrap/locals.tf`](./bootstrap/locals.tf) | Scopes, subjects, the account names contract |
 | [`account/trail.tf`](./account/trail.tf) | CloudTrail and its Object Lock archive |
 | [`account/config.tf`](./account/config.tf) | AWS Config recorder, delivery channel and history bucket |
+| [`account/access-logs.tf`](./account/access-logs.tf) | The access-log bucket, which records reads of the archive and the Config history |
 | [`account/securityhub.tf`](./account/securityhub.tf) | Security Hub CSPM and its standards |
 | [`account/detection.tf`](./account/detection.tf) | GuardDuty, Inspector, Access Analyzers |
 | [`account/alerting.tf`](./account/alerting.tf) | Alert rules, topic, subscriptions |

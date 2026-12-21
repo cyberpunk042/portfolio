@@ -10,7 +10,13 @@
 #   terraform test      every directory with tests/*.tftest.hcl; mock
 #                       providers, so no cloud account or credentials
 #   TFLint              with each .tflint.hcl found in the example
-#   Trivy config        misconfigurations; exceptions are inline and justified
+#   Trivy config        misconfigurations; exceptions are inline and justified.
+#                       Scanned with the TF_VAR_* values in
+#                       scripts/lint-iac-vars/<discipline>/<tier>.env, so it
+#                       sees what the example's own workflow sees: some checks
+#                       only fire once a variable resolves a name (the trail's
+#                       bucket, for example). The file must name exactly the
+#                       TF_VAR_* that the example's workflows set.
 #   Checkov             when the example's own workflow runs it (CHECKOV_IMAGE):
 #                       that pinned image through Docker, else `checkov` on PATH
 #   conftest verify     unit tests of the example's Rego policies, if any
@@ -74,7 +80,21 @@ for example in "${examples[@]}"; do
     (cd "$(dirname "$config")" && tflint --recursive --config "$PWD/.tflint.hcl" --format compact) || ok=false
   done < <(find "$example" -name .tflint.hcl -not -path '*/.terraform/*')
 
-  trivy config --quiet --skip-version-check --exit-code 1 \
+  # Representative values for the variables the example's workflows set,
+  # checked against those workflows so the two cannot drift apart.
+  scan_env=()
+  vars_file="scripts/lint-iac-vars/${name}.env"
+  workflow_vars="$(grep -rhoE '^[[:space:]]+TF_VAR_[A-Za-z0-9_]+:' "$example/.github/workflows" 2>/dev/null | tr -d ' :' | sort -u || true)"
+  if [[ -f "$vars_file" ]]; then
+    mapfile -t scan_env < <(grep -vE '^[[:space:]]*(#|$)' "$vars_file")
+  fi
+  fixture_vars="$(printf '%s\n' "${scan_env[@]}" | sed -n 's/^\(TF_VAR_[A-Za-z0-9_]*\)=.*/\1/p' | sort -u)"
+  if [[ "$workflow_vars" != "$fixture_vars" ]]; then
+    echo "error: ${vars_file} must set exactly the TF_VAR_* of ${example}/.github/workflows:" >&2
+    diff <(echo "$workflow_vars") <(echo "$fixture_vars") --label workflows --label "$vars_file" -u >&2 || true
+    ok=false
+  fi
+  env "${scan_env[@]}" trivy config --quiet --skip-version-check --exit-code 1 \
     --skip-dirs '**/.terraform' "$example" || ok=false
 
   # The same image, by digest, as the example's workflow. Without Docker

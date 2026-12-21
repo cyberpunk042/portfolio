@@ -35,6 +35,7 @@ locals {
   }
   archive_bucket_arn = "arn:${local.partition}:s3:::${local.account.archive_bucket}"
   config_bucket_arn  = "arn:${local.partition}:s3:::${local.account.config_bucket}"
+  access_logs_arn    = "arn:${local.partition}:s3:::${local.account.access_logs}"
   config_role_arn    = "arn:${local.partition}:iam::${local.account_id}:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig"
 
   # Exact subjects per role: a new branch or environment never inherits
@@ -106,7 +107,7 @@ locals {
       Sid      = "LogBuckets"
       Effect   = "Allow"
       Action   = "s3:*"
-      Resource = [local.archive_bucket_arn, "${local.archive_bucket_arn}/*", local.config_bucket_arn, "${local.config_bucket_arn}/*"]
+      Resource = [local.archive_bucket_arn, "${local.archive_bucket_arn}/*", local.config_bucket_arn, "${local.config_bucket_arn}/*", local.access_logs_arn, "${local.access_logs_arn}/*"]
     },
     {
       # The point of the archive: nothing Terraform runs as may shorten a
@@ -117,7 +118,7 @@ locals {
       Action = [
         "s3:BypassGovernanceRetention", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:DeleteBucket",
       ]
-      Resource = [local.archive_bucket_arn, "${local.archive_bucket_arn}/*", local.config_bucket_arn, "${local.config_bucket_arn}/*"]
+      Resource = [local.archive_bucket_arn, "${local.archive_bucket_arn}/*", local.config_bucket_arn, "${local.config_bucket_arn}/*", local.access_logs_arn, "${local.access_logs_arn}/*"]
     },
     {
       Sid      = "AccountPublicAccessBlock"

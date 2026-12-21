@@ -111,6 +111,12 @@ variable "guardduty_features" {
     LAMBDA_NETWORK_LOGS    = "ENABLED"
     EKS_AUDIT_LOGS         = "ENABLED"
     RUNTIME_MONITORING     = "ENABLED"
+    # Bedrock and SageMaker model invocations, read from the trail; billed
+    # by usage like the plans above.
+    AI_PROTECTION = "ENABLED"
+    # AI-written investigations of findings; a preview at the time of
+    # writing, so off until it is generally available.
+    AI_ANALYST = "DISABLED"
   }
 
   validation {

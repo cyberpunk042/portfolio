@@ -7,5 +7,6 @@ plan.txt
 crash.log
 *.tfvars
 # Committed on purpose: non-secret settings of the baseline, reviewed like code.
-!terraform.tfvars
+# Anchored with /: bootstrap/terraform.tfvars stays local (tutorial §6.3).
+!/terraform.tfvars
 !*.tfvars.example

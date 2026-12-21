@@ -29,12 +29,11 @@ resource "aws_cloudtrail" "account" {
   depends_on = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
 }
 
-# Accepted: no S3 server access logs for the archive itself. They would need
-# yet another bucket, and every change to this one is a management event in
-# the trail it holds.
-#trivy:ignore:AWS-0089
+# Changes to the archive are management events in the trail it holds, but
+# reading a log file is a data event, which the trail does not keep. S3
+# server access logs (access-logs.tf) record who read or copied the audit
+# log.
 resource "aws_s3_bucket" "archive" {
-  #checkov:skip=CKV_AWS_18:No access logs for the log archive: changes to it are management events in the trail itself (see above).
   #checkov:skip=CKV_AWS_144:No cross-region copy in one account; Object Lock protects the copy that exists. DevSecOps · Enterprise centralises logs in a separate log-archive account.
   #checkov:skip=CKV2_AWS_62:No consumer for object events: CloudTrail writes a file every few minutes.
   bucket = local.names.archive_bucket
@@ -59,6 +58,21 @@ resource "aws_s3_bucket_object_lock_configuration" "archive" {
   }
 
   depends_on = [aws_s3_bucket_versioning.archive]
+}
+
+resource "aws_s3_bucket_logging" "archive" {
+  bucket        = aws_s3_bucket.archive.id
+  target_bucket = aws_s3_bucket.access_logs.id
+  target_prefix = "${local.names.archive_bucket}/"
+
+  # Keys grouped by day, so a question about one day lists one prefix.
+  target_object_key_format {
+    partitioned_prefix {
+      partition_date_source = "EventTime"
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.access_logs]
 }
 
 resource "aws_s3_bucket_public_access_block" "archive" {

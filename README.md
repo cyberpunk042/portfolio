@@ -115,6 +115,7 @@ catalog/
     <tier>/                   # catalog.yaml, README.md, .github/workflows/terraform.yml, infra/ (Terraform roots + modules)
 scripts/lint-catalog.sh       # actionlint · ShellCheck · zizmor per example, in an isolated git repo
 scripts/lint-iac.sh           # terraform fmt · validate · test · TFLint · Trivy · Checkov · conftest per example
+scripts/lint-iac-vars/        # per example: the TF_VAR_* its workflow sets, with representative values, for Trivy
 scripts/install-lint-tools.sh # pinned, checksum-verified linters for CI
 scripts/install-iac-tools.sh  # pinned, checksum-verified Terraform/TFLint/Trivy/conftest for CI
 .github/
@@ -221,7 +222,7 @@ The examples are English-only; the French site says so on each page. The **infra
 - **Resource inventory** — every Terraform root (each with its own state), in apply order, with the resource and data-source blocks it declares, directly and through its modules.
 - **Highlighted source** — every file, exactly as committed, loaded when the reader opens it ([design](docs/catalog/file-delivery-design.md)).
 
-**How the examples are checked** (CI, `catalog-iac` job): `scripts/lint-iac.sh` runs `terraform fmt`, `terraform validate` on every root, `terraform test` (mock providers, no cloud account), TFLint, Trivy config scanning, Checkov and conftest policy tests per example; the example workflows are linted by `scripts/lint-catalog.sh` like the pipelines. All twelve stacks are **statically validated**. Two are also **executed**: applied to a real Google Cloud project, with their pipelines, by following their tutorials. They are DevOps · Startup ([evidence](https://github.com/cyberpunk042/devops-startup-demo)) and MLOps · Startup ([evidence](https://github.com/cyberpunk042/mlops-startup-demo)). A `catalog.yaml` may say `status: executed` only with an `evidence` link to such a run; the schema refuses one without the other. Each README states its validation status.
+**How the examples are checked** (CI, `catalog-iac` job): `scripts/lint-iac.sh` runs `terraform fmt`, `terraform validate` on every root, `terraform test` (mock providers, no cloud account), TFLint, Trivy config scanning, Checkov and conftest policy tests per example; the example workflows are linted by `scripts/lint-catalog.sh` like the pipelines. All twelve stacks are **statically validated**. Three are also **executed**: applied to a real cloud account, with their pipelines, by following their tutorials. Two ran on Google Cloud: DevOps · Startup ([evidence](https://github.com/cyberpunk042/devops-startup-demo)) and MLOps · Startup ([evidence](https://github.com/cyberpunk042/mlops-startup-demo)). One ran on AWS: DevSecOps · Startup ([evidence](https://github.com/cyberpunk042/devsecops-startup-demo)). A `catalog.yaml` may say `status: executed` only with an `evidence` link to such a run; the schema refuses one without the other. Each README states its validation status.
 
 Every stack uses remote state with locking and encryption, keyless CI identity (OIDC), separate plan and apply identities, and plan-on-pull-request — the control lists live in each discipline's `catalog.yaml` and are compared against the full list on the page.
 

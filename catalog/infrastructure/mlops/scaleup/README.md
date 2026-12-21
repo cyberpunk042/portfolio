@@ -77,7 +77,7 @@ It lives in its **own repository**, next to the ML repository, with its own revi
 | SARIF (Static Analysis Results Interchange Format) | The file format scanners use to send findings to GitHub code scanning; Checkov's results go there. |
 | IAM (Identity and Access Management) | Google Cloud's permission system: who may do what on which resource. |
 | VPC (Virtual Private Cloud), private IPs (IP addresses) | A private network, and addresses reachable only inside it. The database avoids both by using Cloud SQL's connectors instead (§8). |
-| Scanner rule IDs (e.g. GCP-0017, GCP-0066 (Trivy rules)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
+| Scanner rule IDs (e.g. GCP-0017, GCP-0066, GCP-0077 (Trivy rules)) | Identifiers of individual Trivy or Checkov rules. An accepted finding is recorded next to the code it concerns, with its reason. |
 
 ## 1. Who this is for
 
@@ -365,7 +365,7 @@ Move to Enterprise when:
 | `terraform fmt -check -recursive` | Clean |
 | `terraform validate` (4 roots, 1 module; google 8.12.0, google-beta 8.12.0, random 3.9.1, github 6.13.0; Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, Google ruleset 0.41.0) | No issues |
-| Trivy 0.77 `config` | No findings. Accepted inline with reasons: GCP-0017 (database public IP, §8) and GCP-0066 on three buckets (Google-managed keys) |
+| Trivy 0.77 `config`, with the workflow's `TF_VAR_*` (`scripts/lint-iac-vars/`) | No findings. Accepted inline with reasons: GCP-0017 (database public IP, §8), GCP-0066 on three buckets (Google-managed keys), and GCP-0077 on the DVC and MLflow buckets (Data Access audit logs in place of usage logs, as Google recommends) |
 | Checkov 3.4.15 | 69 passed, 0 failed, 10 skipped inline with reasons: CKV_GCP_60 and 79 (database), CKV_GCP_62 ×3 (buckets; access is recorded by Cloud Audit Logs, `bootstrap/audit.tf`), CKV_GCP_84 ×2 (registries), CKV_GCP_81 ×2 (one module skip, counted per environment), and CKV_GCP_125. CKV_GCP_125 asks for one exact `assertion.sub ==` in the provider's condition, which a pool shared by every identity of two repositories cannot have; this stack binds exact subjects per identity instead |
 | `terraform test` | 30 passed: bootstrap 13, global 8, module serving 6, staging 1, production 2 |
 | actionlint, zizmor | Clean; one accepted inline (`github-app`, §8) |

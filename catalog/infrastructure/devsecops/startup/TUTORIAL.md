@@ -53,7 +53,7 @@ For a small account, expect a few dollars to a few tens of dollars a month. Sect
 
 ## 1. Before you start
 
-**Accounts.** A GitHub account; an AWS account where you can sign in as an administrator.
+**Accounts.** A GitHub account; an AWS account where you can sign in as an administrator, on the **paid plan**. A new account starts on the free plan, which leaves out services that could use up its credits: GuardDuty refuses every call there with `SubscriptionRequiredException`, even a read. Upgrade it in *Billing and Cost Management*; remaining credits apply to the bills. Check: `aws freetier get-account-plan-state --region us-east-1 --query accountPlanType` prints `PAID`. See [AWS account plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
 
 **GitHub plan.** §2 creates a **private** repository. In a private repository, the `infrastructure` environment with its `main`-only rule and the `main` ruleset, which the bootstrap writes in §6, need GitHub Pro, Team or Enterprise: GitHub Free offers them in public repositories only. **Required reviewers** on an environment, an option this tutorial mentions, need a public repository unless you have GitHub Enterprise Cloud. On GitHub Free, create the repository with `--public` instead of `--private`: anyone can then read the code, but nothing secret is stored in it, because the workflows sign in to AWS through OIDC. See [GitHub's plans](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) and [managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
@@ -104,6 +104,22 @@ If your repository already has a `.github/dependabot.yml`, merge the pipeline's 
 cp "$P/pipelines/devsecops/startup/.github/dependabot.yml" .github/
 ```
 
+Then edit it, in two ways:
+
+- **The `npm` entry is a placeholder.** Replace `npm` with the ecosystems your repository uses (`pip`, `gomod`, `maven`…), one entry each. With none, delete the entry: Dependabot fails it every week with `dependency_file_not_found` otherwise.
+- **Add the Terraform providers of `infra/`**, so their upgrades arrive as pull requests, each with its plan:
+
+  ```yaml
+    - package-ecosystem: terraform
+      directories: ["/infra", "/infra/bootstrap"]
+      schedule: { interval: weekly, day: monday }
+      cooldown: { default-days: 7 }
+      groups:
+        providers: { patterns: ["*"] }
+  ```
+
+**Check:** *Insights → Dependency graph → Dependabot* lists one job per entry after the push in §6.2, and none of them failed.
+
 ---
 
 ## 3. Collect your values
@@ -134,13 +150,24 @@ source ~/devsecops-startup.env
 
 ## 4. Sign in to AWS
 
+Use short-lived credentials, never access keys kept on disk. Which command depends on how your account is organised.
+
+**A new, standalone account** (no AWS Organizations): sign in with your console identity. AWS CLI 2.32 or later turns a console sign-in into short-lived credentials. The IAM user needs the AWS-managed policy `SignInLocalDevelopmentAccess` next to its administrator rights.
+
+```bash
+aws login --profile admin            # opens the browser; add --remote on a machine without one
+aws sts get-caller-identity          # Check: your account ID
+```
+
+**An account in an organization with IAM Identity Center:**
+
 ```bash
 aws configure sso --profile admin   # once: start URL, region, the account, an administrator permission set
 aws sso login --profile admin
 aws sts get-caller-identity          # Check: your account ID
 ```
 
-Without IAM Identity Center, any administrator credentials the CLI can use will work, provided they are not long-lived keys kept on disk.
+Why not Identity Center everywhere: in a standalone account it can only create an *account instance*, which signs people in to applications, not to AWS accounts. Signing in to accounts needs an *organization instance*, so AWS Organizations, and creating an organization moves an account on the free plan to the paid plan. See [`aws login`](https://docs.aws.amazon.com/signin/latest/userguide/command-line-sign-in.html) and [Identity Center instances](https://docs.aws.amazon.com/singlesignon/latest/userguide/identity-center-instances.html).
 
 ---
 
@@ -175,6 +202,8 @@ It returns without an error.
 | `alert_emails` | `["security@example.com"]` | One or more addresses |
 | `security_contact.email`, `.phone` | `security@example.com`, `+1-555-0100` | Your security contact; `name` and `title` too |
 | `monthly_budget_usd` | `200` | Your threshold |
+
+This file is committed. In a **public** repository, the emails, name, title and phone number above become public, and stay in the Git history. Use a role address (`security@…`) and a switchboard number rather than a person's own, or keep the repository private.
 
 **Check:**
 
@@ -303,15 +332,18 @@ That type is high severity. GuardDuty publishes findings to EventBridge within a
 
 ## 11. Tear it down
 
-1. **The baseline.** Two of its resources are protected on purpose (`prevent_destroy`): the trail bucket, which holds the audit log, and the baseline key, without which that log cannot be read. Take them out of Terraform's hands first, then destroy the rest, from your machine as the administrator:
+1. **The baseline.** Three of its resources are protected on purpose (`prevent_destroy`): the trail bucket, which holds the audit log; the access-log bucket, which records who read it; and the baseline key, without which that log cannot be read. Take them out of Terraform's hands first, then destroy the rest, from your machine as the administrator:
 
    ```bash
    terraform -chdir=infra init -backend-config="bucket=${BUCKET}" -backend-config="region=${REGION}"
-   terraform -chdir=infra state rm aws_s3_bucket.trail aws_kms_key.baseline
+   terraform -chdir=infra state rm aws_s3_bucket.trail aws_s3_bucket.access_logs aws_kms_key.baseline
    TF_VAR_account_id="$ACCOUNT_ID" TF_VAR_region="$REGION" terraform -chdir=infra destroy
    ```
 
-   The bucket `cloudtrail-<account-id>` and the key `alias/security-baseline` remain. Keep them for as long as your retention rules require. Then empty and delete the bucket, and schedule the key for deletion (AWS waits 30 days).
+   The plan should only destroy: `0 to add, 0 to change`. It removes the alias `alias/security-baseline`, but not the key it pointed to. So three things remain: the buckets `cloudtrail-<account-id>` and `s3-access-logs-<account-id>`, and the key whose description starts with "Security baseline". Keep them for as long as your retention rules require. Then:
+
+   - empty each bucket, every version included (versioning was on), and delete it;
+   - schedule the key for deletion. Find it with `aws kms list-keys` and `aws kms describe-key`, or in the KMS console under *Customer managed keys*. AWS waits at least 7 days, 30 by default, and you can cancel during that time.
 2. **The bootstrap.** The state bucket and its key are protected (`prevent_destroy`), and you remove them by hand:
    - empty the bucket, every version included, then delete it;
    - in IAM, delete the `terraform-plan` and `terraform-apply` roles and the GitHub OIDC provider;

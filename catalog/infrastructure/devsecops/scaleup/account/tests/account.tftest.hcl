@@ -34,6 +34,11 @@ override_resource {
   values = { id = "config-history-111122223333", arn = "arn:aws:s3:::config-history-111122223333" }
 }
 
+override_resource {
+  target = aws_s3_bucket.access_logs
+  values = { id = "s3-access-logs-111122223333", arn = "arn:aws:s3:::s3-access-logs-111122223333" }
+}
+
 variables {
   account_id         = "111122223333"
   region             = "ca-central-1"
@@ -142,6 +147,66 @@ run "config_records_everything_outside_the_lock" {
   }
 }
 
+run "reads_of_the_audit_logs_are_recorded" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_s3_bucket_logging.archive.bucket == "audit-archive-111122223333" &&
+      aws_s3_bucket_logging.archive.target_bucket == "s3-access-logs-111122223333" &&
+      aws_s3_bucket_logging.archive.target_prefix == "audit-archive-111122223333/" &&
+      aws_s3_bucket_logging.config.bucket == "config-history-111122223333" &&
+      aws_s3_bucket_logging.config.target_bucket == "s3-access-logs-111122223333" &&
+      aws_s3_bucket_logging.config.target_prefix == "config-history-111122223333/"
+    )
+    error_message = "The archive and the Config history log their requests to the access-log bucket, each under its own prefix."
+  }
+
+  assert {
+    condition = (
+      one([for s in jsondecode(local.access_logs_policy).Statement : s if s.Sid == "S3ServerAccessLogs"]) == {
+        Sid       = "S3ServerAccessLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logging.s3.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource = [
+          "arn:aws:s3:::s3-access-logs-111122223333/audit-archive-111122223333/*",
+          "arn:aws:s3:::s3-access-logs-111122223333/config-history-111122223333/*",
+        ]
+        Condition = {
+          ArnLike      = { "aws:SourceArn" = ["arn:aws:s3:::audit-archive-111122223333", "arn:aws:s3:::config-history-111122223333"] }
+          StringEquals = { "aws:SourceAccount" = "111122223333" }
+        }
+      }
+    )
+    error_message = "Only S3's log delivery, for this account's two audit buckets, may write, and only under their prefixes."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(local.access_logs_policy).Statement : s if s.Sid == "DenyInsecureTransport"]).Condition.Bool["aws:SecureTransport"] == "false"
+    error_message = "The access-log bucket refuses requests without TLS."
+  }
+
+  assert {
+    condition = (
+      one(one(aws_s3_bucket_server_side_encryption_configuration.access_logs.rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256" &&
+      one(aws_s3_bucket_ownership_controls.access_logs.rule).object_ownership == "BucketOwnerEnforced" &&
+      aws_s3_bucket_public_access_block.access_logs.restrict_public_buckets
+    )
+    error_message = "SSE-S3 (log delivery cannot use SSE-KMS), ACLs disabled, no public access."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_lifecycle_configuration.access_logs.rule).expiration[0].days == var.log_retention_days
+    error_message = "The access logs are kept as long as the logs they describe."
+  }
+
+  assert {
+    condition     = aws_s3_bucket.access_logs.object_lock_enabled != true
+    error_message = "No Object Lock on the access-log bucket: AWS refuses a destination with a default retention period."
+  }
+}
+
 run "key_is_usable_by_named_services_only" {
   command = apply
 
@@ -203,6 +268,10 @@ run "runtime_monitoring_manages_its_agents" {
   assert {
     condition     = alltrue([for name, f in aws_guardduty_detector_feature.this : length(f.additional_configuration) == 0 if name != "RUNTIME_MONITORING"])
     error_message = "Agent settings belong to Runtime Monitoring only."
+  }
+  assert {
+    condition     = length(aws_guardduty_detector_feature.this) == 8 && aws_guardduty_detector_feature.this["AI_PROTECTION"].status == "ENABLED" && aws_guardduty_detector_feature.this["AI_ANALYST"].status == "DISABLED"
+    error_message = "All eight plans are managed: AI Protection on, AI Analyst (preview) off."
   }
 }
 
@@ -284,6 +353,7 @@ run "names_contract" {
       trail           = "account-trail"
       archive_bucket  = "audit-archive-111122223333"
       config_bucket   = "config-history-111122223333"
+      access_logs     = "s3-access-logs-111122223333"
       key_alias       = "alias/security-baseline"
       alerts_topic    = "security-alerts"
       findings_rule   = "securityhub-findings"

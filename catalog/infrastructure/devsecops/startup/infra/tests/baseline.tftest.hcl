@@ -26,6 +26,16 @@ mock_provider "aws" {
   }
 }
 
+# The access-log bucket, as AWS would return it (the mock's default is the
+# trail bucket's).
+override_resource {
+  target = aws_s3_bucket.access_logs
+  values = {
+    id  = "s3-access-logs-111122223333"
+    arn = "arn:aws:s3:::s3-access-logs-111122223333"
+  }
+}
+
 variables {
   account_id         = "111122223333"
   region             = "ca-central-1"
@@ -84,6 +94,55 @@ run "only_this_trail_writes_logs" {
   }
 }
 
+run "reads_of_the_audit_log_are_recorded" {
+  command = apply
+
+  assert {
+    condition = (
+      aws_s3_bucket_logging.trail.bucket == "cloudtrail-111122223333" &&
+      aws_s3_bucket_logging.trail.target_bucket == "s3-access-logs-111122223333" &&
+      aws_s3_bucket_logging.trail.target_prefix == "cloudtrail-111122223333/"
+    )
+    error_message = "The trail bucket's access logs go to the access-log bucket, under its own prefix."
+  }
+
+  assert {
+    condition = (
+      one([for s in jsondecode(local.access_logs_policy).Statement : s if s.Sid == "S3ServerAccessLogs"]) == {
+        Sid       = "S3ServerAccessLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logging.s3.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource  = "arn:aws:s3:::s3-access-logs-111122223333/cloudtrail-111122223333/*"
+        Condition = {
+          ArnLike      = { "aws:SourceArn" = "arn:aws:s3:::cloudtrail-111122223333" }
+          StringEquals = { "aws:SourceAccount" = "111122223333" }
+        }
+      }
+    )
+    error_message = "Only S3's log delivery, for this account's trail bucket, may write, and only under its prefix."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(local.access_logs_policy).Statement : s if s.Sid == "DenyInsecureTransport"]).Condition.Bool["aws:SecureTransport"] == "false"
+    error_message = "The access-log bucket refuses requests without TLS."
+  }
+
+  assert {
+    condition = (
+      one(one(aws_s3_bucket_server_side_encryption_configuration.access_logs.rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256" &&
+      one(aws_s3_bucket_ownership_controls.access_logs.rule).object_ownership == "BucketOwnerEnforced" &&
+      aws_s3_bucket_public_access_block.access_logs.restrict_public_buckets
+    )
+    error_message = "SSE-S3 (log delivery cannot use SSE-KMS), ACLs disabled, no public access."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_lifecycle_configuration.access_logs.rule).expiration[0].days == 365
+    error_message = "The access logs are kept as long as the trail."
+  }
+}
+
 run "key_is_usable_by_named_services_only" {
   command = apply
 
@@ -130,8 +189,8 @@ run "every_guardduty_plan_is_explicit" {
   command = apply
 
   assert {
-    condition     = length(aws_guardduty_detector_feature.this) == 6 && aws_guardduty_detector_feature.this["RUNTIME_MONITORING"].status == "DISABLED"
-    error_message = "All six plans are managed; Runtime Monitoring (agent, per-vCPU billing) is off by default."
+    condition     = length(aws_guardduty_detector_feature.this) == 8 && aws_guardduty_detector_feature.this["RUNTIME_MONITORING"].status == "DISABLED" && aws_guardduty_detector_feature.this["AI_PROTECTION"].status == "ENABLED" && aws_guardduty_detector_feature.this["AI_ANALYST"].status == "DISABLED"
+    error_message = "All eight plans are managed; Runtime Monitoring (agent, per-vCPU billing) and AI Analyst (preview) are off by default."
   }
   assert {
     condition     = aws_guardduty_detector.this.enable
@@ -180,6 +239,7 @@ run "names_contract" {
     condition = local.names == {
       trail         = "account-trail"
       trail_bucket  = "cloudtrail-111122223333"
+      access_logs   = "s3-access-logs-111122223333"
       key_alias     = "alias/security-baseline"
       alerts_topic  = "security-alerts"
       findings_rule = "guardduty-findings"

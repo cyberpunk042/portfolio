@@ -268,7 +268,7 @@ The `log-archive` root runs as **log-archive's own roles**, reached by chaining 
 
 - the delegated administrator's detector;
 - `auto_enable_organization_members = "ALL"`: every existing and new account;
-- every protection plan for every account, Runtime Monitoring with GuardDuty-managed agents on EKS, ECS Fargate and EC2;
+- every protection plan that can be set organisation-wide, for every account: Runtime Monitoring with GuardDuty-managed agents on EKS, ECS Fargate and EC2, and AI Protection (Bedrock and SageMaker model invocations). AI Analyst, a preview, can only be set per account and stays off;
 - the same plans on the security account's own detector;
 - the **management account** enrolled explicitly as a member: auto-enable does not cover it. Its address comes from the organisation, not from a variable.
 
