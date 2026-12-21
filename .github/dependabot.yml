@@ -54,6 +54,16 @@ updates:
     groups:
       catalog-python:
         patterns: ["*"]
+    ignore:
+      # pandas 3: evidently (MLOps · Enterprise's drift check) still imports
+      # pandas.core.dtypes.common.infer_dtype_from_object, which pandas 3
+      # removed, so the three tiers pin pandas>=2.3,<3 (#43). Without this,
+      # every weekly run widens that pin again and opens a failing PR (#44).
+      # pandas 2.x releases, security fixes included, still arrive.
+      # Remove this entry, and the <3 pins, once an evidently release
+      # supports pandas 3.
+      - dependency-name: "pandas"
+        versions: [">=3"]
     commit-message:
       prefix: "catalog(deps)"
 
