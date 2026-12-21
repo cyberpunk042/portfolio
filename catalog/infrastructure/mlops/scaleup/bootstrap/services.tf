@@ -26,6 +26,7 @@ locals {
     "logging.googleapis.com",
     "run.googleapis.com",
     "serviceusage.googleapis.com",
+    "workloadidentity.googleapis.com",
   ]
 
   # Keyed by project ID, so the stack also works with one project for all

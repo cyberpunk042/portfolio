@@ -221,6 +221,19 @@ run "service_agents_for_serving_projects" {
     condition     = toset(keys(google_project_service_identity.run)) == toset(["acme-ml-staging", "acme-ml-prod"])
     error_message = "The Cloud Run service agents of the serving projects exist before global/ grants them registry access."
   }
+
+  assert {
+    condition     = toset(keys(google_workload_identity_service_agent.logging)) == toset(["acme-ml-staging", "acme-ml-prod"])
+    error_message = "The Cloud Logging service agents of the serving projects exist before each environment grants them the prediction dataset."
+  }
+
+  assert {
+    condition = alltrue([
+      for id, m in google_project_iam_member.logging_agent :
+      m.project == id && m.role == "roles/logging.serviceAgent" && m.member == "serviceAccount:service-123456789012@gcp-sa-logging.iam.gserviceaccount.com"
+    ])
+    error_message = "Each created Logging agent gets the role Google grants it automatically, on its own project."
+  }
 }
 
 run "infra_environments_gate_the_apply_identities" {
@@ -255,7 +268,7 @@ run "one_project_for_all_three" {
   }
 
   assert {
-    condition     = length(google_project_iam_member.tf_plan) == 2 && length(google_project_service_identity.run) == 1
+    condition     = length(google_project_iam_member.tf_plan) == 2 && length(google_project_service_identity.run) == 1 && length(google_workload_identity_service_agent.logging) == 1
     error_message = "With one project, each grant and agent exists once."
   }
 }
