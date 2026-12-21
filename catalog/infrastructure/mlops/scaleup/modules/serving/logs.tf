@@ -41,6 +41,8 @@ resource "google_logging_project_sink" "predictions" {
     use_partitioned_tables = true
   }
 
+  # The project's Cloud Logging service agent, created by bootstrap.
+  # Required with bigquery_options.
   unique_writer_identity = true
 }
 

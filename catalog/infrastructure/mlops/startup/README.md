@@ -16,7 +16,7 @@ The infrastructure behind the [MLOps · Startup pipeline](../../../pipelines/mlo
 
 One repository holds the model code, its pipeline (`ml-ci-cd.yml`) and this code (`infra/`).
 
-> **Status: statically validated.** Formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)). It has not been applied to a real project from this repository.
+> **Status: executed.** Applied to a new Google Cloud project on 2026-12-21 by following the [tutorial](./TUTORIAL.md): the bootstrap by hand, this root by its workflow through OIDC, the model deployed by its pipeline, a prediction read back from BigQuery, then a pull request planned with the read-only identity. The run, its logs and what it found are in [cyberpunk042/mlops-startup-demo](https://github.com/cyberpunk042/mlops-startup-demo). Every change is still formatted, validated against the real `hashicorp/google` 8.12 schema, linted with TFLint, scanned with Trivy and unit-tested with `terraform test` against mock providers ([§10](#10-validation-and-known-limitations)).
 
 
 ### How to read this page
@@ -107,20 +107,22 @@ flowchart LR
 
 | Root | Applied by | Resources |
 |---|---|---|
-| `infra/bootstrap` | An administrator, once | APIs, state bucket (adopted), Workload Identity pool and provider, `tf-plan`, `tf-apply` and their bindings |
+| `infra/bootstrap` | An administrator, once | APIs, state bucket (adopted), Cloud Logging service agent, Workload Identity pool and provider, `tf-plan`, `tf-apply` and their bindings |
 | `infra` | The `terraform` workflow, on `main` | Artifact Registry `models`, `gha-deployer`, `churn-runtime`, Cloud Run service `churn`, public invoker binding, prediction dataset, log sink and its grant |
 
 ## 3. Resource walkthrough
 
 ### 3.1 `infra/bootstrap`: what Terraform needs before it can run
 
-This root is the one of [DevOps · Startup](../../devops/startup/README.md#31-infrabootstrap-what-terraform-needs-before-it-can-run), with two more APIs (BigQuery, Logging) and two more roles for `tf-apply`.
+This root is the one of [DevOps · Startup](../../devops/startup/README.md#31-infrabootstrap-what-terraform-needs-before-it-can-run), with three more APIs (BigQuery, Logging, Workload Identity), the Cloud Logging service agent, and two more roles for `tf-apply`.
 
 **State bucket** ([`state.tf`](./infra/bootstrap/state.tf)).
 - Created once with `gcloud`, because it must exist before `terraform init`. An `import` block adopts it on the first apply.
 - Versioned, with uniform access and enforced public-access prevention. `deletion_policy = "PREVENT"` and `prevent_destroy` mean neither Google nor Terraform will delete it.
 
 **Access records** ([`audit.tf`](./infra/bootstrap/audit.tf)). Cloud Audit Logs, Data Access (`ADMIN_READ`, `DATA_READ`, `DATA_WRITE`) for Cloud Storage in this project: every read and write of the state is recorded, by identity. Google [recommends](https://cloud.google.com/storage/docs/access-logs) these over per-bucket usage logs, which arrive hourly with no completeness guarantee and mainly serve buckets open to `allUsers`. It changes the project's IAM policy, so it lives in bootstrap. The resource is authoritative for Cloud Storage's audit configuration in the project: an existing one set by hand is replaced.
+
+**Cloud Logging service agent** ([`agents.tf`](./infra/bootstrap/agents.tf)). The log sink writes into BigQuery as Cloud Logging's service agent, and `infra` grants that agent access to the dataset. Google creates most service agents only when a service first needs one, and [you can't grant roles to service agents that don't exist yet](https://cloud.google.com/iam/docs/create-service-agents). In a new project the grant fails with `Service account service-…@gcp-sa-logging.iam.gserviceaccount.com does not exist`: the real run hit exactly that. The bootstrap therefore creates the agent (`google_workload_identity_service_agent`, which needs the Workload Identity API) and gives it its usual role, `roles/logging.serviceAgent`, before `infra` ever runs.
 
 **Workload Identity pool and provider** ([`main.tf`](./infra/bootstrap/main.tf)).
 - The provider accepts only tokens whose `repository_owner_id` and `repository_id` are this repository's **numeric IDs**. That holds for both the legacy and the [immutable](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims) `sub` formats, and it survives a rename.
@@ -198,10 +200,10 @@ Cloud Run turns a JSON line on stdout into a log entry whose `jsonPayload` is th
 |---|---|---|
 | `google_logging_project_sink.predictions` | `filter`: this service's revisions, the `run.googleapis.com/stdout` log, `jsonPayload.event = "prediction"` | BigQuery fixes a table's schema from the **first** entry it receives ([Cloud Logging: BigQuery schema](https://cloud.google.com/logging/docs/export/bigquery)). A start-up message or a request log reaching the table first would set the wrong schema, and later predictions would be rejected as mismatches. The service's code never changes a field's type, for the same reason |
 | | `use_partitioned_tables = true` | One table, `run_googleapis_com_stdout`, partitioned by the entry's timestamp, instead of one table per day. A query filtered on `timestamp` reads only those days |
-| | `unique_writer_identity = true` | The sink writes as a service account of its own, not a shared one |
+| | `unique_writer_identity = true` | The sink writes as the project's Cloud Logging service agent (`service-<project number>@gcp-sa-logging…`), which the bootstrap creates (§3.1). Google shares that agent between the project's sinks; the setting is required with `bigquery_options`, and `false` would mean the legacy `cloud-logs@system` identity ([provider docs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/logging_project_sink#unique_writer_identity)) |
 | `google_bigquery_dataset.predictions` | `default_partition_expiration_ms` = 90 days (`prediction_retention_days`) | Retention is enforced by BigQuery: the table the sink creates inherits this default, and each daily partition is dropped when it ages out. Nobody has to remember to delete anything |
 | | `delete_contents_on_destroy = false`, `prevent_destroy` | Destroying the stack must not delete the history it exists to keep |
-| `google_bigquery_dataset_iam_member.sink_writer` | `roles/bigquery.dataEditor` for the sink's writer identity, on this dataset | The sink can write here and nowhere else |
+| `google_bigquery_dataset_iam_member.sink_writer` | `roles/bigquery.dataEditor` for the sink's writer identity, on this dataset | The grant is on this dataset only: through it, the sink can write here and nowhere else |
 
 **Why from day one, at Startup size.** "What did the model see, and what did it answer?" comes up with the first complaint or the first drop in a business metric. Only data collected *before* that moment can answer it. It is also the input every later tier needs: comparing what production sees with what the model was trained on is how drift is detected. A sink and a dataset cost almost nothing until predictions arrive; adding them after the question is asked means the answer starts that day.
 
@@ -355,13 +357,15 @@ Move to [Scale-up](../scaleup/README.md) when:
 | `terraform validate` (both roots, google 8.12.0, Terraform 1.17.3) | Valid |
 | TFLint 0.66 (`terraform` preset `all`, Google ruleset 0.41) | No issues |
 | Trivy 0.77 `config` | No findings; one accepted and justified inline (GCP-0066, state bucket CMEK) |
-| `terraform test` | bootstrap 8/8, `infra` 10/10. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, `tf-apply`'s exact roles, state protection, Data Access audit logs for Cloud Storage, registry settings, service shape and memory, the sink's filter, destination, partitioning and identity, the dataset grant, retention and protection, and that the outputs are exactly the pipeline's variables |
-| Mutation check | 8 deliberate regressions (filter without the `event` clause, date-sharded tables, a shared writer identity, `dataOwner` for the sink, `delete_contents_on_destroy`, 512 MiB memory, `bigquery.admin` for `tf-apply`, a missing audit log type, tried with `DATA_READ` and `ADMIN_READ`): each fails a test |
+| `terraform test` | bootstrap 9/9, `infra` 10/10. They check the trust condition, the main-only bindings, the read-only plan identity, the IAM condition, `tf-apply`'s exact roles, state protection, Data Access audit logs for Cloud Storage, registry settings, service shape and memory, the sink's filter, destination, partitioning and identity, the dataset grant, retention and protection, and that the outputs are exactly the pipeline's variables |
+| Mutation check | 8 deliberate regressions (filter without the `event` clause, date-sharded tables, the legacy writer identity, `dataOwner` for the sink, `delete_contents_on_destroy`, 512 MiB memory, `bigquery.admin` for `tf-apply`, a missing audit log type, tried with `DATA_READ` and `ADMIN_READ`): each fails a test |
 | Pipeline side | The prediction line is tested in the pipeline (`test_each_prediction_is_logged_as_one_json_line`, `test_rejected_input_is_not_logged`); 13/13 tests pass |
 | actionlint, zizmor | Clean |
 
-**Not validated, and what to watch for on a first apply:**
-- No log entry has reached BigQuery from this repository. The table is created by the sink on the first matching entry; until a prediction is made, the dataset is empty and the query in §3.3 fails with "table not found".
+**Run for real** (2026-12-21, [cyberpunk042/mlops-startup-demo](https://github.com/cyberpunk042/mlops-startup-demo)): the bootstrap applied by hand (28 resources, the existing state bucket imported). This root's first apply from `main` created 12 of its 13 resources, then failed on the dataset grant: the Cloud Logging service agent did not exist yet. The bootstrap now creates it (§3.1); after that, the next apply added the grant. The pipeline then deployed the model, the smoke test's prediction reached the BigQuery table about two minutes later, and a pull request's plan as `tf-plan` said `No changes`.
+
+**Not covered by that run, and what to watch for on a first apply:**
+- The table is created by the sink on the first matching entry; until a prediction is made, the dataset is empty and the query in §3.3 fails with "table not found".
 - IAM propagation can take a minute. After the first deploy, check the sink in Cloud Logging's Log Router for write errors before relying on the table.
 - Projects under an organisation policy restricting `allUsers` (`iam.allowedPolicyMemberDomains`) refuse the public invoker binding. Set `public = false` and authenticate the smoke test.
 - Mock providers do not reproduce Google's API validation; `validate` catches schema errors, not API ones.
@@ -374,6 +378,7 @@ Move to [Scale-up](../scaleup/README.md) when:
 | [`infra/bootstrap/state.tf`](./infra/bootstrap/state.tf) | State bucket, adopted with an `import` block |
 | [`infra/bootstrap/main.tf`](./infra/bootstrap/main.tf) | Workload Identity pool and provider, `tf-plan`, `tf-apply` |
 | [`infra/bootstrap/services.tf`](./infra/bootstrap/services.tf) | Required APIs |
+| [`infra/bootstrap/agents.tf`](./infra/bootstrap/agents.tf) | Cloud Logging service agent, created before `infra` grants it |
 | [`infra/bootstrap/audit.tf`](./infra/bootstrap/audit.tf) | Cloud Audit Logs (Data Access) for Cloud Storage |
 | [`infra/bootstrap/tests/bootstrap.tftest.hcl`](./infra/bootstrap/tests/bootstrap.tftest.hcl) | Bootstrap unit tests |
 | [`infra/main.tf`](./infra/main.tf) | Cloud Run service and public invoker |

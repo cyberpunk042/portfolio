@@ -241,7 +241,7 @@ Verified locally:
 - The whole chain executed locally: synthetic data → contract → train → evaluate → gate (pass, and both block cases) → model card → uvicorn → smoke test.
 - The serving image was built and run read-only, and the smoke test passed against it.
 
-**Not executed end to end:** the GitHub-hosted run and the Cloud Run deployment.
+**Run end to end** on 2026-12-21, on a new Google Cloud project, by following the [tutorial](../../../infrastructure/mlops/startup/TUTORIAL.md): [cyberpunk042/mlops-startup-demo](https://github.com/cyberpunk042/mlops-startup-demo) holds the runs and their logs. Lint and tests, the data contract, training, evaluation and the gate, the build by digest, a deploy with no traffic, the smoke test on the candidate's own URL (`/health`, one prediction, one refused input) and the traffic shift all passed on the first run, with the same scores as on a laptop. The prediction reached BigQuery about two minutes later. A pull request then recorded the production baseline, and the gate compared against it (no change, Δ +0.0000).
 
 **Limitations:**
 

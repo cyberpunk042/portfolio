@@ -189,7 +189,8 @@ The bootstrap creates:
 
 - the trust between GitHub and Google Cloud;
 - `tf-plan`, which only reads;
-- `tf-apply`, for `main` only. At project level, it can grant a single role, `roles/run.developer`, to the deployer.
+- `tf-apply`, for `main` only. At project level, it can grant a single role, `roles/run.developer`, to the deployer;
+- the Cloud Logging service agent, the identity the prediction log writes to BigQuery with. Google creates it only on first use, and in a new project the stack's grant to it would fail before then.
 
 ```bash
 terraform -chdir=infra/bootstrap init -backend-config="bucket=${BUCKET}"
@@ -323,7 +324,8 @@ From now on, retraining is a reviewed pull request.
 | A workflow's Google sign-in step is refused | The run is not from this repository's `main` (applies and deployments trust `main` only), or the variables point to another project | Run from `main`; compare `gh variable list` with the outputs of §7.1 and §8 |
 | `Deploy model service` cannot push the image or deploy | The pipeline's variables (`GCP_DEPLOY_SA`, `GAR_REPOSITORY`, and the others) are missing | The second half of §8 |
 | Smoke test fails | The new revision does not answer, or does not validate input | Traffic stays on the previous revision. `gcloud run services logs read churn --region="$REGION"` |
-| No table in BigQuery | No prediction yet, or only rejected requests (422 responses are not logged) | Make one valid prediction (§9) and wait a minute |
+| §8's apply fails with `Service account service-…@gcp-sa-logging.iam.gserviceaccount.com does not exist` | The bootstrap was applied from a copy older than its Cloud Logging service agent | Apply the bootstrap again (§6), then re-run the failed `terraform` workflow |
+| No table in BigQuery | No prediction yet, or only rejected requests (422 responses are not logged) | Make one valid prediction (§9) and wait a few minutes (about two in the real run) |
 
 ---
 

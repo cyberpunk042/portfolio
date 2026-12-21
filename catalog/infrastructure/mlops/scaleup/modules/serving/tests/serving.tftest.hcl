@@ -101,7 +101,7 @@ run "prediction_log_like_startup" {
 
   assert {
     condition     = google_logging_project_sink.predictions.bigquery_options[0].use_partitioned_tables && google_logging_project_sink.predictions.unique_writer_identity
-    error_message = "Partitioned tables, own writer identity."
+    error_message = "Partitioned tables, written by the project's Logging service agent."
   }
 
   assert {

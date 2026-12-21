@@ -11,7 +11,8 @@ why:
   en: "Code can be correct while the model got worse. Retraining becomes a reviewed pull request, and a model reaches users only if it passes minimum scores and does no worse than production."
   fr: "Le code peut être correct alors que le modèle s'est dégradé. Le réentraînement devient une pull request relue, et un modèle n'atteint les utilisateurs que s'il passe des scores minimaux et ne fait pas pire que la production."
 platform: github-actions
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/mlops-startup-demo
 entrypoints:
   - .github/workflows/ml-ci-cd.yml
 stack: [GitHub Actions, uv, scikit-learn, FastAPI, Docker, Cloud Run, Workload Identity Federation]

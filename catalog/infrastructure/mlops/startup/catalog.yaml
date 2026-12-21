@@ -13,7 +13,8 @@ why:
   fr: "Le jour où un client demande « pourquoi le modèle a-t-il répondu ça ? », la réponse existe : chaque prédiction est conservée 90 jours. Et tout ce sur quoi le modèle tourne se reconstruit à partir du code, sans clé stockée."
 tool: terraform
 clouds: [gcp]
-status: statically-validated
+status: executed
+evidence: https://github.com/cyberpunk042/mlops-startup-demo
 entrypoints:
   - .github/workflows/terraform.yml
 roots:

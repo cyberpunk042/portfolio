@@ -57,7 +57,10 @@ resource "google_logging_project_sink" "predictions" {
     use_partitioned_tables = true
   }
 
-  # A service account of the sink's own, granted on this dataset only.
+  # The writer is the project's Cloud Logging service agent, shared by the
+  # project's sinks (bootstrap creates it). Required with bigquery_options;
+  # false would mean the legacy cloud-logs@system identity. Its grant below
+  # is on this dataset only.
   unique_writer_identity = true
 }
 
