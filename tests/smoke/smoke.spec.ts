@@ -17,7 +17,7 @@ const url = (appPath: string) =>
   `${ORIGIN}${BASE_PATH.replace(/\/$/, "")}${appPath === "/" ? "/" : appPath}`;
 
 test.describe("prerendered routes hydrate clean", () => {
-  // One test per route keeps a failure attributable; 76 routes x ~1 s is
+  // One test per route keeps a failure attributable; 120 routes x ~1 s is
   // well inside the job timeout.
   for (const appPath of prerenderPaths) {
     test(appPath, async ({ page }) => {

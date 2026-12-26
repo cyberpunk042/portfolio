@@ -46,6 +46,8 @@ export const PROJECT_SLUGS = [
   "azure-iot-self-service",
   "iot-device-registry-sync",
   "gke-microservice-platform",
+  "ntnrt",
+  "factualreport-platform",
 ] as const;
 export type ProjectSlug = (typeof PROJECT_SLUGS)[number];
 
