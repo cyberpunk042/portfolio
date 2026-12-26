@@ -873,6 +873,308 @@ tbody tr:last-child > * {
   color: var(--text-muted);
 }
 
+/* Visuals of project pages (Visuals.tsx) ----------------------------------- */
+.prose--visual {
+  max-width: none;
+}
+.prose--visual > :not(.visual) {
+  max-width: var(--measure);
+}
+.visual {
+  margin: var(--space-6) 0;
+}
+.visual figcaption {
+  margin-top: var(--space-3);
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  max-width: var(--measure);
+}
+.frame {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.45);
+  transition: border-color 0.15s;
+}
+.frame:hover {
+  border-color: var(--accent);
+}
+.frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+.frame__bar {
+  display: flex;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+.frame__bar i {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.frame--terminal {
+  background: #10202b;
+}
+.frame--phone {
+  border: 6px solid #1b2530;
+  border-radius: 26px;
+}
+
+.showcase__stage {
+  position: relative;
+  padding: 0 7% 7% 0;
+}
+.showcase__stage .frame--phone {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  inline-size: 21%;
+}
+@media (max-width: 40rem) {
+  .showcase__stage {
+    padding: 0 0 18% 0;
+  }
+  .showcase__stage .frame--phone {
+    inline-size: 32%;
+    border-width: 4px;
+    border-radius: 16px;
+  }
+}
+
+.gallery {
+  display: grid;
+  gap: var(--space-5);
+}
+.gallery figure {
+  margin: 0;
+}
+@media (min-width: 48rem) {
+  .gallery:not(.gallery--one) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rewrite table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+.rewrite th {
+  text-align: start;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--bg-sunken);
+}
+.rewrite th,
+.rewrite td {
+  inline-size: 50%;
+  padding: var(--space-4) var(--space-5);
+  vertical-align: top;
+  border: 0;
+}
+.rewrite td {
+  border-top: 1px solid var(--border-strong);
+}
+.rewrite td:first-child {
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+  font-size: 1.05rem;
+}
+.rewrite td:last-child {
+  background: var(--accent-soft);
+}
+.rewrite mark {
+  padding: 0 0.15em;
+  border-radius: 3px;
+  color: inherit;
+  background: var(--warning-soft);
+  box-shadow: inset 0 -2px 0 var(--warning);
+}
+.rewrite__kind {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--accent-on-soft);
+}
+@media (max-width: 40rem) {
+  .rewrite thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rewrite table,
+  .rewrite tbody,
+  .rewrite tr,
+  .rewrite td {
+    display: block;
+    inline-size: auto;
+  }
+  .rewrite td {
+    padding: var(--space-3) var(--space-4);
+  }
+  .rewrite td:last-child {
+    border-top: 0;
+  }
+  .rewrite tr:first-child td:first-child {
+    border-top: 0;
+  }
+}
+
+.bars {
+  max-width: 46rem;
+}
+.bars__title {
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
+}
+.bars dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.bars dl > div {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+.bars dt {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+.bars dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-end: 3rem;
+  border-inline-start: 1px solid var(--border-strong);
+}
+.bars__bar {
+  flex: none;
+  block-size: 18px;
+  border-radius: 0 4px 4px 0;
+  background: var(--text-muted);
+}
+.bars__value {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+.bars__strong dt,
+.bars__strong .bars__value {
+  color: var(--text);
+  font-weight: 600;
+}
+.bars__strong .bars__bar {
+  background: var(--accent-strong);
+}
+@media (max-width: 40rem) {
+  .bars dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+.flow ol,
+.flow ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flow > ol {
+  display: grid;
+  gap: var(--space-5);
+}
+.prose .flow li + li {
+  margin-top: 0;
+}
+.flow > ol > li {
+  position: relative;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+.flow > ol > li + li::before {
+  content: "↓";
+  position: absolute;
+  inset-block-start: calc(-1 * var(--space-5));
+  inset-inline: 0;
+  text-align: center;
+  line-height: var(--space-5);
+  color: var(--text-muted);
+}
+.flow p {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--accent-on-soft);
+}
+.flow ul {
+  display: grid;
+  gap: var(--space-3);
+}
+.flow strong {
+  display: block;
+  font-size: 0.95rem;
+}
+.flow span {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+.flow > ol > .flow__strong {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+}
+@media (min-width: 60rem) {
+  .flow > ol {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+  .flow > ol > li + li::before {
+    content: "→";
+    inset-block: 0;
+    inset-inline: calc(-1 * var(--space-6)) auto;
+    inline-size: var(--space-6);
+    display: grid;
+    place-items: center;
+  }
+}
+
+.project-card__cover {
+  display: block;
+  inline-size: calc(100% + 2 * var(--space-5));
+  max-inline-size: none;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top;
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) var(--space-5);
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+}
+
+@media (forced-colors: active) {
+  .bars__bar {
+    background: CanvasText;
+  }
+}
+
 /* Pipeline diagram ---------------------------------------------------------- */
 .pipeline {
   margin: var(--space-6) 0;

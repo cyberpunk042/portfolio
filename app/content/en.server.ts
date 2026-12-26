@@ -864,6 +864,375 @@ export const en: SiteContent = {
           },
         ],
       },
+      {
+        slug: "ntnrt",
+        title: "NTNRT — the FactualReport Engine",
+        kind: "open-source",
+        context: "Personal project",
+        period: "2026",
+        summary:
+          "Turns a first-person account into a neutral report with fixed rules, and keeps what the narrator saw apart from what others said. Includes a command line, a terminal interface and a job server with an API.",
+        cover: {
+          file: "ntnrt-tui.webp",
+          width: 1600,
+          height: 927,
+          alt: "The terminal interface lists jobs: queued, done, and one running at 70 percent with its stages",
+          frame: "terminal",
+        },
+        tags: [
+          "Python",
+          "NLP",
+          "spaCy",
+          "Redis Streams",
+          "REST API",
+          "CLI / TUI",
+          "systemd",
+          "GitHub Actions",
+        ],
+        status:
+          "Pre-alpha (0.15.0). A person must compare every report with the original account.",
+        links: [
+          {
+            label: "Source",
+            href: "https://github.com/cyberpunk042/Narrative-to-Neutral-Report-Transformer",
+          },
+          {
+            label: "What works and what does not",
+            href: "https://github.com/cyberpunk042/Narrative-to-Neutral-Report-Transformer/blob/main/docs/STATE_OF_NTNRT.md",
+          },
+        ],
+        body: [
+          {
+            type: "paragraph",
+            text: "People often have to describe a difficult event in a form that others will take seriously. NTNRT (Narrative-to-Neutral Report Transformer) rewrites such an account in neutral words. It does not decide what happened: it is a tool for wording, not for truth. For now it reads English only.",
+          },
+          {
+            type: "rewrite",
+            columns: ["What was written", "What the report makes of it"],
+            rows: [
+              {
+                written:
+                  "Officer Smith grabbed me and shouted that I was resisting.",
+                mark: "shouted that I was resisting",
+                kind: "Observed event",
+                report: "Officer Smith grabbed Reporter.",
+              },
+              {
+                written: "I did not hit him.",
+                kind: "Denial, in the writer's own words",
+                report: "I did not hit him.",
+              },
+              {
+                written: "The thug tore my jacket for no reason.",
+                mark: "thug",
+                kind: "Neutral wording",
+                report:
+                  "The individual tore my jacket -- reporter states no cause was given --",
+              },
+              {
+                written: "Maybe his partner saw it.",
+                kind: "Said with a reservation: uncertain",
+                report: "Maybe his partner saw it",
+              },
+            ],
+            caption:
+              "Real output of NTNRT 0.15.0 for an invented account. That the narrator “was resisting” is what the officer shouted, so it is not listed as an event.",
+          },
+          { type: "heading", text: "How it works" },
+          {
+            type: "definitions",
+            items: [
+              {
+                label: "Rules, not a black box",
+                text: "31 passes run over a typed intermediate representation, with the policy in YAML. The same text gives the same report, on the operator's own computer. A review by a language model is optional and off by default.",
+              },
+              {
+                label: "Who said it matters",
+                text: "If an officer shouts that the narrator resisted, the report does not list “resisted” as an event. Denials stay denials, and the accusations it recognizes are marked as such.",
+              },
+              {
+                label: "Every line has a source",
+                text: "Each line of the report names the sentences it comes from, so a reader can compare it with the account.",
+              },
+              {
+                label: "Names can stay out",
+                text: "Names, places and numbers can be kept, removed, or replaced by labels and stored separately.",
+              },
+            ],
+          },
+          { type: "heading", text: "The job server" },
+          {
+            type: "flow",
+            groups: [
+              {
+                label: "You",
+                parts: [
+                  { label: "Browser", text: "the platform, or any web app" },
+                  { label: "Terminal", text: "fr, and fr tui" },
+                ],
+              },
+              {
+                label: "API",
+                parts: [{ label: "fr web", text: "HTTP, published schema" }],
+              },
+              {
+                label: "Queue",
+                parts: [
+                  { label: "Redis Streams", text: "claims, retries, limits" },
+                ],
+              },
+              {
+                label: "Daemon",
+                parts: [
+                  {
+                    label: "Workers",
+                    text: "one process each, replaced after a crash",
+                  },
+                ],
+              },
+              {
+                label: "Engine",
+                parts: [
+                  {
+                    label: "31 passes",
+                    text: "rules in YAML, typed representation",
+                  },
+                ],
+                strong: true,
+              },
+            ],
+            caption:
+              "From a text to its report. The workers share nothing but the queue and the store.",
+          },
+
+          {
+            type: "list",
+            items: [
+              "A daemon takes reports from a Redis Streams queue, with one operating-system process per worker. A crashed worker is replaced, and a job that keeps failing is given up instead of blocking the others.",
+              "The command line, the terminal interface and web applications work with the same daemon. Its HTTP API has a published schema.",
+              "On four cores, moving from threads to processes and from Python 3.11 to 3.14 raised throughput from 85 to 692 reports a minute, with identical reports.",
+              "One command installs it as sandboxed systemd services.",
+            ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "ntnrt-tui.webp",
+                  width: 1600,
+                  height: 927,
+                  alt: "The terminal interface lists jobs: queued, done, and one running at 70 percent with its stages",
+                  frame: "terminal",
+                },
+                caption:
+                  "The terminal interface at work: a long account at 70%, with the stage it is in.",
+              },
+            ],
+          },
+          {
+            type: "bars",
+            title: "Reports a minute, four cores",
+            items: [
+              { label: "Python 3.11, 3 threads", value: 85 },
+              { label: "Python 3.11, 4 processes", value: 559 },
+              { label: "Python 3.14, 3 processes", value: 692, strong: true },
+              { label: "Python 3.14, 4 processes", value: 878 },
+            ],
+            caption:
+              "Measured on one machine with four cores; every setup gave the same reports. The installer keeps one core free, which is the third row.",
+          },
+          { type: "heading", text: "How it is checked" },
+          {
+            type: "list",
+            items: [
+              "More than 3,200 tests, a stress suite, linting and type checks on every change, on Linux and Windows.",
+              "CI installs it on a fresh Ubuntu 24.04 server, makes a report, updates it and makes another.",
+            ],
+          },
+          {
+            type: "callout",
+            tone: "info",
+            title: "Honest status",
+            text: "It still makes mistakes. In accounts it had not been developed on, 1 to 6 of every 100 event lines were wrong, about 1 act in 3 was missed, and about 1 accusation in 4 passed without a warning. The repository documents how this was measured.",
+          },
+        ],
+      },
+      {
+        slug: "factualreport-platform",
+        title: "FactualReport Platform",
+        kind: "open-source",
+        context: "Personal project",
+        period: "2026",
+        summary:
+          "The web application on top of NTNRT: a person writes what happened, compares the neutral report with their own words, and decides who may see it. Installed on a self-hosted server with one command.",
+        cover: {
+          file: "factualreport-home.webp",
+          width: 1600,
+          height: 1000,
+          alt: "The first page: “Write what happened. Get it back in neutral words.” Beside it, an account and what the report says",
+          frame: "window",
+        },
+        tags: [
+          "Python",
+          "Flask",
+          "Cloudflare Tunnel",
+          "systemd",
+          "Playwright",
+          "Privacy",
+          "Accessibility",
+          "GitHub Actions",
+        ],
+        status: "Pre-alpha (0.11.0). There is no public site yet.",
+        links: [
+          {
+            label: "Source",
+            href: "https://github.com/cyberpunk042/factualreport-platform",
+          },
+          {
+            label: "Tutorial: from an empty server to a site",
+            href: "https://github.com/cyberpunk042/factualreport-platform/blob/main/docs/TUTORIAL.md",
+          },
+        ],
+        body: [
+          {
+            type: "showcase",
+            main: {
+              file: "factualreport-home.webp",
+              width: 1600,
+              height: 1000,
+              alt: "The first page: “Write what happened. Get it back in neutral words.” Beside it, an account and what the report says",
+              frame: "window",
+            },
+            phone: {
+              file: "factualreport-phone.webp",
+              width: 640,
+              height: 1313,
+              alt: "A report on a phone, with what happened and the sentence each line comes from",
+              frame: "phone",
+            },
+            caption:
+              "The first page, and a report on a phone. All pictures are the real application with an invented case.",
+          },
+
+          {
+            type: "paragraph",
+            text: "The Engine is made for operators. The platform is made for the person who has something to tell, perhaps on a phone and under stress. It talks to the Engine only through its API, so each can change without the other. For now it is in English only.",
+          },
+          { type: "heading", text: "Made for the writer" },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-report.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "A report beside the account it was made from. The line “The heating went out on January 19th, 2024” is chosen, and sentence 3 of the account is marked",
+                  frame: "window",
+                },
+                caption:
+                  "The report beside the account: the chosen line and its sentence light up together.",
+              },
+            ],
+          },
+
+          {
+            type: "definitions",
+            items: [
+              {
+                label: "The report beside the account",
+                text: "Choose a line and see the sentences it comes from, or the other way round. A changed text gives a new version, and versions can be compared.",
+              },
+              {
+                label: "Private until shared",
+                text: "Nobody else sees a report until its writer creates an address for it. That address opens one version, with names or with labels, and can be closed again.",
+              },
+              {
+                label: "Leave quickly",
+                text: "Every page but the first has a button that opens an everyday page instead. Drafts and lists of reports stay in the browser only if the person agrees.",
+              },
+              {
+                label: "Works without JavaScript",
+                text: "Writing, signing in, reading and downloading all work without it. Only drafts and the list of one's own reports need it.",
+              },
+            ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-write.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "The page for writing, with the account in a large field and advice beside it",
+                  frame: "window",
+                },
+                caption:
+                  "Writing: a quiet page, with advice for those who do not know where to begin.",
+              },
+              {
+                picture: {
+                  file: "factualreport-how.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "How the report was made: which words were left out or added",
+                  frame: "window",
+                },
+                caption:
+                  "How it was made: every word that the rules left out or added.",
+              },
+              {
+                picture: {
+                  file: "factualreport-changes.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Two versions of the account beside each other, with what was removed and added",
+                  frame: "window",
+                },
+                caption: "What changed between two versions of the text.",
+              },
+              {
+                picture: {
+                  file: "factualreport-share.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Sharing a report with labels instead of names, or with names",
+                  frame: "window",
+                },
+                caption:
+                  "Sharing: with labels or with names, and what to think of first.",
+              },
+            ],
+          },
+          { type: "heading", text: "Security and privacy" },
+          {
+            type: "list",
+            items: [
+              "Sign-in without passwords: a code by email that works once, for 10 minutes. The answer does not reveal whether an address has reached its limit.",
+              "The pages say which companies the text or the address passes through, such as the tunnel and the mail provider.",
+              "The address of a report is its key, so it is kept out of the logs, those of the tunnel included.",
+            ],
+          },
+          { type: "heading", text: "Running it" },
+          {
+            type: "list",
+            items: [
+              "One installer sets up the Engine and the application, makes a report to prove that they work, and can turn the server into a site behind a Cloudflare Tunnel or nginx.",
+              "A self-check tries storage, the daemon, a real report, mail and the site from outside.",
+              "Every change is tested in Chromium, Firefox and WebKit, and the installer runs on a fresh Ubuntu 24.04 server.",
+              "A one-page report takes less than half a second, and a page of the site 1 to 15 milliseconds.",
+            ],
+          },
+          {
+            type: "callout",
+            tone: "info",
+            title: "Honest status",
+            text: "The installation, updates and the tunnel settings are tested in CI. Real use by the public is not: no site is open yet, and sign-in codes by SMS are planned but not built.",
+          },
+        ],
+      },
     ],
   },
 

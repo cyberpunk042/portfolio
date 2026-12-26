@@ -873,6 +873,381 @@ export const fr: SiteContent = {
           },
         ],
       },
+      {
+        slug: "ntnrt",
+        title: "NTNRT — le moteur de FactualReport",
+        kind: "open-source",
+        context: "Projet personnel",
+        period: "2026",
+        summary:
+          "Transforme un récit à la première personne en rapport neutre, à l'aide de règles fixes, et distingue ce que la personne a vu de ce que d'autres ont dit. Comprend une ligne de commande, une interface de terminal et un serveur de tâches avec une API.",
+        cover: {
+          file: "ntnrt-tui.webp",
+          width: 1600,
+          height: 927,
+          alt: "L'interface de terminal montre des tâches en attente, une tâche en cours à 70 pour cent avec ses étapes, et des tâches terminées",
+          frame: "terminal",
+        },
+        tags: [
+          "Python",
+          "TALN",
+          "spaCy",
+          "Redis Streams",
+          "API REST",
+          "CLI / TUI",
+          "systemd",
+          "GitHub Actions",
+        ],
+        status:
+          "Pré-alpha (0.15.0). Une personne doit comparer chaque rapport avec le récit d'origine.",
+        links: [
+          {
+            label: "Code source",
+            href: "https://github.com/cyberpunk042/Narrative-to-Neutral-Report-Transformer",
+          },
+          {
+            label: "Ce qui fonctionne et ce qui ne fonctionne pas (en anglais)",
+            href: "https://github.com/cyberpunk042/Narrative-to-Neutral-Report-Transformer/blob/main/docs/STATE_OF_NTNRT.md",
+          },
+        ],
+        body: [
+          {
+            type: "paragraph",
+            text: "On doit souvent décrire un événement difficile sous une forme que les autres prendront au sérieux. NTNRT (Narrative-to-Neutral Report Transformer) réécrit un tel récit en mots neutres. Il ne décide pas de ce qui s'est passé : c'est un outil de formulation, pas de vérité. Il traite pour l'instant les textes en anglais.",
+          },
+          {
+            type: "rewrite",
+            columns: ["Ce qui a été écrit", "Ce que le rapport en fait"],
+            rows: [
+              {
+                written:
+                  "Officer Smith grabbed me and shouted that I was resisting.",
+                mark: "shouted that I was resisting",
+                kind: "Événement observé",
+                report: "Officer Smith grabbed Reporter.",
+              },
+              {
+                written: "I did not hit him.",
+                kind: "Démenti, dans les mots de la personne",
+                report: "I did not hit him.",
+              },
+              {
+                written: "The thug tore my jacket for no reason.",
+                mark: "thug",
+                kind: "Formulation neutre",
+                report:
+                  "The individual tore my jacket -- reporter states no cause was given --",
+              },
+              {
+                written: "Maybe his partner saw it.",
+                kind: "Dit avec une réserve : incertain",
+                report: "Maybe his partner saw it",
+              },
+            ],
+            caption:
+              "Vraie sortie de NTNRT 0.15.0 pour un récit inventé, en anglais. Que la personne « résistait » est ce que l'agent a crié : cela n'est donc pas inscrit comme événement.",
+          },
+          { type: "heading", text: "Fonctionnement" },
+          {
+            type: "definitions",
+            items: [
+              {
+                label: "Des règles, pas une boîte noire",
+                text: "31 étapes s'exécutent sur une représentation intermédiaire typée, avec les règles en YAML. Le même texte donne le même rapport, sur l'ordinateur de l'exploitant. Une révision par un modèle de langage est optionnelle et désactivée par défaut.",
+              },
+              {
+                label: "Qui l'a dit compte",
+                text: "Si un agent crie que la personne résiste, le rapport n'inscrit pas « a résisté » parmi les événements. Un démenti reste un démenti, et les accusations qu'il reconnaît sont signalées comme telles.",
+              },
+              {
+                label: "Chaque ligne a une source",
+                text: "Chaque ligne du rapport indique les phrases dont elle provient, pour qu'on puisse la comparer au récit.",
+              },
+              {
+                label: "Les noms peuvent rester dehors",
+                text: "Les noms, les lieux et les numéros peuvent être conservés, retirés, ou remplacés par des étiquettes et stockés à part.",
+              },
+            ],
+          },
+          { type: "heading", text: "Le serveur de tâches" },
+          {
+            type: "flow",
+            groups: [
+              {
+                label: "Vous",
+                parts: [
+                  {
+                    label: "Navigateur",
+                    text: "la plateforme, ou toute application web",
+                  },
+                  { label: "Terminal", text: "fr, et fr tui" },
+                ],
+              },
+              {
+                label: "API",
+                parts: [{ label: "fr web", text: "HTTP, schéma publié" }],
+              },
+              {
+                label: "File",
+                parts: [
+                  {
+                    label: "Redis Streams",
+                    text: "réservations, reprises, limites",
+                  },
+                ],
+              },
+              {
+                label: "Démon",
+                parts: [
+                  {
+                    label: "Travailleurs",
+                    text: "un processus chacun, remplacé après un plantage",
+                  },
+                ],
+              },
+              {
+                label: "Moteur",
+                parts: [
+                  {
+                    label: "31 étapes",
+                    text: "règles en YAML, représentation typée",
+                  },
+                ],
+                strong: true,
+              },
+            ],
+            caption:
+              "D'un texte à son rapport. Les travailleurs ne partagent que la file et le stockage.",
+          },
+
+          {
+            type: "list",
+            items: [
+              "Un démon prend les rapports dans une file Redis Streams, avec un processus du système par travailleur. Un travailleur qui plante est remplacé, et une tâche qui échoue sans cesse est abandonnée au lieu de bloquer les autres.",
+              "La ligne de commande, l'interface de terminal et les applications web utilisent le même démon. Son API HTTP a un schéma publié.",
+              "Sur quatre cœurs, le passage des fils d'exécution aux processus et de Python 3.11 à 3.14 a fait monter le débit de 85 à 692 rapports par minute, avec des rapports identiques.",
+              "Une seule commande l'installe sous forme de services systemd isolés.",
+            ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "ntnrt-tui.webp",
+                  width: 1600,
+                  height: 927,
+                  alt: "L'interface de terminal montre des tâches en attente, une tâche en cours à 70 pour cent avec ses étapes, et des tâches terminées",
+                  frame: "terminal",
+                },
+                caption:
+                  "L'interface de terminal au travail : un long récit à 70 %, avec l'étape en cours.",
+              },
+            ],
+          },
+          {
+            type: "bars",
+            title: "Rapports par minute, quatre cœurs",
+            items: [
+              { label: "Python 3.11, 3 fils d'exécution", value: 85 },
+              { label: "Python 3.11, 4 processus", value: 559 },
+              { label: "Python 3.14, 3 processus", value: 692, strong: true },
+              { label: "Python 3.14, 4 processus", value: 878 },
+            ],
+            caption:
+              "Mesuré sur une machine à quatre cœurs; chaque configuration a donné les mêmes rapports. L'installateur garde un cœur libre : c'est la troisième ligne.",
+          },
+          { type: "heading", text: "Vérification" },
+          {
+            type: "list",
+            items: [
+              "Plus de 3 200 tests, une suite de tests de résistance, l'analyse statique et la vérification des types à chaque changement, sous Linux et Windows.",
+              "La CI l'installe sur un serveur Ubuntu 24.04 neuf, produit un rapport, le met à jour et en produit un autre.",
+            ],
+          },
+          {
+            type: "callout",
+            tone: "info",
+            title: "État réel",
+            text: "Il fait encore des erreurs. Sur des récits qui n'avaient pas servi au développement, de 1 à 6 lignes d'événement sur 100 étaient fausses, environ 1 acte sur 3 était manqué, et environ 1 accusation sur 4 passait sans avertissement. Le dépôt documente la façon dont cela a été mesuré.",
+          },
+        ],
+      },
+      {
+        slug: "factualreport-platform",
+        title: "Plateforme FactualReport",
+        kind: "open-source",
+        context: "Projet personnel",
+        period: "2026",
+        summary:
+          "L'application web bâtie sur NTNRT : une personne écrit ce qui s'est passé, compare le rapport neutre avec ses propres mots et décide qui peut le voir. S'installe sur un serveur autohébergé avec une seule commande.",
+        cover: {
+          file: "factualreport-home.webp",
+          width: 1600,
+          height: 1000,
+          alt: "La première page, en anglais : « Write what happened. Get it back in neutral words. » À côté, un récit et ce que dit le rapport",
+          frame: "window",
+        },
+        tags: [
+          "Python",
+          "Flask",
+          "Cloudflare Tunnel",
+          "systemd",
+          "Playwright",
+          "Vie privée",
+          "Accessibilité",
+          "GitHub Actions",
+        ],
+        status: "Pré-alpha (0.11.0). Il n'y a pas encore de site public.",
+        links: [
+          {
+            label: "Code source",
+            href: "https://github.com/cyberpunk042/factualreport-platform",
+          },
+          {
+            label: "Tutoriel : d'un serveur vide à un site (en anglais)",
+            href: "https://github.com/cyberpunk042/factualreport-platform/blob/main/docs/TUTORIAL.md",
+          },
+        ],
+        body: [
+          {
+            type: "showcase",
+            main: {
+              file: "factualreport-home.webp",
+              width: 1600,
+              height: 1000,
+              alt: "La première page, en anglais : « Write what happened. Get it back in neutral words. » À côté, un récit et ce que dit le rapport",
+              frame: "window",
+            },
+            phone: {
+              file: "factualreport-phone.webp",
+              width: 640,
+              height: 1313,
+              alt: "Un rapport sur un téléphone, avec ce qui s'est passé et la phrase dont vient chaque ligne",
+              frame: "phone",
+            },
+            caption:
+              "La première page, et un rapport sur un téléphone. Toutes les images montrent la vraie application avec un cas inventé.",
+          },
+
+          {
+            type: "paragraph",
+            text: "Le moteur est fait pour les exploitants. La plateforme est faite pour la personne qui a quelque chose à raconter, peut-être sur un téléphone et sous stress. Elle ne parle au moteur que par son API, si bien que l'un peut changer sans l'autre. L'interface est en anglais pour l'instant.",
+          },
+          { type: "heading", text: "Faite pour la personne qui écrit" },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-report.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Un rapport à côté du récit dont il provient. Une ligne est choisie, et la phrase 3 du récit est surlignée",
+                  frame: "window",
+                },
+                caption:
+                  "Le rapport à côté du récit : la ligne choisie et sa phrase s'illuminent ensemble.",
+              },
+            ],
+          },
+
+          {
+            type: "definitions",
+            items: [
+              {
+                label: "Le rapport à côté du récit",
+                text: "On choisit une ligne pour voir les phrases dont elle provient, ou l'inverse. Un texte modifié donne une nouvelle version, et les versions peuvent être comparées.",
+              },
+              {
+                label: "Privé jusqu'au partage",
+                text: "Personne d'autre ne voit un rapport tant que son auteur n'a pas créé d'adresse pour lui. Cette adresse ouvre une seule version, avec les noms ou avec des étiquettes, et peut être refermée.",
+              },
+              {
+                label: "Quitter rapidement",
+                text: "Chaque page sauf la première a un bouton qui ouvre une page ordinaire à la place. Les brouillons et la liste des rapports ne restent dans le navigateur qu'avec l'accord de la personne.",
+              },
+              {
+                label: "Fonctionne sans JavaScript",
+                text: "Écrire, se connecter, lire et télécharger fonctionnent sans lui. Seuls les brouillons et la liste de ses propres rapports en ont besoin.",
+              },
+            ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-write.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "La page d'écriture, avec le récit dans un grand champ et des conseils à côté",
+                  frame: "window",
+                },
+                caption:
+                  "Écrire : une page calme, avec des conseils pour qui ne sait pas par où commencer.",
+              },
+              {
+                picture: {
+                  file: "factualreport-how.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Comment le rapport a été fait : les mots retirés ou ajoutés",
+                  frame: "window",
+                },
+                caption:
+                  "Comment il a été fait : chaque mot que les règles ont retiré ou ajouté.",
+              },
+              {
+                picture: {
+                  file: "factualreport-changes.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Deux versions du récit côte à côte, avec ce qui a été retiré et ajouté",
+                  frame: "window",
+                },
+                caption: "Ce qui a changé entre deux versions du texte.",
+              },
+              {
+                picture: {
+                  file: "factualreport-share.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Partager un rapport avec des étiquettes à la place des noms, ou avec les noms",
+                  frame: "window",
+                },
+                caption:
+                  "Partager : avec des étiquettes ou avec les noms, et à quoi penser d'abord.",
+              },
+            ],
+          },
+          { type: "heading", text: "Sécurité et vie privée" },
+          {
+            type: "list",
+            items: [
+              "Connexion sans mot de passe : un code par courriel, valide une seule fois, pendant 10 minutes. La réponse ne révèle pas si une adresse a atteint sa limite.",
+              "Les pages indiquent par quelles entreprises passe le texte ou l'adresse, comme le tunnel et le service de courriel.",
+              "L'adresse d'un rapport en est la clé : elle est donc tenue hors des journaux, y compris ceux du tunnel.",
+            ],
+          },
+          { type: "heading", text: "Exploitation" },
+          {
+            type: "list",
+            items: [
+              "Un seul installateur met en place le moteur et l'application, produit un rapport pour prouver qu'ils fonctionnent, et peut faire du serveur un site derrière un tunnel Cloudflare ou nginx.",
+              "Une autovérification essaie le stockage, le démon, un vrai rapport, le courriel et le site depuis l'extérieur.",
+              "Chaque changement est testé dans Chromium, Firefox et WebKit, et l'installateur s'exécute sur un serveur Ubuntu 24.04 neuf.",
+              "Un rapport d'une page prend moins d'une demi-seconde, et une page du site de 1 à 15 millisecondes.",
+            ],
+          },
+          {
+            type: "callout",
+            tone: "info",
+            title: "État réel",
+            text: "L'installation, les mises à jour et les réglages du tunnel sont testés en CI. L'usage réel par le public ne l'est pas : aucun site n'est encore ouvert, et les codes de connexion par SMS sont prévus mais pas réalisés.",
+          },
+        ],
+      },
     ],
   },
 

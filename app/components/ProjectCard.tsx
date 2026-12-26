@@ -4,6 +4,7 @@ import { UI } from "../i18n/ui";
 import { projectPath } from "../routes.manifest";
 import { Tags } from "./Tags";
 import { useCardLink } from "./useCardLink";
+import { pictureUrl } from "./Visuals";
 
 export type ProjectSummary = Omit<Project, "body">;
 
@@ -18,6 +19,17 @@ export function ProjectCard({
   const { link, card } = useCardLink<HTMLElement>();
   return (
     <article className="card project-card" {...card}>
+      {project.cover ? (
+        <img
+          className="project-card__cover"
+          src={pictureUrl(project.cover.file)}
+          alt=""
+          width={project.cover.width}
+          height={project.cover.height}
+          loading="lazy"
+          decoding="async"
+        />
+      ) : null}
       <p className="eyebrow">
         <span className={`badge badge--${project.kind}`}>
           {project.kind === "open-source"
