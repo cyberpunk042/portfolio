@@ -1,5 +1,14 @@
 import type { Block, Locale } from "../content/types";
 import { PipelineDiagram } from "./PipelineDiagram";
+import { Bars, Flow, Gallery, RewriteTable, Showcase } from "./Visuals";
+
+const VISUAL = new Set<Block["type"]>([
+  "showcase",
+  "gallery",
+  "rewrite",
+  "bars",
+  "flow",
+]);
 
 /** Renders the typed block model used by project write-ups. */
 export function Blocks({
@@ -10,7 +19,9 @@ export function Blocks({
   locale: Locale;
 }) {
   return (
-    <div className="prose">
+    <div
+      className={`prose${blocks.some((b) => VISUAL.has(b.type)) ? " prose--visual" : ""}`}
+    >
       {blocks.map((block, i) => (
         <BlockView key={i} block={block} locale={locale} />
       ))}
@@ -82,6 +93,16 @@ function BlockView({ block, locale }: { block: Block; locale: Locale }) {
       );
     case "pipeline-diagram":
       return <PipelineDiagram locale={locale} />;
+    case "showcase":
+      return <Showcase {...block} />;
+    case "gallery":
+      return <Gallery items={block.items} />;
+    case "rewrite":
+      return <RewriteTable {...block} />;
+    case "bars":
+      return <Bars {...block} />;
+    case "flow":
+      return <Flow {...block} />;
     case "callout":
       return (
         <aside className={`callout callout--${block.tone}`}>

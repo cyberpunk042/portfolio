@@ -872,6 +872,13 @@ export const en: SiteContent = {
         period: "2026",
         summary:
           "Turns a first-person account into a neutral report with fixed rules, and keeps what the narrator saw apart from what others said. Includes a command line, a terminal interface and a job server with an API.",
+        cover: {
+          file: "ntnrt-tui.webp",
+          width: 1600,
+          height: 927,
+          alt: "The terminal interface lists jobs: queued, done, and one running at 70 percent with its stages",
+          frame: "terminal",
+        },
         tags: [
           "Python",
           "NLP",
@@ -899,13 +906,45 @@ export const en: SiteContent = {
             type: "paragraph",
             text: "People often have to describe a difficult event in a form that others will take seriously. NTNRT (Narrative-to-Neutral Report Transformer) rewrites such an account in neutral words. It does not decide what happened: it is a tool for wording, not for truth. For now it reads English only.",
           },
+          {
+            type: "rewrite",
+            columns: ["What was written", "What the report makes of it"],
+            rows: [
+              {
+                written:
+                  "Officer Smith grabbed me and shouted that I was resisting.",
+                mark: "shouted that I was resisting",
+                kind: "Observed event",
+                report: "Officer Smith grabbed Reporter.",
+              },
+              {
+                written: "I did not hit him.",
+                kind: "Denial, in the writer's own words",
+                report: "I did not hit him.",
+              },
+              {
+                written: "The thug tore my jacket for no reason.",
+                mark: "thug",
+                kind: "Neutral wording",
+                report:
+                  "The individual tore my jacket -- reporter states no cause was given --",
+              },
+              {
+                written: "Maybe his partner saw it.",
+                kind: "Said with a reservation: uncertain",
+                report: "Maybe his partner saw it",
+              },
+            ],
+            caption:
+              "Real output of NTNRT 0.15.0 for an invented account. That the narrator “was resisting” is what the officer shouted, so it is not listed as an event.",
+          },
           { type: "heading", text: "How it works" },
           {
             type: "definitions",
             items: [
               {
                 label: "Rules, not a black box",
-                text: "30 passes run over a typed intermediate representation, with the policy in YAML. The same text gives the same report, on the operator's own computer. A review by a language model is optional and off by default.",
+                text: "31 passes run over a typed intermediate representation, with the policy in YAML. The same text gives the same report, on the operator's own computer. A review by a language model is optional and off by default.",
               },
               {
                 label: "Who said it matters",
@@ -923,6 +962,50 @@ export const en: SiteContent = {
           },
           { type: "heading", text: "The job server" },
           {
+            type: "flow",
+            groups: [
+              {
+                label: "You",
+                parts: [
+                  { label: "Browser", text: "the platform, or any web app" },
+                  { label: "Terminal", text: "fr, and fr tui" },
+                ],
+              },
+              {
+                label: "API",
+                parts: [{ label: "fr web", text: "HTTP, published schema" }],
+              },
+              {
+                label: "Queue",
+                parts: [
+                  { label: "Redis Streams", text: "claims, retries, limits" },
+                ],
+              },
+              {
+                label: "Daemon",
+                parts: [
+                  {
+                    label: "Workers",
+                    text: "one process each, replaced after a crash",
+                  },
+                ],
+              },
+              {
+                label: "Engine",
+                parts: [
+                  {
+                    label: "31 passes",
+                    text: "rules in YAML, typed representation",
+                  },
+                ],
+                strong: true,
+              },
+            ],
+            caption:
+              "From a text to its report. The workers share nothing but the queue and the store.",
+          },
+
+          {
             type: "list",
             items: [
               "A daemon takes reports from a Redis Streams queue, with one operating-system process per worker. A crashed worker is replaced, and a job that keeps failing is given up instead of blocking the others.",
@@ -930,6 +1013,34 @@ export const en: SiteContent = {
               "On four cores, moving from threads to processes and from Python 3.11 to 3.14 raised throughput from 85 to 692 reports a minute, with identical reports.",
               "One command installs it as sandboxed systemd services.",
             ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "ntnrt-tui.webp",
+                  width: 1600,
+                  height: 927,
+                  alt: "The terminal interface lists jobs: queued, done, and one running at 70 percent with its stages",
+                  frame: "terminal",
+                },
+                caption:
+                  "The terminal interface at work: a long account at 70%, with the stage it is in.",
+              },
+            ],
+          },
+          {
+            type: "bars",
+            title: "Reports a minute, four cores",
+            items: [
+              { label: "Python 3.11, 3 threads", value: 85 },
+              { label: "Python 3.11, 4 processes", value: 559 },
+              { label: "Python 3.14, 3 processes", value: 692, strong: true },
+              { label: "Python 3.14, 4 processes", value: 878 },
+            ],
+            caption:
+              "Measured on one machine with four cores; every setup gave the same reports. The installer keeps one core free, which is the third row.",
           },
           { type: "heading", text: "How it is checked" },
           {
@@ -955,6 +1066,13 @@ export const en: SiteContent = {
         period: "2026",
         summary:
           "The web application on top of NTNRT: a person writes what happened, compares the neutral report with their own words, and decides who may see it. Installed on a self-hosted server with one command.",
+        cover: {
+          file: "factualreport-home.webp",
+          width: 1600,
+          height: 1000,
+          alt: "The first page: “Write what happened. Get it back in neutral words.” Beside it, an account and what the report says",
+          frame: "window",
+        },
         tags: [
           "Python",
           "Flask",
@@ -978,10 +1096,47 @@ export const en: SiteContent = {
         ],
         body: [
           {
+            type: "showcase",
+            main: {
+              file: "factualreport-home.webp",
+              width: 1600,
+              height: 1000,
+              alt: "The first page: “Write what happened. Get it back in neutral words.” Beside it, an account and what the report says",
+              frame: "window",
+            },
+            phone: {
+              file: "factualreport-phone.webp",
+              width: 640,
+              height: 1313,
+              alt: "A report on a phone, with what happened and the sentence each line comes from",
+              frame: "phone",
+            },
+            caption:
+              "The first page, and a report on a phone. All pictures are the real application with an invented case.",
+          },
+
+          {
             type: "paragraph",
             text: "The Engine is made for operators. The platform is made for the person who has something to tell, perhaps on a phone and under stress. It talks to the Engine only through its API, so each can change without the other. For now it is in English only.",
           },
           { type: "heading", text: "Made for the writer" },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-report.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "A report beside the account it was made from. The line “The heating went out on January 19th, 2024” is chosen, and sentence 3 of the account is marked",
+                  frame: "window",
+                },
+                caption:
+                  "The report beside the account: the chosen line and its sentence light up together.",
+              },
+            ],
+          },
+
           {
             type: "definitions",
             items: [
@@ -1000,6 +1155,54 @@ export const en: SiteContent = {
               {
                 label: "Works without JavaScript",
                 text: "Writing, signing in, reading and downloading all work without it. Only drafts and the list of one's own reports need it.",
+              },
+            ],
+          },
+          {
+            type: "gallery",
+            items: [
+              {
+                picture: {
+                  file: "factualreport-write.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "The page for writing, with the account in a large field and advice beside it",
+                  frame: "window",
+                },
+                caption:
+                  "Writing: a quiet page, with advice for those who do not know where to begin.",
+              },
+              {
+                picture: {
+                  file: "factualreport-how.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "How the report was made: which words were left out or added",
+                  frame: "window",
+                },
+                caption:
+                  "How it was made: every word that the rules left out or added.",
+              },
+              {
+                picture: {
+                  file: "factualreport-changes.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Two versions of the account beside each other, with what was removed and added",
+                  frame: "window",
+                },
+                caption: "What changed between two versions of the text.",
+              },
+              {
+                picture: {
+                  file: "factualreport-share.webp",
+                  width: 1600,
+                  height: 1000,
+                  alt: "Sharing a report with labels instead of names, or with names",
+                  frame: "window",
+                },
+                caption:
+                  "Sharing: with labels or with names, and what to think of first.",
               },
             ],
           },

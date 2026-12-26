@@ -66,6 +66,35 @@ export interface SkillGroup {
   items: string[];
 }
 
+/** A capture of a real screen, a file of public/images/projects. */
+export interface Picture {
+  file: string;
+  width: number;
+  height: number;
+  alt: string;
+  frame: "window" | "terminal" | "phone";
+}
+
+/** One sentence and what the report makes of it. `mark` is what it leaves out or changes. */
+export interface Rewrite {
+  written: string;
+  mark?: string;
+  kind: string;
+  report: string;
+}
+
+export interface Bar {
+  label: string;
+  value: number;
+  strong?: boolean;
+}
+
+export interface FlowGroup {
+  label: string;
+  parts: Highlight[];
+  strong?: boolean;
+}
+
 /** Structured blocks for project write-ups; rendered by <Blocks />. */
 export type Block =
   | { type: "heading"; text: string }
@@ -74,6 +103,16 @@ export type Block =
   | { type: "definitions"; items: Highlight[] }
   | { type: "table"; columns: string[]; rows: string[][]; caption?: string }
   | { type: "pipeline-diagram" }
+  | { type: "showcase"; main: Picture; phone: Picture; caption: string }
+  | { type: "gallery"; items: { picture: Picture; caption: string }[] }
+  | {
+      type: "rewrite";
+      columns: [string, string];
+      rows: Rewrite[];
+      caption: string;
+    }
+  | { type: "bars"; title: string; items: Bar[]; caption: string }
+  | { type: "flow"; groups: FlowGroup[]; caption: string }
   | { type: "callout"; tone: "info" | "warning"; title: string; text: string };
 
 export type ProjectKind = "open-source" | "professional";
@@ -86,6 +125,8 @@ export interface Project {
   context: string;
   period: string;
   summary: string;
+  /** Picture at the top of the project's card. */
+  cover?: Picture;
   tags: string[];
   status?: string;
   links: Link[];
