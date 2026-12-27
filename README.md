@@ -1,10 +1,5 @@
 # Portfolio — DevSecOps · Platform · Full-Stack
 
-> **Requests (verbatim):**
->
-> 1. "I would like to start a DevSecOps, Fullstack, Platform portfolio. I will need to be SPA and we can host it as Github Pages"
-> 2. "Its good and all but what I want even more than the current porfolio is to add the examples pipelines for DevOps, DevSecOps, MLOps, for various company size with a proper preview and readme section with explanation of everything. we will do it for CI/CD/Pipelines and later we will do it for IaC, e.g. Terraform."
-
 Personal portfolio of **Jean Fortin-Moreau**, built as a **prerendered single-page application** and hosted on **GitHub Pages**. Its delivery pipeline uses the same security discipline it describes: the secrets, SAST and SCA stages are the reusable workflows from the [DevSecOps — Enterprise example](catalog/pipelines/devsecops/enterprise/README.md), used unchanged.
 
 The site's centrepiece is a **[pipeline catalogue](#6-pipeline-catalogue)**: twelve complete CI/CD examples (DevOps, DevSecOps, MLOps, LLMOps × Startup, Scale-up, Enterprise). Each has real, linted workflow files, an interactive job graph, highlighted source and a long-form README that explains every job, control and trade-off. Alongside it, an **[infrastructure catalogue](#7-infrastructure-catalogue)** publishes the Terraform behind those pipelines: twelve stacks, statically validated in CI (fmt, validate, terraform test, TFLint, Trivy, Checkov). Two pairs have also been run for real on Google Cloud: DevOps · Startup ([evidence](https://github.com/cyberpunk042/devops-startup-demo)) and MLOps · Startup ([evidence](https://github.com/cyberpunk042/mlops-startup-demo)).
