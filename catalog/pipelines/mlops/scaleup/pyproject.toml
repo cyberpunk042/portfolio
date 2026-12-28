@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Customer churn classifier: training, evaluation and HTTP serving."
 requires-python = ">=3.13,<3.14"
 dependencies = [
-  "fastapi>=0.120",
+  "fastapi>=0.168.3",
   "pandas>=2.3,<3",
   "pyyaml>=6.0",
   "scikit-learn>=1.8",
@@ -17,7 +17,7 @@ dependencies = [
 # Not in the serving image (that is built with --no-dev and no groups).
 pipeline = [
   "dvc[gs]>=3.67.1,<4",
-  "mlflow-skinny>=3.18,<4",
+  "mlflow-skinny>=3.19.0,<4",
 ]
 dev = [
   "httpx>=0.28",
@@ -25,7 +25,7 @@ dev = [
   # so the registry code is tested over HTTP exactly as CI calls it.
   "mlflow>=3.18,<4",
   "pytest>=8.4",
-  "ruff>=0.14",
+  "ruff>=0.17.8",
 ]
 
 [build-system]
